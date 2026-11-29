@@ -84,21 +84,19 @@ public class DocumentFileWatcherTests : IDisposable
         Assert.Equal(2, snapshot.Model.Individuals.Count);
     }
 
-    [Fact(Skip = "Timing-sensitive: a slow runner can stretch the gaps past the debounce period.")]
+    [Fact]
     public async Task BurstOfRapidWrites_DebouncesIntoOneReload()
     {
         var (session, path) = NewSession(OnePersonGed);
-        await using var watcher = new DocumentFileWatcher(session, path);
+        // A quiet period far longer than the burst takes, so a slow runner cannot stretch it past the period.
+        await using var watcher = new DocumentFileWatcher(session, path, TimeSpan.FromSeconds(2));
         await Task.Delay(50);
 
         for (int i = 0; i < 5; i++)
-        {
             File.WriteAllText(path, TwoPersonGed);
-            await Task.Delay(20); // well inside the watcher's quiet period
-        }
 
-        await WaitUntilAsync(() => watcher.ReloadCount >= 1, ReloadTimeout);
-        await Task.Delay(500); // let any over-eager extra reload show up
+        await WaitUntilAsync(() => watcher.ReloadCount >= 1, TimeSpan.FromSeconds(15));
+        await Task.Delay(1000); // let any over-eager extra reload show up
 
         Assert.Equal(1, watcher.ReloadCount);
     }

@@ -101,7 +101,7 @@ public class ApplyRelationshipTests : ApplyTestBase
       var result = ChangesetApplier.Run(original, changeset, [1], dryRun: false);
 
       Assert.True(result.Success, string.Join("; ", result.Errors));
-      var warning = Assert.Single(result.NewDiagnostics.Where(diag => diag.Code == "GEN403"));
+      var warning = Assert.Single(result.NewDiagnostics, diag => diag.Code == "GEN403");
       Assert.Equal(GedDiagnosticSeverity.Warning, warning.Severity);
       Assert.Equal(year == "1850", warning.Message.Contains("predates the first national legalization"));
       var applied = Ged70Parser.Read(new MemoryStream(result.OutputBytes!));

@@ -1,0 +1,84 @@
+using static GedCore.Tests.SiteTestSupport;
+
+namespace GedCore.Tests;
+
+/// <summary>FactWriter, reached through <c>SiteGenerator.Generate</c>: fact rows and phrases, death and burial rows, will and probate.</summary>
+public class FactWriterTests
+{
+    [Fact]
+    public void AnAttribute_IsARowOfItsValueDateAndPlace() =>
+        Assert.Contains("<dt>Occupation</dt><dd>Miller, 1850 <span class=\"place\">at Salem, Mass.</span></dd>", SiteFixtures.FactsPageText);
+
+    [Fact]
+    public void ACensusAndAResidence_AreEachNamed_AndAResidenceSaysWhere()
+    {
+        string text = SiteFixtures.FactsPageText;
+
+        Assert.Contains("<dt>Census</dt><dd>1860</dd>", text);
+        Assert.Contains("<dt>Resided</dt><dd>Mill Street, 1845</dd>", text);
+    }
+
+    [Fact]
+    public void AFactsDetails_FollowItsPlace() =>
+        Assert.Contains("<dt>Died</dt><dd>1870 <span class=\"place\">at Salem, Mass.; cause: Pneumonia; age: 68 years</span></dd>", SiteFixtures.FactsPageText);
+
+    [Fact]
+    public void AFamilyAttribute_IsHeadedByItsType_AndAFamilyEventShowsItsDetails()
+    {
+        string text = SiteFixtures.FactsPageText;
+
+        Assert.Contains("<dt>Licence</dt><dd>Held the tavern licence</dd>", text);
+        Assert.Contains("<dt>Married</dt><dd>1828 <span class=\"place\">agency: First Parish</span></dd>", text);
+    }
+
+    [Fact]
+    public void AWillAndItsProbate_ShareOneRow() =>
+        Assert.Contains("<dt>Will</dt><dd>1879, proved 1880</dd>", SiteFixtures.FactsPageText);
+
+    [Fact]
+    public void AProbateWithNoWill_IsItsOwnRow() =>
+        Assert.Contains("<dt>Probate</dt><dd>1890</dd>", SiteFixtures.FactsPageText);
+
+    [Fact]
+    public void AChildsPlace_IsSetOffWithADotInsteadOfAt()
+    {
+        string ged = """
+            0 @I1@ INDI
+            1 NAME Ned /Hill/
+            1 SEX M
+            1 FAMS @F1@
+            0 @I2@ INDI
+            1 NAME Tom /Hill/
+            1 SEX M
+            1 BIRT
+            2 DATE 1840
+            2 PLAC Salem, Massachusetts
+            1 FAMC @F1@
+            0 @F1@ FAM
+            1 HUSB @I1@
+            1 CHIL @I2@
+            """;
+
+        string page = FamilyPage(Generate55(ged));
+
+        Assert.Contains("<dt>Born</dt><dd>1840 <span class=\"sub\">· Salem, Mass.</span></dd>", page);
+    }
+
+    [Fact]
+    public void AParentWithOnlyABurial_ShowsItAsTheDeath()
+    {
+        string page = FamilyPage(Generate55(SiteFixtures.BurialGed));
+
+        Assert.Contains("<dt>Died</dt><dd>8 FEB 1880", page);
+        Assert.DoesNotContain("Buried</dt><dd>8 FEB 1880", page);
+    }
+
+    [Fact]
+    public void AParentWithBothADeathAndABurial_ShowsBoth()
+    {
+        string page = FamilyPage(Generate55(SiteFixtures.BurialGed));
+
+        Assert.Contains("<dt>Died</dt><dd>5 MAR 1890", page);
+        Assert.Contains("<dt>Buried</dt><dd>7 MAR 1890", page);
+    }
+}

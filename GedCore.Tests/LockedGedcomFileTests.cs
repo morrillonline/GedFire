@@ -80,16 +80,17 @@ public class LockedGedcomFileTests : IDisposable
     {
         string path = WriteGedcom();
         var other = new OtherWriter(path, Bytes("written by the first writer"));
-        var finishing = Task.Run(() =>
+        var finishing = new Thread(() =>
         {
             Thread.Sleep(200);
             other.Dispose();
         });
+        finishing.Start();
 
         using var second = LockedGedcomFile.Open(path, TimeSpan.FromSeconds(30));
 
         Assert.Equal(Bytes("written by the first writer"), second.ReadAllBytes());
-        finishing.Wait();
+        finishing.Join();
     }
 
     [Fact]

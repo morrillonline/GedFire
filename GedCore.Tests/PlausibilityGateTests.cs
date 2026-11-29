@@ -46,8 +46,8 @@ public class PlausibilityGateTests : ApplyTestBase
         var real = Run(DeathBeforeBirthChangeset);
 
         Assert.True(real.Success, string.Join("; ", real.Errors));
-        var dryFinding = Assert.Single(dryRun.NewDiagnostics.Where(d => d.Code == "GEN101"));
-        var realFinding = Assert.Single(real.NewDiagnostics.Where(d => d.Code == "GEN101"));
+        var dryFinding = Assert.Single(dryRun.NewDiagnostics, d => d.Code == "GEN101");
+        var realFinding = Assert.Single(real.NewDiagnostics, d => d.Code == "GEN101");
         Assert.Equal(dryFinding.Message, realFinding.Message);
     }
 
@@ -67,7 +67,7 @@ public class PlausibilityGateTests : ApplyTestBase
         lines.Insert(idx + 4, "2 DATE 1900");   // DEAT before her own BIRT — a pre-existing GEN101
         WriteFile(lines);
 
-        Assert.NotEmpty(PlausibilityChecker.Check(ReadDoc()).Where(d => d.Code == "GEN101" && d.Xref == "@I00003@"));
+        Assert.Contains(PlausibilityChecker.Check(ReadDoc()), d => d.Code == "GEN101" && d.Xref == "@I00003@");
 
         const string unrelatedChangeset = """
             {
@@ -124,8 +124,8 @@ public class PlausibilityGateTests : ApplyTestBase
         var real = Run(NewSimilarChildChangeset);
 
         Assert.True(real.Success, string.Join("; ", real.Errors));
-        var dryFinding = Assert.Single(dryRun.NewDiagnostics.Where(d => d.Code == "GEN301"));
-        var realFinding = Assert.Single(real.NewDiagnostics.Where(d => d.Code == "GEN301"));
+        var dryFinding = Assert.Single(dryRun.NewDiagnostics, d => d.Code == "GEN301");
+        var realFinding = Assert.Single(real.NewDiagnostics, d => d.Code == "GEN301");
         Assert.Equal(dryFinding.Message, realFinding.Message);
     }
 }

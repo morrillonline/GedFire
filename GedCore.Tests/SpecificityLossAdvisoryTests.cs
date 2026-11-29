@@ -40,7 +40,7 @@ public class SpecificityLossAdvisoryTests : ApplyTestBase
             """), dryRun: true);
 
         Assert.True(result.Success, string.Join("; ", result.Errors));
-        var finding = Assert.Single(result.NewDiagnostics.Where(d => d.Code == "GEN201"));
+        var finding = Assert.Single(result.NewDiagnostics, d => d.Code == "GEN201");
         Assert.Equal(GedDiagnosticSeverity.Warning, finding.Severity);
         Assert.Equal("@I00001@", finding.Xref);
         Assert.Equal("BIRT", finding.Tag);
@@ -60,7 +60,7 @@ public class SpecificityLossAdvisoryTests : ApplyTestBase
             """));
 
         Assert.True(result.Success, string.Join("; ", result.Errors));
-        var finding = Assert.Single(result.NewDiagnostics.Where(d => d.Code == "GEN201"));
+        var finding = Assert.Single(result.NewDiagnostics, d => d.Code == "GEN201");
         Assert.Contains("BIRT DATE '05 NOV 1874' replaced with less specific '1874'", finding.Message);
 
         var birth = ReadDoc().ByXref["@I00001@"].ChildrenByTag("BIRT").Single();

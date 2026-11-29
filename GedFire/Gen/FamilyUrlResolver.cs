@@ -123,6 +123,10 @@ public sealed class FamilyUrlResolver
         return name + "-" + by + "-" + dy;
     }
 
+    // Characters a page name must not carry: invalid in a Windows file name, or meaningful in a URL. The set is
+    // fixed, not the platform's, so a site's URLs are the same wherever it is generated.
+    static readonly char[] UnsafePageNameChars = ['*', '/', '\\', ' ', '<', '>', ':', '"', '|', '?', '#', '%'];
+
     private static string StripSpecialChars(string s) =>
-        s.Replace("*", "").Replace("/", "").Replace("\\", "").Replace(" ", "");
+        string.Concat(s.Where(c => !char.IsControl(c) && !UnsafePageNameChars.Contains(c)));
 }

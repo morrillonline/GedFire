@@ -394,7 +394,7 @@ public static class ChangesetApplier
     /// (TouchedRoots), queried one at a time against their full bucket --
     /// the same shape find_person already uses, fast for the same reason.
     /// A pair where neither member is in scope can't newly appear in this
-    /// diff either way (see PlausibilityChecker.CheckPossibleDuplicates),
+    /// diff either way (see PossibleDuplicateRule),
     /// so omitting it costs nothing. This does mean a fresh reparse of
     /// <paramref name="originalBytes"/> for the "before" side, since Doc is
     /// already mutated by now -- one O(n) parse is negligible next to the

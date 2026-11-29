@@ -2,37 +2,22 @@ using System.Text;
 using System.Text.Json;
 using GedCore.Drafting;
 using GedCore.Policy;
+using static GedCore.Tests.DraftTestSupport;
+using static GedCore.Tests.HeldCitationFixtures;
+using static GedCore.Tests.RelationDraftFixtures;
 
 namespace GedCore.Tests;
 
+/// <summary>
+/// ChangesetDrafter itself: source planning, the findings table, the policy and validation that refuse a draft, the new
+/// people a draft names, and end-to-end packaging. The ops each kind of claim compiles to are tested with the class that drafts them.
+/// </summary>
 public class ChangesetDrafterTests
 {
-    sealed class FakeLookup(
-        Dictionary<string, string>? sources = null, Dictionary<string, string>? names = null,
-        Dictionary<string, ExistingFact[]>? facts = null, Dictionary<string, string[]>? notes = null) : IDraftLookup
-    {
-        public IReadOnlyList<ExistingFact> FactsOn(string record, string tag) =>
-            facts?.GetValueOrDefault($"{record}|{tag}") ?? [];
-        public IReadOnlyList<string> NotesOn(string record) => notes?.GetValueOrDefault(record) ?? [];
-        public string? FindSource(string title, string? author) => sources?.GetValueOrDefault(title);
-        public string? PersonName(string xref) => names?.GetValueOrDefault(xref);
-    }
+    static JsonElement Json(DraftResult result) => ChangesetOf(result);
 
-    static DraftSource Memorial(string locator = "Memorial #1", string? url = null, string cls = "derivative", string info = "primary") =>
-        new("Find a Grave", null, url, locator, null, cls, info);
-
-    static DraftFact Fact(string tag, string? date, string? place, int quay, string record = "@I1@", string? excerpt = null) =>
-        new(record, tag, date, place, quay, null, null, excerpt);
-
-    static DraftFinding Finding(
-        string id, DraftSource source, string extract, IReadOnlyList<DraftFact> facts,
-        string xref = "@I1@", string? card = "enrich-death", string? name = null, IReadOnlyList<DraftNote>? notes = null) =>
-        new(id, source, extract, new DraftTarget(xref, card, name), facts, notes ?? []);
-
-    static JsonElement Json(DraftResult result) => JsonDocument.Parse(result.Changeset!.ToJsonString()).RootElement;
-
-    static JsonElement[] Ops(DraftResult result) =>
-        [.. Json(result).GetProperty("items").EnumerateArray().SelectMany(i => i.GetProperty("ops").EnumerateArray())];
+    static DraftSource Source(string name, string locator, string cls = "original", string info = "primary") =>
+        new(name, null, null, locator, null, cls, info);
 
     // ---- sources ----
 
@@ -172,19 +157,6 @@ public class ChangesetDrafterTests
     }
 
     [Fact]
-    public void EachOp_NamesTheFindingsItRestsOn()
-    {
-        var result = new ChangesetDrafter(new FakeLookup()).Draft([
-            Finding("F-1", Memorial("Memorial #1"), "x", [Fact("DEAT", "1 JAN 1900", "Salem", 2)]),
-            Finding("F-2", Memorial("Memorial #2"), "y", [Fact("DEAT", "1 JAN 1900", "Salem", 2), Fact("BURI", null, "Salem Cemetery", 2)])]);
-
-        var byFact = Ops(result).Where(o => o.GetProperty("op").GetString() == "createOrUpdateVital")
-            .ToDictionary(o => o.GetProperty("fact").GetString()!, o => o.GetProperty("findings").EnumerateArray().Select(f => f.GetString()));
-        Assert.Equal(["F-1", "F-2"], byFact["DEAT"]);
-        Assert.Equal(["F-2"], byFact["BURI"]);
-    }
-
-    [Fact]
     public void AnArgument_IsCarriedIntoTheFindingsTableAndTheOpsAreUntouched()
     {
         var plain = Finding("F-1", Memorial(), "x", [Fact("DEAT", "1 JAN 1900", "Salem", 2)]);
@@ -198,78 +170,6 @@ public class ChangesetDrafterTests
         Assert.Equal(without.Decisions.Select(d => (d.Kind, d.Detail)), with.Decisions.Select(d => (d.Kind, d.Detail)));
         Assert.Equal(argument.ToJsonString(), Json(with).GetProperty("findings")[0].GetProperty("argument").GetRawText());
         Assert.False(Json(without).GetProperty("findings")[0].TryGetProperty("argument", out _));
-    }
-
-    // ---- citations ----
-
-    [Fact]
-    public void TheLocator_IsCopiedVerbatimIntoThePage()
-    {
-        string locator = "Memorial #108658590, Knox Lutheran Cemetery, Knox, Benson County, North Dakota (created by contributor 'High Plains')";
-
-        var result = new ChangesetDrafter(new FakeLookup()).Draft(
-            [Finding("F-1", Memorial(locator), "x", [Fact("DEAT", "26 MAR 2013", null, 2)])]);
-
-        Assert.Equal(locator, Ops(result)[0].GetProperty("citations")[0].GetProperty("page").GetString());
-    }
-
-    [Fact]
-    public void FactsCitingTheSamePageAndGrade_ShareOneMergedDataText()
-    {
-        var result = new ChangesetDrafter(new FakeLookup()).Draft([
-            Finding("F-1", Memorial(), "DEATH 1 Jan 1900; BURIAL Salem Cemetery; BIRTH 1 Jan 1850", [
-                Fact("DEAT", "1 JAN 1900", null, 2, excerpt: "DEATH 1 Jan 1900"),
-                Fact("BURI", null, "Salem Cemetery", 2, excerpt: "BURIAL Salem Cemetery")])]);
-
-        var citations = Ops(result).Select(o => o.GetProperty("citations")[0].GetProperty("dataText").GetString()).ToList();
-        Assert.Equal(2, citations.Count);
-        Assert.All(citations, t => Assert.Equal("DEATH 1 Jan 1900 … BURIAL Salem Cemetery", t));
-        Assert.Single(result.Decisions, d => d.Kind == "merged-citation");
-    }
-
-    [Fact]
-    public void FactsAtDifferentGrades_KeepSeparateCitations()
-    {
-        var result = new ChangesetDrafter(new FakeLookup()).Draft([
-            Finding("F-1", Memorial(), "DEATH 1 Jan 1900; BURIAL Salem Cemetery; BIRTH 1 Jan 1850", [
-                Fact("DEAT", "1 JAN 1900", null, 2, excerpt: "DEATH 1 Jan 1900"),
-                Fact("BIRT", "1 JAN 1850", null, 1, excerpt: "BIRTH 1 Jan 1850")])]);
-
-        var vitals = Ops(result).Where(o => o.GetProperty("op").GetString() == "createOrUpdateVital").ToList();
-        Assert.Equal(["DEATH 1 Jan 1900", "BIRTH 1 Jan 1850"],
-            vitals.Select(v => v.GetProperty("citations")[0].GetProperty("dataText").GetString()));
-    }
-
-    [Fact]
-    public void DatesAreWrittenInUppercaseGedcomForm()
-    {
-        var result = new ChangesetDrafter(new FakeLookup()).Draft(
-            [Finding("F-1", Memorial(), "x", [Fact("DEAT", "26 Mar 2013", null, 2)])]);
-
-        Assert.Equal("26 MAR 2013", Ops(result)[0].GetProperty("date").GetString());
-    }
-
-    [Fact]
-    public void TheSameFactFromTwoFindings_BecomesOneOpWithBothCitations()
-    {
-        var result = new ChangesetDrafter(new FakeLookup()).Draft([
-            Finding("F-1", Memorial("Memorial #1"), "x", [Fact("DEAT", "1 JAN 1900", "Salem", 2)]),
-            Finding("F-2", new DraftSource("County Register", null, null, "p. 4", null, "original", "primary"), "y",
-                [Fact("DEAT", "1 JAN 1900", "Salem", 3)])]);
-
-        var vital = Assert.Single(Ops(result), o => o.GetProperty("op").GetString() == "createOrUpdateVital");
-        Assert.Equal(2, vital.GetProperty("citations").GetArrayLength());
-    }
-
-    [Fact]
-    public void ConflictingValuesForOneFact_AreLeftOpenNotGuessed()
-    {
-        var result = new ChangesetDrafter(new FakeLookup()).Draft([
-            Finding("F-1", Memorial("Memorial #1"), "x", [Fact("DEAT", "1 JAN 1900", null, 2)]),
-            Finding("F-2", Memorial("Memorial #2"), "y", [Fact("DEAT", "2 JAN 1900", null, 2)])]);
-
-        Assert.DoesNotContain(Ops(result), o => o.GetProperty("op").GetString() == "createOrUpdateVital");
-        Assert.Single(result.Decisions, d => d.Kind == "open" && d.Detail.Contains("2 different values"));
     }
 
     // ---- verification notes ----
@@ -461,54 +361,7 @@ public class ChangesetDrafterTests
         Assert.Contains("Both readings are kept", Assert.Single(result.Errors));
     }
 
-    // ---- items ----
-
-    [Fact]
-    public void FindingsForTheSameTarget_BecomeOneItem_AndOthersGetTheirOwn()
-    {
-        var result = new ChangesetDrafter(new FakeLookup()).Draft([
-            Finding("F-1", Memorial("Memorial #1"), "x", [Fact("DEAT", "1900", null, 2)], xref: "@I1@"),
-            Finding("F-2", Memorial("Memorial #2"), "y", [Fact("BURI", null, "Salem", 2)], xref: "@I1@"),
-            Finding("F-3", Memorial("Memorial #3"), "z", [Fact("DEAT", "1901", null, 2, "@I2@")], xref: "@I2@", name: null)]);
-
-        var items = Json(result).GetProperty("items");
-        Assert.Equal(2, items.GetArrayLength());
-        Assert.Equal(1, items[0].GetProperty("item").GetInt32());
-        Assert.Equal(2, items[1].GetProperty("item").GetInt32());
-        Assert.Equal("@I1@ enrich-death", items[0].GetProperty("target").GetString());
-    }
-
     // ---- what the document already holds ----
-
-    [Fact]
-    public void ANewPageForASourceTheFactAlreadyCites_StatesTheOldCitationAgain()
-    {
-        var lookup = new FakeLookup(
-            sources: new() { ["Find a Grave"] = "@S1@" },
-            facts: new() { ["@I1@|DEAT"] = [new ExistingFact(null, null, [new ExistingCitation("@S1@", "Memorial #0", "old text", 2)])] });
-
-        var result = new ChangesetDrafter(lookup).Draft(
-            [Finding("F-1", Memorial("Memorial #1"), "x", [Fact("DEAT", "1 JAN 1900", null, 2)])]);
-
-        var citations = Ops(result)[0].GetProperty("citations");
-        Assert.Equal(["Memorial #1", "Memorial #0"], citations.EnumerateArray().Select(c => c.GetProperty("page").GetString()));
-        Assert.Equal("old text", citations[1].GetProperty("dataText").GetString());
-        Assert.Single(result.Decisions, d => d.Kind == "kept-citation");
-    }
-
-    [Fact]
-    public void TheSamePageAsTheExistingCitation_IsLeftToUpdateIt()
-    {
-        var lookup = new FakeLookup(
-            sources: new() { ["Find a Grave"] = "@S1@" },
-            facts: new() { ["@I1@|DEAT"] = [new ExistingFact(null, null, [new ExistingCitation("@S1@", "Memorial #1", null, 2)])] });
-
-        var result = new ChangesetDrafter(lookup).Draft(
-            [Finding("F-1", Memorial("Memorial #1"), "x", [Fact("DEAT", "1 JAN 1900", null, 2)])]);
-
-        Assert.True(Ops(result)[0].TryGetProperty("citations", out _));
-        Assert.DoesNotContain(result.Decisions, d => d.Kind == "kept-citation");
-    }
 
     [Fact]
     public void TheSameCitationGradedDifferentlyInTwoItems_IsRefused()
@@ -520,23 +373,7 @@ public class ChangesetDrafterTests
         Assert.Contains("graded differently in different items", Assert.Single(result.Errors));
     }
 
-    // ---- text facts and repeatable tags ----
-
-    static DraftFact Text(string tag, string value, int quay, string record = "@I1@") =>
-        new(record, tag, null, null, quay, null, null, null, value);
-
-    static ExistingFact Held(string? date, string? place = null) => new(date, place, []);
-
-    [Fact]
-    public void ANameChange_IsCompiledAsATextValue()
-    {
-        var result = new ChangesetDrafter(new FakeLookup()).Draft(
-            [Finding("F-1", Memorial(), "x", [Text("NAME", "Ralph /Morrill/", 2)])]);
-
-        var op = Ops(result)[0];
-        Assert.Equal("NAME", op.GetProperty("fact").GetString());
-        Assert.Equal("Ralph /Morrill/", op.GetProperty("value").GetString());
-    }
+    // ---- a name corrected with a marriage, end to end ----
 
     const string RenameDocument = """
         0 HEAD
@@ -721,52 +558,6 @@ public class ChangesetDrafterTests
     }
 
     [Fact]
-    public void TwoDifferentNames_AreLeftOpen()
-    {
-        var result = new ChangesetDrafter(new FakeLookup()).Draft(
-            [Finding("F-1", Memorial(), "x", [Text("NAME", "Ralph /Morrill/", 2), Text("NAME", "Rafe /Morrill/", 2)])]);
-
-        Assert.Empty(Ops(result));
-        Assert.Single(result.Decisions, d => d.Kind == "open" && d.Detail.Contains("NAME on @I1@"));
-    }
-
-    [Fact]
-    public void SeveralCensusFactsOnOnePerson_AreEachAddedAsAnInstance()
-    {
-        var facts = new[] { Fact("CENS", "1900", "Salem", 2), Fact("CENS", "1910", "Salem", 2), Fact("CENS", "1920", "Lynn", 2) };
-
-        var result = new ChangesetDrafter(new FakeLookup()).Draft([Finding("F-1", Memorial(), "x", facts)]);
-
-        var ops = Ops(result);
-        Assert.Equal(["1900", "1910", "1920"], ops.Select(o => o.GetProperty("date").GetString()));
-        Assert.All(ops, o => Assert.Equal("add", o.GetProperty("mode").GetString()));
-        Assert.DoesNotContain(result.Decisions, d => d.Kind == "open");
-    }
-
-    [Fact]
-    public void ARepeatableFactNobodyHolds_IsAdded_SoItSurvivesAnotherChangesetAddingThatTag()
-    {
-        var result = new ChangesetDrafter(new FakeLookup()).Draft(
-            [Finding("F-1", Memorial(), "x", [Fact("CENS", "1900", "Maine", 1)])]);
-
-        Assert.Equal("add", Ops(result)[0].GetProperty("mode").GetString());
-        Assert.False(Ops(result)[0].TryGetProperty("match", out _));
-    }
-
-    [Fact]
-    public void ARepeatableFactGivenAsAYear_UpdatesTheOneHeldInstanceInThatYear_KeepingItsFullDate()
-    {
-        var lookup = new FakeLookup(facts: new() { ["@I1@|CENS"] = [Held("01 JUN 1900"), Held("1910")] });
-
-        var result = new ChangesetDrafter(lookup).Draft([Finding("F-1", Memorial(), "x", [Fact("CENS", "1900", "Maine", 1)])]);
-
-        var op = Ops(result)[0];
-        Assert.Equal("01 JUN 1900", op.GetProperty("match").GetProperty("date").GetString());
-        Assert.Equal("01 JUN 1900", op.GetProperty("date").GetString());
-        Assert.False(op.TryGetProperty("mode", out _));
-    }
-
-    [Fact]
     public void ARepeatableFactWhoseDateSeveralHeldInstancesHave_IsRefusedNamingThem()
     {
         var lookup = new FakeLookup(facts: new() { ["@I1@|CENS"] = [Held("1900", "Salem"), Held("1900", "Lynn")] });
@@ -788,38 +579,6 @@ public class ChangesetDrafterTests
     }
 
     [Fact]
-    public void ARepeatableFactBesideAnotherDate_IsAdded()
-    {
-        var lookup = new FakeLookup(facts: new() { ["@I1@|CENS"] = [Held("1900", "Salem")] });
-
-        var result = new ChangesetDrafter(lookup).Draft([Finding("F-1", Memorial(), "x", [Fact("CENS", "1910", "Salem", 2)])]);
-
-        Assert.Equal("add", Ops(result)[0].GetProperty("mode").GetString());
-    }
-
-    [Fact]
-    public void ARepeatableFactOnADateTheRecordHolds_UpdatesThatInstanceByMatch()
-    {
-        var lookup = new FakeLookup(facts: new() { ["@I1@|CENS"] = [Held("1900"), Held("1910")] });
-
-        var result = new ChangesetDrafter(lookup).Draft([Finding("F-1", Memorial(), "x", [Fact("CENS", "1910", "Salem", 2)])]);
-
-        var op = Ops(result)[0];
-        Assert.Equal("1910", op.GetProperty("match").GetProperty("date").GetString());
-        Assert.False(op.TryGetProperty("mode", out _));
-    }
-
-    [Fact]
-    public void TwoDifferentDeathFacts_AreStillLeftOpen()
-    {
-        var result = new ChangesetDrafter(new FakeLookup()).Draft(
-            [Finding("F-1", Memorial(), "x", [Fact("DEAT", "1900", null, 2), Fact("DEAT", "1901", null, 2)])]);
-
-        Assert.Empty(Ops(result));
-        Assert.Single(result.Decisions, d => d.Kind == "open");
-    }
-
-    [Fact]
     public void EveryDecisionKindTheDrafterEmits_IsListed()
     {
         var lookup = new FakeLookup(
@@ -832,38 +591,7 @@ public class ChangesetDrafterTests
         Assert.All(result.Decisions, d => Assert.Contains(d.Kind, DraftDecisionKinds.All));
     }
 
-    [Fact]
-    public void RepeatedCensusFacts_PassTheAppliersOverwriteGuard()
-    {
-        const string document = """
-            0 HEAD
-            1 GEDC
-            2 VERS 7.0
-            0 @I1@ INDI
-            1 NAME Hiram /Test/
-            1 SEX M
-            1 CENS
-            2 DATE 1900
-            2 PLAC Salem
-            0 TRLR
-            """;
-        var lookup = new FakeLookup(facts: new() { ["@I1@|CENS"] = [Held("1900", "Salem")] });
-        var facts = new[] { Fact("CENS", "1900", "Salem, Essex", 2), Fact("CENS", "1910", "Salem", 2), Fact("CENS", "1920", "Lynn", 2) };
-
-        var drafted = new ChangesetDrafter(lookup).Draft([Finding("F-1", Memorial(), "x", facts)]);
-        var applied = GedCore.Apply.ChangesetApplier.Run(
-            Encoding.UTF8.GetBytes(document), GedCore.Apply.Changeset.Parse(drafted.Changeset!.ToJsonString()), [1], dryRun: true);
-
-        Assert.True(applied.Success, string.Join("; ", applied.Errors));
-    }
-
     // ---- one structure cites a source page once ----
-
-    const string LonePerson = "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I1@ INDI\n1 NAME Hiram /Test/\n1 SEX M\n0 TRLR\n";
-
-    static GedCore.Apply.ApplyResult Validate(DraftResult drafted) =>
-        GedCore.Apply.ChangesetApplier.Run(
-            Encoding.UTF8.GetBytes(LonePerson), GedCore.Apply.Changeset.Parse(drafted.Changeset!.ToJsonString()), [1], dryRun: true);
 
     static DraftNote Note(string text, int quay, string excerpt) =>
         new("@I1@", text) { Cites = [new DraftCite(null, quay, excerpt)] };
@@ -879,7 +607,7 @@ public class ChangesetDrafterTests
         Assert.True(drafted.Success, string.Join("; ", drafted.Errors));
         var notes = Ops(drafted).Where(o => o.GetProperty("op").GetString() == "createOrUpdateNote").ToList();
         Assert.Equal([2, 1], notes.Select(n => Assert.Single(n.GetProperty("citations").EnumerateArray()).GetProperty("quay").GetInt32()));
-        var validated = Validate(drafted);
+        var validated = DryRun(drafted);
         Assert.True(validated.Success, string.Join("; ", validated.Errors));
     }
 
@@ -898,7 +626,7 @@ public class ChangesetDrafterTests
             ["item 1: createOrUpdateNote on @I1@ cites @NewSource1@ at \"Memorial #1\" 2 times, at QUAY 2 and 1 (findings F-1); " +
              "a fact, note or family cites a source page once, so give the claims that cite it there one grade."],
             drafted.Errors);
-        Assert.Contains(Validate(drafted).Errors, e => e.Contains("cited twice on one structure"));
+        Assert.Contains(DryRun(drafted).Errors, e => e.Contains("cited twice on one structure"));
     }
 
     [Fact]
@@ -922,7 +650,351 @@ public class ChangesetDrafterTests
         Assert.Equal(("createOrUpdateVital", "NMR", "0"),
             (op.GetProperty("op").GetString(), op.GetProperty("fact").GetString(), op.GetProperty("value").GetString()));
         Assert.Equal("Memorial #1", Assert.Single(op.GetProperty("citations").EnumerateArray()).GetProperty("page").GetString());
-        var validated = Validate(drafted);
+        var validated = DryRun(drafted);
         Assert.True(validated.Success, string.Join("; ", validated.Errors));
+    }
+
+    // ---- findings that cite other findings ----
+
+    static DraftResult Draft(params DraftFinding[] findings) => new ChangesetDrafter(new FakeLookup()).Draft(findings);
+
+    [Fact]
+    public void ANoteCitingAnUnknownFinding_IsRefused()
+    {
+        var finding = Finding("F-1", Source("Register", "p. 2"), "x", [],
+            notes: [new DraftNote("@I1@", "N.") { Cites = [new DraftCite("F-9", 1, null)] }]);
+
+        Assert.Contains("findings[0].notes[0].cites[0].finding \"F-9\" is not a finding of this draft", Assert.Single(Draft(finding).Errors));
+    }
+
+    [Fact]
+    public void AFactCiteOfItsOwnFindingOrOfNoFinding_IsRefused()
+    {
+        var own = Finding("F-1", Source("Register", "p. 2"), "x", [Fact("BIRT", "1800", null) with { Cites = [new DraftCite("F-1", 2, null)] }]);
+        var missing = Finding("F-1", Source("Register", "p. 2"), "x", [Fact("BIRT", "1800", null) with { Cites = [new DraftCite("F-9", 2, null)] }]);
+
+        Assert.StartsWith("findings[0].facts[0].cites[0].finding \"F-1\" is the fact's own finding", Assert.Single(Draft(own).Errors));
+        Assert.Equal("findings[0].facts[0].cites[0].finding \"F-9\" is not a finding of this draft, nor a finding file beside it (F-9.json).",
+            Assert.Single(Draft(missing).Errors));
+    }
+
+    [Fact]
+    public void ACiteGradingACitedFindingsTextDifferentlyFromItsOwnClaim_IsRefusedUntilGivenAnExcerpt()
+    {
+        var marriage = Finding("F-2", Source("Marriage Returns", "Return 88"), "Hiram Test, aged 42, married Ada Vale.",
+            [Fact("MARR", "1842", null) with { Record = "@F1@" }], xref: "@I2@");
+        DraftFinding Citing(string? excerpt) => Finding("F-1", Source("Register", "p. 2"), "x", [],
+            notes: [new DraftNote("@I1@", "N.") { Cites = [new DraftCite("F-2", 1, excerpt)] }]);
+        var drafter = new ChangesetDrafter(new FakeLookup());
+
+        Assert.Equal(
+            "findings[0].notes[0].cites[0].quay is 1, but finding \"F-2\".facts[0] cites the same text of finding \"F-2\" at 2; one quoted text carries one grade, so give the differently graded claim its own excerpt.",
+            Assert.Single(drafter.Draft([Citing(null)], cited: [marriage]).Errors));
+        Assert.Empty(drafter.Draft([Citing("aged 42")], cited: [marriage]).Errors);
+    }
+
+    [Fact]
+    public void ACitedFindingNoNoteOrFactCites_IsLeftOut()
+    {
+        var unused = Finding("F-2", Source("Marriage Returns", "Return 88"), "y", [], xref: "@I2@");
+
+        var result = new ChangesetDrafter(new FakeLookup()).Draft([Finding("F-1", Source("Register", "p. 2"), "x", [Fact("BIRT", "1800", null)])], cited: [unused]);
+
+        var changeset = Json(result);
+        Assert.DoesNotContain(changeset.GetProperty("findings").EnumerateArray(), f => f.GetProperty("id").GetString() == "F-2");
+        Assert.Single(changeset.GetProperty("newSources").EnumerateArray());
+    }
+
+    [Fact]
+    public void ANoteCitationAboveTheCitedSourcesCeiling_IsRefused()
+    {
+        var finding = Finding("F-1", Source("Index", "p. 2", cls: "derivative", info: "secondary"), "x", [],
+            notes: [new DraftNote("@I1@", "N.") { Cites = [new DraftCite(null, 2, null)] }]);
+
+        Assert.Contains("findings[0].notes[0].cites[0].quay is 2", Assert.Single(Draft(finding).Errors));
+    }
+
+    [Fact]
+    public void AFindingWithNothingOfItsOwn_IsAllowedWhenANoteCitesIt()
+    {
+        var supporting = Finding("F-1", Source("Obituaries", "Star obituary"), "Hiram died 1873.", []);
+        var author = Finding("F-2", Source("Register", "Register p. 2"), "Hiram.",
+            [Fact("BIRT", "1800", null)], notes: [new DraftNote("@I1@", "Two sources.") { Cites = [new DraftCite("F-1", 2, null)] }]);
+
+        var result = Draft(supporting, author);
+
+        Assert.True(result.Success, string.Join("; ", result.Errors));
+    }
+
+    [Fact]
+    public void AFindingWithNothingAndNoCitingNote_IsRefused()
+    {
+        var result = Draft(Finding("F-1", Source("Obituaries", "Star obituary"), "Hiram died 1873.", []));
+
+        Assert.Contains("findings[0] has no facts, relations or notes", Assert.Single(result.Errors));
+    }
+
+    [Fact]
+    public void ReplaceHeldIsCarriedIntoTheFindingsTable()
+    {
+        var lookup = new FakeLookup(facts: new() { ["@I1@|DEAT"] = [new ExistingFact("17 OCT 1810", null, [new ExistingCitation("@S1@", "p. 0", null, 3)])] });
+        var finding = Finding("F-1", Source("Probate Records", "Case F-1"), "extract F-1",
+            [Fact("DEAT", "BEF 27 SEP 1796", null, 2) with { ReplaceHeld = "1810 is the son's death" }]);
+
+        var result = new ChangesetDrafter(lookup).Draft([finding]);
+
+        var claim = Json(result).GetProperty("findings").EnumerateArray().Single().GetProperty("claims").EnumerateArray().Single();
+        Assert.Equal("1810 is the son's death", claim.GetProperty("replaceHeld").GetString());
+    }
+
+    // ---- a source the finding names by xref, or gives no page ----
+
+    [Fact]
+    public void ASourceRef_CitesTheNamedSource_NotTheSameTitledSourceTheTitleWouldFind()
+    {
+        var result = DraftAgainstHeldCitations(HeldCitationFinding("@S2@", "entry 12", CiteOnlyFact("DEAT", "1873")));
+
+        Assert.Equal("@S2@", SingleOp(result).GetProperty("citations")[0].GetProperty("source").GetString());
+        Assert.Contains(result.Decisions, d => d.Kind == DraftDecisionKinds.ReusedSource && d.Detail.Contains("citing @S2@, the source the finding names"));
+        Assert.Equal(["@S1@", "@S2@"], AppliedFact(result, "DEAT").ChildrenByTag("SOUR").Select(s => s.Value));
+    }
+
+    [Fact]
+    public void ASourceRefTheDocumentDoesNotHold_IsRefused() =>
+        Assert.Equal("findings[0].source.ref @S9@ is not a source in the document.",
+            Assert.Single(DraftAgainstHeldCitations(HeldCitationFinding("@S9@", "entry 12", CiteOnlyFact("BIRT", "1 JUN 1800"))).Errors));
+
+    [Fact]
+    public void ASourceRefTitledOtherwiseThanTheFinding_IsRefused()
+    {
+        var finding = HeldCitationFinding("@S2@", "entry 12", CiteOnlyFact("BIRT", "1 JUN 1800"));
+        finding = finding with { Source = finding.Source with { Name = "County Deeds" } };
+
+        Assert.Contains("findings[0].source.ref @S2@ is titled \"Town Vital Records\", not \"County Deeds\"",
+            Assert.Single(DraftAgainstHeldCitations(finding).Errors));
+    }
+
+    [Fact]
+    public void WithoutALocator_AFactThatIsNotCiteOnly_IsRefusedWithoutTheDocument()
+    {
+        var finding = HeldCitationFinding("@S2@", null, new DraftFact("@I1@", "BURI", "1873", null, 2, null, null, null));
+
+        Assert.Equal(
+            "findings[0].facts[0] cites its finding, which has no locator; a finding without source.locator can only add to a held citation that has no page, through a citeOnly fact.",
+            Assert.Single(ChangesetDrafter.CheckWithoutDocument([finding])));
+    }
+
+    // ---- new people, families and relatives ----
+
+    [Fact]
+    public void ANewPersonIsReportedAsADecision() =>
+        Assert.Single(
+            new ChangesetDrafter(new FakeLookup()).Draft([PeopleFinding(
+                [Person("@NewI1@", "Mary /Test/", "F")], [Spouse("@I1@", "@NewI1@", "@NewF1@")])]).Decisions,
+            d => d.Kind == DraftDecisionKinds.MintedPerson && d.Detail.Contains("Mary /Test/"));
+
+    [Fact]
+    public void ARelationQuayAboveTheSourcesCeiling_IsRefused()
+    {
+        var derivative = PeopleFinding([Person("@NewI1@", "Mary /Test/", "F")], [Spouse("@I1@", "@NewI1@", "@NewF1@", quay: 3)]) with
+        {
+            Source = CensusSource with { Class = "derivative", Information = "secondary" },
+        };
+
+        var result = new ChangesetDrafter(new FakeLookup()).Draft([derivative]);
+
+        Assert.Contains("findings[0].relations[0].quay is 3", Assert.Single(result.Errors));
+    }
+
+    [Fact]
+    public void APlaceholderNobodyDeclared_IsRefused()
+    {
+        var result = new ChangesetDrafter(new FakeLookup()).Draft([PeopleFinding([], [Spouse("@I1@", "@NewI9@", "@NewF1@")])]);
+
+        Assert.Contains("@NewI9@, which is not declared", Assert.Single(result.Errors));
+    }
+
+    [Fact]
+    public void ADeclaredPersonNoRelationLinks_IsRefused()
+    {
+        var result = new ChangesetDrafter(new FakeLookup()).Draft(
+            [PeopleFinding([Person("@NewI1@", "Mary /Test/", "F")], [], [RecordFact("@I1@", "DEAT", "1900", null)])]);
+
+        Assert.Contains("@NewI1@ is declared in people but no relation links it", Assert.Single(result.Errors));
+    }
+
+    [Fact]
+    public void TwoDeclarationsOfOnePlaceholderThatDisagree_AreRefused()
+    {
+        var result = new ChangesetDrafter(new FakeLookup()).Draft([
+            PeopleFinding([Person("@NewI1@", "Mary /Test/", "F")], [Spouse("@I1@", "@NewI1@", "@NewF1@")]),
+            PeopleFinding([Person("@NewI1@", "Marie /Test/", "F")], [Spouse("@I1@", "@NewI1@", "@NewF1@")], id: "F-2")]);
+
+        Assert.Contains(result.Errors, e => e.Contains("declared with a different name or sex"));
+    }
+
+    [Fact]
+    public void ARealXrefInPeople_IsRefused()
+    {
+        var result = new ChangesetDrafter(new FakeLookup()).Draft(
+            [PeopleFinding([Person("@I9@", "Mary /Test/", "F")], [Spouse("@I1@", "@I9@", "@NewF1@")])]);
+
+        Assert.Contains(result.Errors, e => e.Contains("must be a new-record placeholder"));
+    }
+
+    [Fact]
+    public void ANewPartnerWithoutAFamily_IsRefused()
+    {
+        var spouse = new DraftRelation(DraftRelation.Spouse, "@I1@", "@NewI1@", null, null, null, null, 2);
+
+        var result = new ChangesetDrafter(new FakeLookup()).Draft([PeopleFinding([Person("@NewI1@", "Mary /Test/", "F")], [spouse])]);
+
+        Assert.Contains("relations[0].family is required", Assert.Single(result.Errors));
+    }
+
+    [Fact]
+    public void AFactOnAnUndeclaredPlaceholderRecord_IsRefused()
+    {
+        var result = new ChangesetDrafter(new FakeLookup()).Draft(
+            [PeopleFinding([], [], [RecordFact("@NewF7@", "MARR", "1842", null)])]);
+
+        Assert.Contains("facts[0].record @NewF7@", Assert.Single(result.Errors));
+    }
+
+    [Fact]
+    public void ANewFatherForAPersonWhoHasOne_IsRefused()
+    {
+        var result = new ChangesetDrafter(new RelativeLookup()).Draft([NewFatherFinding("Seth /Morrill/")]);
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Errors, e => e.Contains("already has the father Nathaniel Morrill (@I2@)"));
+    }
+
+    [Theory]
+    [InlineData(DraftRelation.Child, "the tree holds no link of @I4@ as a child of @F1@")]
+    [InlineData(DraftRelation.Parent, "the tree holds no link of @I1@ as the father of @I4@")]
+    [InlineData(DraftRelation.Spouse, "the tree holds no family of @I1@ and @I4@ as partners")]
+    public void ACommentaryOnlyRelationOnALinkTheTreeDoesNotHold_IsRefused(string kind, string expected)
+    {
+        var relation = kind switch
+        {
+            DraftRelation.Child => PryceChild("@I4@", quay: 0),
+            DraftRelation.Parent => new DraftRelation(DraftRelation.Parent, "@I4@", "@I1@", null, "father", null, null, 0),
+            _ => new DraftRelation(DraftRelation.Spouse, "@I1@", "@I4@", null, null, null, null, 0),
+        };
+
+        var result = PryceDrafter().Draft([PryceFinding("F-1", relation with { CommentaryOnly = true, Commentary = "A comment." })]);
+
+        Assert.Equal($"findings[0].relations[0].commentaryOnly: {expected}; a comment citing no source goes only on a link the tree holds.",
+            Assert.Single(result.Errors));
+    }
+
+    const string MarriedDocument = """
+        0 HEAD
+        1 GEDC
+        2 VERS 7.0
+        0 @I1@ INDI
+        1 NAME Hiram /Test/
+        1 SEX M
+        1 FAMS @F1@
+        0 @I2@ INDI
+        1 NAME Mary /Test/
+        1 SEX F
+        1 FAMS @F1@
+        0 @F1@ FAM
+        1 HUSB @I1@
+        1 WIFE @I2@
+        0 @F2@ FAM
+        0 TRLR
+        """;
+
+    static ChangesetDrafter Married(params string[] families) => new(new FakeLookup(couples: new() { ["@I1@+@I2@"] = families }));
+
+    [Fact]
+    public void ASpouseRelationBetweenExistingPartners_CompilesOntoTheirFamily_AndCreatesNone()
+    {
+        var finding = PeopleFinding([], [Spouse("@I1@", "@I2@", "@NewF1@")], [RecordFact("@NewF1@", "MARR", "1842", null)]);
+
+        var result = Married("@F1@").Draft([finding]);
+
+        Assert.True(result.Success, string.Join("; ", result.Errors));
+        var ops = Ops(result);
+        Assert.Equal("@F1@", ops.Single(o => Verb(o) == "createOrUpdateSpouse").GetProperty("family").GetString());
+        Assert.Equal("@F1@", ops.Single(o => Verb(o) == "createOrUpdateVital").GetProperty("record").GetString());
+        Assert.DoesNotContain("@NewF1@", result.Changeset!.ToJsonString());
+        Assert.Contains(result.Decisions, d => d.Kind == "resolved" && d.Detail == "@I1@ and @I2@ are already partners in @F1@, so relations[0].family compiles onto it instead of creating @NewF1@");
+        var applied = GedCore.Apply.ChangesetApplier.Run(Encoding.UTF8.GetBytes(MarriedDocument), GedCore.Apply.Changeset.Parse(result.Changeset!.ToJsonString()), [1], dryRun: false);
+        Assert.True(applied.Success, string.Join("; ", applied.Errors));
+        Assert.Equal(2, GedReader.Read(applied.OutputBytes!).Records.Count(r => r.Tag == "FAM"));
+    }
+
+    [Fact]
+    public void ASpouseRelationNamingAnotherExistingFamily_IsRefusedWithTheSharedOne()
+    {
+        var result = Married("@F1@").Draft([PeopleFinding([], [Spouse("@I1@", "@I2@", "@F2@")])]);
+
+        Assert.Equal("findings[0].relations[0].family @F2@ is not the family of @I1@ and @I2@, who are already partners in @F1@; name that family or leave family out.",
+            Assert.Single(result.Errors));
+    }
+
+    [Fact]
+    public void ASpouseRelationForPartnersInSeveralFamilies_IsRefusedListingThem()
+    {
+        var result = Married("@F1@", "@F3@").Draft([PeopleFinding([], [Spouse("@I1@", "@I2@", "@NewF1@")])]);
+
+        Assert.Equal("findings[0].relations[0]: @I1@ and @I2@ are already partners in 2 families (@F1@, @F3@); give the family this relation belongs to.",
+            Assert.Single(result.Errors));
+    }
+
+    // ---- moving and unlinking a child ----
+
+    [Fact]
+    public void AMoveFromAFamilyThatDoesNotListTheChild_IsRefused()
+    {
+        var result = new ChangesetDrafter(new FamilyLookup()).Draft([MoveFinding(Move("@NewF1@", "@F2@"))]);
+
+        Assert.Contains("findings[0].relations[0].from: @I4@ is not a child of @F2@", Assert.Single(result.Errors));
+    }
+
+    [Fact]
+    public void AMoveIntoTheSameFamily_IsRefused()
+    {
+        var result = new ChangesetDrafter(new FamilyLookup()).Draft([MoveFinding(Move("@F1@", "@F1@", husb: null, wife: null))]);
+
+        Assert.Contains("a move needs two different families", Assert.Single(result.Errors));
+    }
+
+    [Fact]
+    public void AMoveFromAFamilyTheDraftCreates_IsRefused()
+    {
+        var result = new ChangesetDrafter(new FamilyLookup()).Draft([MoveFinding(Move("@F2@", "@NewF9@", husb: null, wife: null))]);
+
+        Assert.Contains("is a family this draft creates", Assert.Single(result.Errors));
+    }
+
+    [Fact]
+    public void AMoveOfAChildTheLookupCannotJudge_IsNotRefused()
+    {
+        var unknown = new DraftRelation(DraftRelation.Child, "", "@I9@", "@NewF1@", null, null, null, 2) { From = "@F7@" };
+
+        var result = new ChangesetDrafter(new FamilyLookup()).Draft([MoveFinding(unknown)]);
+
+        Assert.True(result.Success, string.Join("; ", result.Errors));
+    }
+
+    [Fact]
+    public void UnlinkChildFromAFamilyThatDoesNotListTheChild_IsRefused()
+    {
+        var result = new ChangesetDrafter(new FamilyLookup()).Draft([MoveFinding(UnlinkChild("@F2@"))]);
+
+        Assert.Contains("findings[0].relations[0].family: @I4@ is not a child of @F2@", Assert.Single(result.Errors));
+    }
+
+    [Fact]
+    public void ARemovalOnlyFinding_IsNotTakenForAnEmptyOne()
+    {
+        var result = new ChangesetDrafter(new FamilyLookup()).Draft([MoveFinding(UnlinkChild("@F1@"))]);
+
+        Assert.DoesNotContain(result.Errors, e => e.Contains("has no facts, relations or notes"));
     }
 }

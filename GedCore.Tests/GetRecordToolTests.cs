@@ -441,7 +441,7 @@ public class GetRecordToolTests : IDisposable
         string mediaDir = Path.Combine(_dir, "escape-media");
         Directory.CreateDirectory(mediaDir);
         // A real file exists, but outside mediaDir -- reachable only by
-        // escaping it, the same rejection SiteGenerator.ResolveMediaSrc applies.
+        // escaping it, the same rejection MediaRenderer applies.
         File.WriteAllText(Path.Combine(_dir, "secret.jpg"), "fake-jpeg-bytes");
         var tool = ToolOver(string.Format(OneMediaFileGed, "../secret.jpg"), mediaDir);
 
