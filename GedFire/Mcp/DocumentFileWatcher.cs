@@ -13,8 +13,9 @@ namespace GedFire.Mcp;
 
 public sealed class DocumentFileWatcher : IAsyncDisposable
 {
-    static readonly TimeSpan QuietPeriod = TimeSpan.FromMilliseconds(300);
+    static readonly TimeSpan DefaultQuietPeriod = TimeSpan.FromMilliseconds(300);
 
+    readonly TimeSpan _quietPeriod;
     readonly DocumentSession _session;
     readonly FileSystemWatcher _watcher;
     readonly CancellationTokenSource _lifetime = new();
@@ -27,9 +28,10 @@ public sealed class DocumentFileWatcher : IAsyncDisposable
     // DocumentSession's existing pull-based check, did the work.
     public int ReloadCount { get; private set; }
 
-    public DocumentFileWatcher(DocumentSession session, string absolutePath)
+    public DocumentFileWatcher(DocumentSession session, string absolutePath, TimeSpan? quietPeriod = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
+        _quietPeriod = quietPeriod ?? DefaultQuietPeriod;
         if (string.IsNullOrEmpty(absolutePath)) throw new ArgumentException("Path must not be empty.", nameof(absolutePath));
 
         string? dir = Path.GetDirectoryName(absolutePath);
@@ -71,7 +73,7 @@ public sealed class DocumentFileWatcher : IAsyncDisposable
     {
         try
         {
-            await Task.Delay(QuietPeriod, token).ConfigureAwait(false);
+            await Task.Delay(_quietPeriod, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

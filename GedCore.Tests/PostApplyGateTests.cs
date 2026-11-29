@@ -48,7 +48,7 @@ public class PostApplyGateTests : ApplyTestBase
             "0 TRLR");
 
         var before = ConformanceChecker.Check(Ged70Parser.Read(new MemoryStream(bytes)));
-        Assert.Single(before.Where(d => d.Code == "GED005"));
+        Assert.Single(before, d => d.Code == "GED005");
 
         const string changesetJson = """
         {
@@ -111,7 +111,7 @@ public class PostApplyGateTests : ApplyTestBase
         Assert.DoesNotContain(result.Errors, e => e.Contains("conformance"));
 
         var after = ConformanceChecker.Check(Ged70Parser.Read(new MemoryStream(result.OutputBytes!)));
-        Assert.Single(after.Where(d => d.Code == "GED005"));
+        Assert.Single(after, d => d.Code == "GED005");
     }
 
     // -------------------------------------------------------------------
@@ -230,7 +230,7 @@ public class PostApplyGateTests : ApplyTestBase
         Assert.DoesNotContain(result.Log, l => l.Contains("conformance note"));
 
         var after = ConformanceChecker.Check(Ged70Parser.Read(new MemoryStream(result.OutputBytes!)));
-        Assert.Single(after.Where(d => d.Code == "GED010"));
+        Assert.Single(after, d => d.Code == "GED010");
     }
 
     [Fact]

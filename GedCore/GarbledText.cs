@@ -40,6 +40,7 @@ public static class GarbledText
     {
         StringBuilder? repaired = null;
         int copied = 0;
+        Span<char> chars = stackalloc char[2];
         int i = text.AsSpan().IndexOfAnyInRange(FirstLead, LastLead);
         while (i >= 0)
         {
@@ -48,7 +49,6 @@ public static class GarbledText
             {
                 repaired ??= new StringBuilder(text.Length);
                 repaired.Append(text, copied, i - copied);
-                Span<char> chars = stackalloc char[2];
                 repaired.Append(chars[..rune.EncodeToUtf16(chars)]);
                 i += length;
                 copied = i;

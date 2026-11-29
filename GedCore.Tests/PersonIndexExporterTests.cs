@@ -7,30 +7,6 @@ using GedFire.Gen;
 namespace GedCore.Tests;
 
 // ---------------------------------------------------------------------------
-// GedDate.Qualifier — leading date-qualifier extraction
-// ---------------------------------------------------------------------------
-
-public class GedDateQualifierTests
-{
-    [Theory]
-    [InlineData(null, null)]
-    [InlineData("", null)]
-    [InlineData("15 JUN 1800", null)]
-    [InlineData("1800", null)]
-    [InlineData("ABT 1780", "ABT")]
-    [InlineData("abt 1780", "ABT")]
-    [InlineData("ABOUT 1780", "ABT")]
-    [InlineData("EST 1780", "EST")]
-    [InlineData("CAL 1780", "CAL")]
-    [InlineData("BEF 1854", "BEF")]
-    [InlineData("AFT 1854", "AFT")]
-    [InlineData("BET 1850 AND 1860", "BET")]
-    [InlineData("FROM 1850 TO 1860", "FROM")]
-    public void Qualifier(string? input, string? expected)
-        => Assert.Equal(expected, GedDate.Qualifier(input));
-}
-
-// ---------------------------------------------------------------------------
 // PersonIndexExporter — synthetic-GEDCOM tests
 // ---------------------------------------------------------------------------
 

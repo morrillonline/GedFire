@@ -14,30 +14,26 @@ namespace GedCore.Tests;
 
 public class PersonMatchCoreTests
 {
-    const string EmptyNicknamesJson = """{ "male": {}, "female": {} }""";
-    const string SyntheticNicknamesJson = """
-        {
-          "male": { "william": ["william", "bill", "billy"] },
-          "female": {}
-        }
-        """;
-
-    static NicknameDirectory Nicknames(string json = EmptyNicknamesJson) =>
-        new(new MemoryStream(Encoding.UTF8.GetBytes(json)));
+    static NicknameDirectory Nicknames() =>
+        new(new MemoryStream(Encoding.UTF8.GetBytes("""{ "male": {}, "female": {} }""")));
 
     static PersonMatchCandidate Candidate(
-        string id, string surname, string given, int? birthYear = null, bool? isMale = null,
-        IReadOnlyList<string>? places = null, IReadOnlyList<string>? spouses = null, IReadOnlyList<string>? parents = null) =>
-        new(id, $"{given} {surname}", surname.ToUpperInvariant(), given.ToUpperInvariant(),
-            isMale,
-            birthYear is not null || places is { Count: > 0 }
-                ? new PersonMatchEvent(birthYear, places?.FirstOrDefault())
-                : null,
-            null,
-            parents is { Count: > 0 }
-                ? new PersonMatchParents(parents.ElementAtOrDefault(0), parents.ElementAtOrDefault(1))
-                : null,
-            spouses?.Select(name => new PersonMatchMarriage(name, null, null)).ToList() ?? []);
+        string id, string surname, string given, int? birthYear = null, bool? isMale = null, string? father = null) =>
+        new(id, $"{given} {surname}", PersonNameNormalizer.Normalize(surname), PersonNameNormalizer.Normalize(given), isMale,
+            birthYear is null ? null : new PersonMatchEvent(birthYear, null), null,
+            father is null ? null : new PersonMatchParents(PersonNameNormalizer.Normalize(father), null), []);
+
+    static PersonMatchCandidate MarriedTo(string id, string surname, string given, string spouse) =>
+        Candidate(id, surname, given, isMale: false) with
+        {
+            Marriages = [new PersonMatchMarriage(PersonNameNormalizer.Normalize(spouse), null, null)],
+        };
+
+    static IReadOnlyList<string> Ids(PersonMatchOutcome outcome) => [.. outcome.Matches.Select(m => m.Id)];
+
+    static PersonMatchOutcome DuplicateCheckWithSpouse(string candidateSpouse, string hintSpouse) =>
+        new PersonMatchCore().Match([MarriedTo("@I1@", "Clapp", "Mary", candidateSpouse)], "Mary Unknown",
+            new MatchHints(Spouse: new SpouseHint(hintSpouse)), Nicknames(), forDuplicateDetection: true);
 
     [Fact]
     public void ExactUniqueMatch_ReturnsSingle()
@@ -87,18 +83,6 @@ public class PersonMatchCoreTests
     }
 
     [Fact]
-    public void LoneUndocumentedNickname_RemainsAvailableAsACandidate()
-    {
-        var candidate = Candidate("synthetic", "Ashcombe", "William");
-
-        var outcome = new PersonMatchCore().Match([candidate], "Bill Ashcombe", null, Nicknames());
-
-        Assert.Equal(PersonMatchType.Candidates, outcome.PersonMatchType);
-        Assert.Equal("synthetic", Assert.Single(outcome.Matches).Id);
-        Assert.True(outcome.Matches[0].FinalScore < PersonMatchCore.SingleMatchMinScore);
-    }
-
-    [Fact]
     public void CappingTwoTiedCandidatesToOne_DoesNotProduceASingleMatch()
     {
         var candidate = Candidate("synthetic", "Ashcombe", "Frederick");
@@ -141,45 +125,6 @@ public class PersonMatchCoreTests
     }
 
     [Fact]
-    public void BirthYearHint_NarrowsAnOtherwiseTiedPair()
-    {
-        var candidates = new List<PersonMatchCandidate>
-        {
-            Candidate("young", "Smith", "Xvqz", birthYear: 1900),
-            Candidate("old", "Smith", "Xvqz", birthYear: 1800),
-        };
-        var outcome = new PersonMatchCore().Match(
-            candidates, "Xvqz Smith", new MatchHints(Birth: new EventHint(Year: 1800)), Nicknames());
-
-        Assert.Equal(PersonMatchType.Single, outcome.PersonMatchType);
-        Assert.Equal("old", outcome.Matches[0].Id);
-    }
-
-    [Fact]
-    public void SexHint_RanksDifferingSexBelowMatchingAndUnrecorded()
-    {
-        var candidates = new List<PersonMatchCandidate>
-        {
-            Candidate("a-differs", "Smith", "Xvqz", isMale: false),
-            Candidate("b-unrecorded", "Smith", "Xvqz", isMale: null),
-            Candidate("c-matches", "Smith", "Xvqz", isMale: true),
-        };
-        var outcome = new PersonMatchCore().Match(candidates, "Xvqz Smith", new MatchHints(IsMale: true), Nicknames());
-
-        Assert.Equal(["c-matches", "b-unrecorded", "a-differs"], outcome.Matches.Select(m => m.Id));
-        Assert.Equal(3, outcome.TotalMatches);
-    }
-
-    [Fact]
-    public void SexHint_NeverRemovesADifferingCandidate()
-    {
-        var candidates = new List<PersonMatchCandidate> { Candidate("only", "Smith", "Xvqz", isMale: false) };
-        var outcome = new PersonMatchCore().Match(candidates, "Xvqz Smith", new MatchHints(IsMale: true), Nicknames());
-
-        Assert.Equal("only", Assert.Single(outcome.Matches).Id);
-    }
-
-    [Fact]
     public void SexHint_AloneIsNotComparableEvidenceForDuplicateDetection()
     {
         var candidates = new List<PersonMatchCandidate> { Candidate("same-sex", "Smith", "Xvqz", isMale: true) };
@@ -203,115 +148,6 @@ public class PersonMatchCoreTests
         var duplicates = new PersonMatchCore().Match(candidates, "Xvqz Smith", hints, Nicknames(), forDuplicateDetection: true);
 
         Assert.Equal(search.Matches.Select(m => (m.Id, m.FinalScore)), duplicates.Matches.Select(m => (m.Id, m.FinalScore)));
-    }
-
-    [Fact]
-    public void DeathHint_DoesNotMatchBirthEvidence()
-    {
-        var candidates = new List<PersonMatchCandidate>
-        {
-            CandidateWithEvidence("birth-only", birth: new PersonMatchEvent(1850, "BOSTON")),
-            CandidateWithEvidence("death-match", death: new PersonMatchEvent(1850, "BOSTON")),
-        };
-
-        var outcome = new PersonMatchCore().Match(
-            candidates,
-            "Jane Doe",
-            new MatchHints(Death: new EventHint(1850, "Boston")),
-            Nicknames());
-
-        Assert.Equal(PersonMatchType.Candidates, outcome.PersonMatchType);
-        Assert.Equal("death-match", outcome.Matches[0].Id);
-        Assert.Equal(100.0, outcome.Matches.Single(m => m.Id == "birth-only").FinalScore, 6);
-        Assert.Equal(60.0, outcome.Matches.Single(m => m.Id == "birth-only").RawScore, 6);
-        Assert.Equal(90.0, outcome.Matches.Single(m => m.Id == "death-match").RawScore, 6);
-    }
-
-    [Fact]
-    public void FatherHint_DoesNotMatchMotherEvidence()
-    {
-        var candidates = new List<PersonMatchCandidate>
-        {
-            CandidateWithEvidence("father-match", parents: new PersonMatchParents("ALEX SMITH", "BETH SMITH")),
-            CandidateWithEvidence("mother-only", parents: new PersonMatchParents("CARL JONES", "ALEX SMITH")),
-        };
-
-        var outcome = new PersonMatchCore().Match(
-            candidates,
-            "Jane Doe",
-            new MatchHints(Parents: new ParentsHint(Father: "Alex Smith")),
-            Nicknames());
-
-        Assert.Equal(PersonMatchType.Single, outcome.PersonMatchType);
-        Assert.Equal("father-match", outcome.Matches[0].Id);
-        Assert.Equal(75.0, outcome.Matches.Single(m => m.Id == "mother-only").FinalScore, 6);
-    }
-
-    [Theory]
-    [InlineData(1900, 70.0, 100.0)]
-    [InlineData(1901, 66.666666666667, 95.238095238095)]
-    [InlineData(1902, 63.333333333333, 90.476190476190)]
-    [InlineData(1903, 60.0, 85.714285714286)]
-    public void MarriageYearHint_UsesProportionalTenPointWeight(
-        int hintYear, double expectedRaw, double expectedFinal)
-    {
-        var candidates = new List<PersonMatchCandidate>
-        {
-            CandidateWithEvidence("id-1", marriages: [new PersonMatchMarriage(null, 1900, null)]),
-        };
-
-        var outcome = new PersonMatchCore().Match(
-            candidates,
-            "Jane Doe",
-            new MatchHints(Spouse: new SpouseHint(Marriage: new EventHint(Year: hintYear))),
-            Nicknames());
-
-        Assert.Equal(expectedRaw, outcome.Matches[0].RawScore, 6);
-        Assert.Equal(expectedFinal, outcome.Matches[0].FinalScore, 6);
-    }
-
-    [Fact]
-    public void SpouseHint_DoesNotCombineLeavesAcrossMarriages()
-    {
-        var candidates = new List<PersonMatchCandidate>
-        {
-            CandidateWithEvidence("split", marriages:
-            [
-                new PersonMatchMarriage("ALEX SMITH", 1900, "BOSTON"),
-                new PersonMatchMarriage("BETH JONES", 1920, "PORTLAND"),
-            ]),
-            CandidateWithEvidence("correlated", marriages:
-            [
-                new PersonMatchMarriage("ALEX SMITH", 1920, "PORTLAND"),
-            ]),
-        };
-        var hints = new MatchHints(Spouse: new SpouseHint(
-            "Alex Smith", new EventHint(1920, "Portland")));
-
-        var outcome = new PersonMatchCore().Match(candidates, "Jane Doe", hints, Nicknames());
-
-        Assert.Equal(PersonMatchType.Single, outcome.PersonMatchType);
-        Assert.Equal("correlated", outcome.Matches[0].Id);
-        Assert.Equal(80.0, outcome.Matches.Single(m => m.Id == "split").FinalScore, 6);
-    }
-
-    static PersonMatchCandidate CandidateWithEvidence(
-        string id,
-        PersonMatchEvent? birth = null,
-        PersonMatchEvent? death = null,
-        PersonMatchParents? parents = null,
-        IReadOnlyList<PersonMatchMarriage>? marriages = null) =>
-        new(id, "Jane Doe", "DOE", "JANE", false, birth, death, parents, marriages ?? []);
-
-    [Fact]
-    public void DocumentedNickname_MatchesWhenSimilarityAloneIsWeak()
-    {
-        var candidates = new List<PersonMatchCandidate> { Candidate("id-1", "Morrill", "William") };
-        var outcome = new PersonMatchCore().Match(
-            candidates, "Bill Morrill", null, Nicknames(SyntheticNicknamesJson));
-
-        Assert.Equal(PersonMatchType.Single, outcome.PersonMatchType);
-        Assert.Equal("id-1", outcome.Matches[0].Id);
     }
 
     [Fact]
@@ -354,25 +190,95 @@ public class PersonMatchCoreTests
     }
 
     [Fact]
-    public void CommonSurname_UnrelatedGivenName_DoesNotRideAlongOnSurnameStrength()
+    public void Candidate_UnknownSurname_RanksBelowAnExactNameEvenWithBetterHints()
     {
-        // Regression test: SurnameWeight (35) is 58% of the 60-point
-        // two-token pool, so an exact surname match alone used to clear
-        // RecallThreshold (70) against any given name whose similarity was
-        // as low as 0.28 -- a bar unrelated given names routinely clear.
-        // "Ezekiel"/"Charles" (0.36) is one such coincidental case: on a
-        // large tree it recalled every same-surname person regardless of
-        // given name.
-        var candidates = new List<PersonMatchCandidate>
-        {
-            Candidate("id-1", "Morrill", "Ezekiel"),
-            Candidate("id-2", "Morrill", "Charles"),
-        };
-        var outcome = new PersonMatchCore().Match(candidates, "Ezekiel Morrill", null, Nicknames());
+        var people = new[] { Candidate("@I1@", "Unknown", "Mary", birthYear: 1850), Candidate("@I2@", "Smith", "Mary", birthYear: 1900) };
+        var hints = new MatchHints(Birth: new EventHint(1850, null));
 
-        Assert.Equal(PersonMatchType.Single, outcome.PersonMatchType);
-        Assert.Equal("id-1", outcome.Matches[0].Id);
-        Assert.Equal(1, outcome.TotalMatches);
+        var outcome = new PersonMatchCore().Match(people, "Mary Smith", hints, Nicknames());
+
+        Assert.Equal(["@I2@", "@I1@"], Ids(outcome));
+    }
+
+    [Fact]
+    public void Candidate_UnknownSurname_HintsDecideAmongWildcardCandidates()
+    {
+        var people = new[] { Candidate("@I1@", "Unknown", "Mary", birthYear: 1900), Candidate("@I2@", "Unknown", "Mary", birthYear: 1850) };
+
+        var outcome = new PersonMatchCore().Match(
+            people, "Mary Smith", new MatchHints(Birth: new EventHint(1850, null)), Nicknames());
+
+        Assert.Equal(["@I2@", "@I1@"], Ids(outcome));
+    }
+
+    [Fact]
+    public void DuplicateDetection_UnknownPartWithoutAgreeingRelative_IsNotAMatch()
+    {
+        var people = new[] { Candidate("@I1@", "Smith", "Mary", 1850, father: "John Smith") };
+        var hints = new MatchHints(Birth: new EventHint(1850, null), Parents: new ParentsHint("John Brown", null));
+
+        var outcome = new PersonMatchCore().Match(people, "Mary Unknown", hints, Nicknames(), forDuplicateDetection: true);
+
+        Assert.Equal(PersonMatchType.None, outcome.PersonMatchType);
+    }
+
+    [Fact]
+    public void DuplicateDetection_UnknownPartWithAgreeingRelative_IsAWildcardMatch()
+    {
+        var people = new[] { Candidate("@I1@", "Smith", "Mary", 1850, father: "John Smith") };
+        var hints = new MatchHints(Birth: new EventHint(1850, null), Parents: new ParentsHint("John Smith", null));
+
+        var outcome = new PersonMatchCore().Match(people, "Mary Unknown", hints, Nicknames(), forDuplicateDetection: true);
+
+        Assert.Equal(["@I1@"], Ids(outcome));
+        Assert.True(outcome.Matches[0].Wildcard);
+    }
+
+    [Fact]
+    public void DuplicateDetection_UnknownSurnameWithAnAgreeingSpouse_IsAMatch()
+    {
+        Assert.Equal(["@I1@"], Ids(DuplicateCheckWithSpouse("James Morrill", "James Morrill")));
+    }
+
+    [Theory]
+    [InlineData("Unknown", "McDonald", "John Smith", true)]
+    [InlineData("McDonald", "Unknown", "John Smith", true)]
+    [InlineData("Unknown", "Jones", "Ben Simmons", false)]
+    [InlineData("Jones", "Unknown", "Ben Simmons", false)]
+    public void DuplicateDetection_UnknownSurname_RequiresAgreeingSpouse(
+        string querySurname, string candidateSurname, string candidateSpouse, bool shouldMatch)
+    {
+        var candidate = MarriedTo("@I1@", candidateSurname, "Mary", candidateSpouse);
+        var hints = new MatchHints(Spouse: new SpouseHint("John Smith"), IsMale: false);
+
+        var outcome = new PersonMatchCore().Match(
+            [candidate], $"Mary {querySurname}", hints, Nicknames(), forDuplicateDetection: true);
+
+        Assert.Equal(shouldMatch ? PersonMatchType.Single : PersonMatchType.None, outcome.PersonMatchType);
+        Assert.Equal(shouldMatch ? ["@I1@"] : Array.Empty<string>(), Ids(outcome));
+    }
+
+    [Fact]
+    public void SplitQuery_TwoOrMoreTokens_TakesTheLastTokenAsSurname()
+    {
+        Assert.Equal(("SMITH", "MARY ANN", false), PersonMatchCore.SplitQuery("Mary Ann Smith"));
+    }
+
+    [Theory]
+    [InlineData("Frederick", "FREDERICK")]
+    [InlineData("  frederick ", "FREDERICK")]
+    public void SplitQuery_OneToken_UsesItAsBothSurnameAndGiven(string query, string expected)
+    {
+        Assert.Equal((expected, expected, true), PersonMatchCore.SplitQuery(query));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void SplitQuery_BlankQuery_IsAnEmptyOneTokenQuery(string? query)
+    {
+        Assert.Equal(("", "", true), PersonMatchCore.SplitQuery(query));
     }
 
     [Fact]

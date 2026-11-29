@@ -1,0 +1,154 @@
+using System.Text.Json.Nodes;
+using GedCore.Apply;
+using static GedCore.Drafting.ItemDrafting.DraftOps;
+
+namespace GedCore.Drafting.ItemDrafting;
+
+/// <summary>
+/// Drafts the relationship ops of an item: the links that create new people and families, and the removals of
+/// existing links. A person the changeset creates is declared once in the item's people; every op names it by xref.
+/// </summary>
+internal sealed class RelationOpDrafter(IReadOnlyDictionary<string, DraftPerson> newPeople)
+{
+    readonly HashSet<string> _plannedFamilies = new(StringComparer.Ordinal);
+
+    // The new people the current item's relationship ops name, in the order first named.
+    readonly List<string> _itemPeople = [];
+
+    public void BeginItem() => _itemPeople.Clear();
+
+    /// <summary>The declarations of the people the item's ops name, or null when it names none.</summary>
+    public JsonArray? PeopleDeclarations() =>
+        _itemPeople.Count > 0 ? new JsonArray([.. _itemPeople.Select(Declaration)]) : null;
+
+    /// <summary>One op per distinct link; findings that state the same link share one op, citing each of them.</summary>
+    public List<JsonObject> LinkOps(
+        IEnumerable<AssertedRelation> relations, IReadOnlyList<DraftFinding> group, CitationSet citations, List<DraftDecision> decisions)
+    {
+        var comments = group.SelectMany(f => f.Relations.Where(r => r.CommentaryOnly).Select(r => new AssertedRelation(f, r, null)));
+        var links = relations.Concat(comments)
+            .GroupBy(r => (r.Relation.Kind, r.Relation.Person, r.Relation.Other, r.Relation.Family, r.Relation.Role))
+            .Select(link => LinkOp([.. link], citations, decisions)).ToList();
+        JoinFamilyCommentary(links);
+        return links;
+    }
+
+    // Links come out after the ones the item adds, so a moved child is in its new family before it leaves the old one.
+    // A removal op carries no citation; a plain unlink is flagged so the author records the evidence in a cited note.
+    public IEnumerable<JsonObject> RemovalOps(IReadOnlyList<DraftFinding> group, List<DraftDecision> decisions)
+    {
+        var removals = new Dictionary<string, (JsonObject Op, List<string> Findings)>();
+        foreach (var finding in group)
+            foreach (var relation in finding.Relations.Where(r => r.IsRemoval || r.From is not null))
+            {
+                var op = RemovalOp(relation);
+                if (removals.TryGetValue(op.ToJsonString(), out var known))
+                {
+                    known.Findings.Add(finding.Id);
+                    continue;
+                }
+
+                removals[op.ToJsonString()] = (op, [finding.Id]);
+                if (relation.IsRemoval)
+                    decisions.Add(new DraftDecision(DraftDecisionKinds.Open,
+                        $"{DescribeRemoval(relation)} cites nothing in the tree; confirm the finding's evidence in review. The removed link is not recorded in a note", [finding.Id]));
+            }
+        return removals.Values.Select(r => Backed(r.Op, r.Findings));
+    }
+
+    JsonNode Declaration(string xref)
+    {
+        var person = newPeople[xref];
+        var declaration = new JsonObject { ["xref"] = xref, ["name"] = person.Name };
+        if (person.Sex is not null) declaration["sex"] = person.Sex;
+        return declaration;
+    }
+
+    JsonObject LinkOp(List<AssertedRelation> link, CitationSet citations, List<DraftDecision> decisions)
+    {
+        var relation = link[0].Relation with
+        {
+            Husb = link.Select(l => l.Relation.Husb).FirstOrDefault(x => x is not null),
+            Wife = link.Select(l => l.Relation.Wife).FirstOrDefault(x => x is not null),
+            NotDuplicateOf = [.. link.SelectMany(l => l.Relation.NotDuplicateOf).Distinct()],
+        };
+        var op = relation.Kind switch
+        {
+            DraftRelation.Spouse => new JsonObject
+            {
+                ["op"] = "createOrUpdateSpouse", ["person"] = relation.Person, ["spouse"] = PersonRef(relation.Other),
+            },
+            DraftRelation.Child => new JsonObject
+            {
+                ["op"] = "createOrUpdateChild", ["family"] = relation.Family, ["child"] = PersonRef(relation.Other),
+            },
+            _ => new JsonObject
+            {
+                ["op"] = "createOrUpdateParent", ["person"] = relation.Person, ["role"] = relation.Role, ["parent"] = PersonRef(relation.Other),
+            },
+        };
+
+        if (relation.Kind == DraftRelation.Child) AddFamilySeed(op, relation, link[0].Finding, decisions);
+        else if (relation.Family is not null) op["family"] = relation.Family;
+        if (relation.Family is not null && Placeholder.IsPlaceholder(relation.Family)) _plannedFamilies.Add(relation.Family);
+
+        if (relation.NotDuplicateOf.Count > 0) op["notDuplicateOf"] = new JsonArray([.. relation.NotDuplicateOf.Select(x => (JsonNode)x)]);
+        var cites = citations.WithCommentary(link.Where(l => l.Cite is not null).Select(l => (l.Cite!, l.Relation.Commentary)));
+        cites.AddRange(link.Where(l => l.Relation.CommentaryOnly).Select(l => l.Relation.Commentary!.Trim()).Distinct().Select(CommentaryCitation));
+        AttachCitations(op, cites, "familyCitations");
+        return Backed(op, link.Select(l => l.Finding.Id));
+    }
+
+    // One source and page is one citation on a family, which the item's links may each cite;
+    // the commentary they give it is joined on every copy, so the last op to apply keeps all of it.
+    static void JoinFamilyCommentary(List<JsonObject> relationOps)
+    {
+        var shared = relationOps
+            .Where(op => op["family"] is not null && op["familyCitations"] is not null)
+            .SelectMany(op => op["familyCitations"]!.AsArray().Select(c => (Family: (string)op["family"]!, Citation: c!.AsObject())))
+            .Where(x => (string?)x.Citation["source"] != DraftReferences.Void)
+            .GroupBy(x => (x.Family, Source: (string?)x.Citation["source"], Page: (string?)x.Citation["page"]));
+        foreach (var citation in shared)
+        {
+            var comments = citation.Select(x => (string?)x.Citation["commentary"]).OfType<string>().Distinct().ToList();
+            comments = [.. comments.Where(c => !comments.Any(other => other != c && other.Contains(c, StringComparison.Ordinal)))];
+            if (comments.Count == 0) continue;
+            foreach (var (_, copy) in citation) copy["commentary"] = string.Join(" ", comments);
+        }
+    }
+
+    // HUSB/WIFE seed a family only at its creation; a later op on the same family must not repeat them.
+    void AddFamilySeed(JsonObject op, DraftRelation relation, DraftFinding finding, List<DraftDecision> decisions)
+    {
+        bool creates = Placeholder.IsPlaceholder(relation.Family) && !_plannedFamilies.Contains(relation.Family!);
+        if (creates)
+        {
+            if (relation.Husb is not null) op["husb"] = relation.Husb;
+            if (relation.Wife is not null) op["wife"] = relation.Wife;
+        }
+        else if (relation.Husb is not null || relation.Wife is not null)
+            decisions.Add(new DraftDecision(DraftDecisionKinds.DroppedSeed,
+                $"{relation.Family} already exists or is created by an earlier op, so husb/wife were left off the child op for {relation.Other}", [finding.Id]));
+        op["family"] = relation.Family;
+    }
+
+    JsonNode PersonRef(string xref)
+    {
+        if (newPeople.ContainsKey(xref) && !_itemPeople.Contains(xref)) _itemPeople.Add(xref);
+        return xref;
+    }
+
+    static JsonObject RemovalOp(DraftRelation relation)
+    {
+        if (relation.Kind != DraftRelation.UnlinkParent)
+            return new JsonObject { ["op"] = "deleteChild", ["family"] = relation.Kind == DraftRelation.UnlinkChild ? relation.Family : relation.From, ["child"] = relation.Other };
+
+        var op = new JsonObject { ["op"] = "deleteParent", ["person"] = relation.Person, ["role"] = relation.Role };
+        if (relation.Family is not null) op["family"] = relation.Family;
+        return op;
+    }
+
+    static string DescribeRemoval(DraftRelation relation) => relation.Kind == DraftRelation.UnlinkParent
+        ? $"removing the {relation.Role} of {relation.Person}"
+        : $"removing {relation.Other} from {relation.Family}";
+}

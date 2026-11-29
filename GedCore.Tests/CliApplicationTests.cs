@@ -76,7 +76,7 @@ public class CliApplicationTests
         var (app, _, _) = Build(command);
 
         Assert.Equal(7, await app.RunAsync(["RECORD", "--input", "x"]));
-        Assert.Equal(["--input", "x"], command.ReceivedArgs);
+        Assert.Equal(["--input", "x"], command.ReceivedArgs!);
     }
 
     [Theory]

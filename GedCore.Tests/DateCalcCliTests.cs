@@ -3,7 +3,7 @@ namespace GedCore.Tests;
 // ---------------------------------------------------------------------------
 // End-to-end coverage for the `gedfire date-calc` CLI verb: DateCalcCommand
 // is a thin argument-and-output adapter over GedCore.GedDate/GedAge
-// (GedDateArithmeticTests proves the engine itself); these tests exercise the
+// (DateArithmeticTests and GedAgeTests prove the engine itself); these tests exercise the
 // actual process, its flag validation, output formatting, and exit codes. No
 // GEDCOM file is touched or required by any of them.
 // ---------------------------------------------------------------------------

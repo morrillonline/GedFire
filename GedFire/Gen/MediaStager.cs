@@ -4,7 +4,7 @@ namespace GedFire.Gen;
 /// Where to find media files on disk and how to reference them in generated
 /// HTML. <see cref="MediaDir"/> is null when the generator was never told
 /// where the files live (relative media is then treated as missing — see
-/// <c>SiteGenerator.ResolveMediaSrc</c>); the CLI's <c>generate</c> verb
+/// <c>MediaRenderer</c>); the CLI's <c>generate</c> verb
 /// always supplies one (explicit <c>--media-dir</c>, defaulting to the GED
 /// file's own directory).
 /// </summary>

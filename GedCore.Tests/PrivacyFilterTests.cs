@@ -515,4 +515,22 @@ public class PrivacyFilterTests
         Assert.Empty(model.Families["@F1@"].Sources);
         Assert.Single(model.Families["@F2@"].Sources);
     }
+
+    [Fact]
+    public void PrivatizedIndividual_HasEmptyMedia()
+    {
+        var model = BuildFiltered("""
+            0 @M1@ OBJE
+            1 FILE media/photo1.jpg
+            2 FORM image/jpeg
+            0 @I1@ INDI
+            1 NAME Barbara /Hearth/
+            1 SEX F
+            1 BIRT
+            2 DATE 24 SEP 1990
+            1 OBJE @M1@
+            """);
+
+        Assert.Empty(model.Individuals["@I1@"].Media);
+    }
 }
