@@ -23,6 +23,7 @@ internal static class DraftChecks
             HeldLinkErrors(findings, lookup),
             BiographyNoteErrors(findings),
             CiteErrors(findings, citable),
+            PageCorrections.Errors(findings),
             complete ? EmptyFindingErrors(findings) : [],
             NameErrors(findings, lookup),
             MissingRecordErrors(findings, lookup),

@@ -51,7 +51,7 @@ public static class FindingSchemas
                 "name": { "type": "string", "description": "The collection, e.g. \"Find a Grave\"; one source record is made per name and author." },
                 "author": { "type": "string" },
                 "url": { "type": "string", "description": "Written on the source record only when every finding of the collection gives the same one." },
-                "locator": { "type": "string", "minLength": 1, "description": "Copied verbatim into each citation's page. Omit it only to add to a held citation of this source that has no page: every fact then has citeOnly, and the fact it selects must already cite the source without a page." },
+                "locator": { "type": "string", "minLength": 1, "description": "Copied verbatim into each citation's page; with replacesPage, the corrected page that replaces the held one. Omit it only to add to a held citation of this source that has no page: every fact then has citeOnly, and the fact it selects must already cite the source without a page." },
                 "accessed": { "type": "string" },
                 "class": { "type": "string", "enum": ["original", "image copy", "derivative", "authored", "user-contributed"] },
                 "information": { "type": "string", "enum": ["primary", "secondary", "undetermined"] }
@@ -98,6 +98,7 @@ public static class FindingSchemas
                   },
                   "replacedCitations": { "type": "string", "enum": ["keep", "drop"], "description": "What becomes of the citations on a fact whose value this replaces. Default keep for a value that refines the old one; drop for a contradicted value replaced by evidence or replaceHeld, and for NAME, which refuses keep. A corrected value and its citations leave the record." },
                   "citeOnly": { "type": "boolean", "description": "Only add this finding's citation to a fact the record already holds. date and place then select the instance when the record has several." },
+                  "replacesPage": { "type": "string", "minLength": 1, "description": "With citeOnly: the exact page of a held citation of this finding's source on the fact, which source.locator corrects (the page is rewritten; its grade, extract and commentary stay unless this finding gives its own). Needs source.locator, which must differ from it; an error when the fact holds no such page. Not with commentaryOnly or withdraw." },
                   "replaceHeld": { "type": "string", "minLength": 1, "description": "The reason to write this value over the one the record holds, even a more specific or better-cited one (a single-valued fact). A contradicted value's citations are removed unless replacedCitations says otherwise." },
                   "withdraw": { "type": "string", "minLength": 1, "description": "The reason to delete the fact the record holds, with nothing in its place; date and place select the instance. Its citations are removed with it. The reason and this finding's evidence travel in the changeset's findings table for the reviewer; nothing about the removed value is written into a note." },
                   "cites": {
@@ -179,7 +180,8 @@ public static class FindingSchemas
                     }
                   },
                   "commentary": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*$", "description": "spouse, child and parent: a sentence or two of the author's comment on this finding's evidence for the link, such as an index misreading a name the image shows, written on the family citation and printed after the source in its footnote. Commentary that several findings of one item give the same source and page on one family is joined. No record ids." },
-                  "commentaryOnly": { "type": "boolean", "description": "spouse, child and parent: add only commentary to the family of a link the tree already holds, as a comment citing no source (SOUR @VOID@). Nothing is asserted and this finding's source is not cited, so quay, excerpt, cites, notDuplicateOf, from, husb and wife do not apply. Refused when the tree does not hold the link." }
+                  "commentaryOnly": { "type": "boolean", "description": "spouse, child and parent: add only commentary to the family of a link the tree already holds, as a comment citing no source (SOUR @VOID@). Nothing is asserted and this finding's source is not cited, so quay, excerpt, cites, notDuplicateOf, from, husb, wife and replacesPage do not apply. Refused when the tree does not hold the link." },
+                  "replacesPage": { "type": "string", "minLength": 1, "description": "spouse, child and parent: the exact page of a held citation of this finding's source on the family, which source.locator corrects (the page is rewritten; its grade, extract and commentary stay unless this finding gives its own). Needs source.locator, which must differ from it; an error when the family holds no such page. Not with commentaryOnly, unlink-child or unlink-parent." }
                 },
                 "required": ["kind"],
                 "if": { "properties": { "commentaryOnly": { "const": true } }, "required": ["commentaryOnly"] },

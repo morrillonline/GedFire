@@ -10,22 +10,22 @@ internal sealed class AssertionExpander(SourcePlan sources, IRecordHistory histo
 {
     public IEnumerable<Asserted> Assert(DraftFinding finding, DraftFact fact)
     {
-        yield return new Asserted(finding, fact, new CiteKey(sources.RefFor(finding), finding.Source.Locator, fact.Quay));
+        yield return new Asserted(finding, fact, new CiteKey(sources.RefFor(finding), finding.Source.Locator, fact.Quay, fact.ReplacesPage));
         foreach (var cite in fact.Cites)
         {
             var cited = citable.Find(cite.Finding!)!;
-            var claim = fact with { Quay = cite.Quay, Excerpt = cite.Excerpt, Class = null, Information = null, Cites = [], Commentary = cite.Commentary };
+            var claim = fact with { Quay = cite.Quay, Excerpt = cite.Excerpt, Class = null, Information = null, Cites = [], Commentary = cite.Commentary, ReplacesPage = null };
             yield return new Asserted(cited, claim, new CiteKey(sources.RefFor(cited), cited.Source.Locator, cite.Quay));
         }
     }
 
     public IEnumerable<AssertedRelation> AssertRelation(DraftFinding finding, DraftRelation relation)
     {
-        yield return new AssertedRelation(finding, relation, new CiteKey(sources.RefFor(finding), finding.Source.Locator, relation.Quay));
+        yield return new AssertedRelation(finding, relation, new CiteKey(sources.RefFor(finding), finding.Source.Locator, relation.Quay, relation.ReplacesPage));
         foreach (var cite in relation.Cites)
         {
             var cited = citable.Find(cite.Finding!)!;
-            var claim = relation with { Quay = cite.Quay, Excerpt = cite.Excerpt, Cites = [], Commentary = cite.Commentary };
+            var claim = relation with { Quay = cite.Quay, Excerpt = cite.Excerpt, Cites = [], Commentary = cite.Commentary, ReplacesPage = null };
             yield return new AssertedRelation(cited, claim, new CiteKey(sources.RefFor(cited), cited.Source.Locator, cite.Quay));
         }
     }

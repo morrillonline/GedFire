@@ -48,6 +48,9 @@ public sealed record DraftFact(
     /// </summary>
     public bool CommentaryOnly { get; init; }
 
+    /// <summary>With <see cref="CiteOnly"/>: the held page of this finding's source that the finding's locator corrects.</summary>
+    public string? ReplacesPage { get; init; }
+
     /// <summary>Whether this finding's own source is cited on the fact.</summary>
     public bool CitesFinding => Withdraw is null && !CommentaryOnly;
 }
@@ -121,6 +124,9 @@ public sealed record DraftRelation(
 
     /// <summary>The relation takes only <see cref="Commentary"/>, as a citation of no source on the family of a link the tree holds.</summary>
     public bool CommentaryOnly { get; init; }
+
+    /// <summary>The held page of this finding's source on the family that the finding's locator corrects.</summary>
+    public string? ReplacesPage { get; init; }
 
     public bool IsRemoval => Kind is UnlinkChild or UnlinkParent;
 
