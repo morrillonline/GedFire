@@ -9,7 +9,8 @@ namespace GedCore.Apply;
 ///      that citation's other fields;
 ///   2. a stated citation with <see cref="Citation.ReplacesPage"/> corrects
 ///      the existing citation on that page: its page and other fields are
-///      rewritten; no existing citation on that page is an error;
+///      rewritten; no existing citation on that page is an error, unless one
+///      already holds the new page, which makes the correction a no-op repeat;
 ///   3. any other stated citation is added beside the existing ones.
 /// A page is never changed unless the request names the page it replaces.
 /// Nothing is ever removed here; removal is deleteCitation's job.
@@ -20,7 +21,7 @@ namespace GedCore.Apply;
 /// </summary>
 internal static class CitationReconciler
 {
-    public static List<string> Upsert(ApplyState state, GedRecord structure, IReadOnlyList<Citation> citations)
+    public static List<string> Upsert(ApplyState state, GedRecord structure, IReadOnlyList<Citation> citations, string context)
     {
         var changes = new List<string>();
         foreach (var commentary in citations.Where(c => c.IsCommentaryOnly))
@@ -30,7 +31,7 @@ internal static class CitationReconciler
         {
             var swapped = group.Select(c => c.SwappedFrom).OfType<string>().ToHashSet(StringComparer.Ordinal);
             var existing = Resolve.CitationsOnStructure(structure, group.Key, swapped);
-            foreach (var (node, citation) in Plan(group.Key, existing, [.. group]))
+            foreach (var (node, citation) in Plan(context, group.Key, existing, [.. group]))
             {
                 string? change = node is null
                     ? NodeBuilder.AddCitation(state, structure, citation)
@@ -41,7 +42,7 @@ internal static class CitationReconciler
         return changes;
     }
 
-    static List<(GedRecord? Node, Citation Citation)> Plan(string source, IReadOnlyList<GedRecord> existing, IReadOnlyList<Citation> stated)
+    static List<(GedRecord? Node, Citation Citation)> Plan(string context, string source, IReadOnlyList<GedRecord> existing, IReadOnlyList<Citation> stated)
     {
         var plan = new List<(GedRecord? Node, Citation Citation)>();
         var unmatched = existing.ToList();
@@ -49,8 +50,9 @@ internal static class CitationReconciler
         {
             var match = citation.ReplacesPage is { } replaced
                 ? unmatched.FirstOrDefault(node => PageOf(node) == replaced)
+                  ?? unmatched.FirstOrDefault(node => PageOf(node) == citation.Page)
                   ?? throw new InvalidOperationException(
-                      $"citation {source}: replacesPage \"{replaced}\" names no citation of {source} on the structure " +
+                      $"{context}: citation {source}: replacesPage \"{replaced}\" names no citation of {source} on the structure " +
                       $"(pages: {DescribePages(existing)})")
                 : unmatched.FirstOrDefault(node => SamePage(node, citation));
             if (match is not null) unmatched.Remove(match);

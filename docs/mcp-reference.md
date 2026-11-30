@@ -465,7 +465,8 @@ that hold these shapes are built from the same definitions.
   the major version and with it the `$id`.
 - Release notes name every schema version change.
 
-Current versions: `finding` 4.3 (a spouse, child or parent relation takes
+Current versions: `finding` 4.4 (a fact or relation takes `replacesPage`, the
+held page its `source.locator` corrects, request G47; 4.3 let a spouse, child or parent relation take
 `commentary`, `cites` and `commentaryOnly`; 4.2 let a source name an existing source by
 `ref` and omit `locator`, and a fact be `commentaryOnly`; 4.1 let a fact
 and every cite take `commentary`; 4.0
@@ -474,8 +475,8 @@ let a fact take `cites` and a cite name a
 finding of any target; 3.2 let a parent relation take `notDuplicateOf`;
 3.1 let a note `withdraw` the note its `match` names; 3.0 required `cites` on
 a biography note; 2.0
-tightened date, tag, excerpt, grade and sex rules), `finding-file` 4.3 (embeds
-`finding` 4.3; 2.0 refused unknown keys and a mismatched `draft.id`),
+tightened date, tag, excerpt, grade and sex rules), `finding-file` 4.4 (embeds
+`finding` 4.4; 2.0 refused unknown keys and a mismatched `draft.id`),
 `record` 1.2 (documents `match_record`'s `weak` verdict; 1.1 added optional
 `persons[].xref`), `argument` 1.0, `changeset` 3.2 (a citation takes
 `replacesPage`, and a new page of a cited source is added beside, never
@@ -502,8 +503,8 @@ It may also carry `people`, `relations`, `notes`, and an identity `argument`.
 |---|---|
 | `source` | `name`, `locator`, `class`, `information`; optional `ref`, `author`, `url`, `accessed`. `locator` may be omitted only as described under "Naming a source by xref". |
 | `target` | `xref`; optional `card` and `name`. |
-| Each fact | `record`, `fact`, per-fact `quay`; date/place or text `value`; optional `excerpt`, `class`, `information`, `commentary`. A `commentaryOnly` fact takes only `commentary` and date/place. |
-| Each relation | `kind` and the link's people and family; `quay` unless a removal or `commentaryOnly`; optional `excerpt`, `cites`, `commentary`. A `commentaryOnly` relation takes only the link and `commentary`. |
+| Each fact | `record`, `fact`, per-fact `quay`; date/place or text `value`; optional `excerpt`, `class`, `information`, `commentary`. A `commentaryOnly` fact takes only `commentary` and date/place. A `citeOnly` fact may take `replacesPage`, the held page its `source.locator` corrects. |
+| Each relation | `kind` and the link's people and family; `quay` unless a removal or `commentaryOnly`; optional `excerpt`, `cites`, `commentary`, `replacesPage` (the held family-citation page `source.locator` corrects). A `commentaryOnly` relation takes only the link and `commentary`. |
 
 Use the tool schema for the full contract. The compiler returns the changeset,
 `decisions`, and `errors`. It rejects a target name that differs from the
@@ -677,7 +678,7 @@ The warning requests source review, is not an error, and does not block applicat
 - A relation with `commentaryOnly: true` and `commentary` adds only a comment
   citing no source (`SOUR @VOID@` with a `NOTE`) to the family of a link the
   tree already holds, through that link's op. It takes no `quay`, `excerpt`,
-  `cites`, `notDuplicateOf`, `from`, `husb` or `wife`, and is refused when the
+  `cites`, `notDuplicateOf`, `from`, `husb`, `wife` or `replacesPage`, and is refused when the
   tree does not hold the link. Use it to explain a conflicting reading whose
   record is cited elsewhere.
 - A fact can carry `substructures`, such as an `EVEN` with a `TYPE`.
@@ -688,6 +689,21 @@ The warning requests source review, is not an error, and does not block applicat
   record, in a note or elsewhere. NAME corrections refuse `keep`, so old
   citations cannot attest the new name.
 - `citeOnly: true` cites an existing fact; date/place select its instance.
+- `replacesPage: "<held page>"` on a `citeOnly` fact, or on a relation that
+  cites, corrects the page of a held citation of the finding's source: the
+  compiler writes `replacesPage` and the new page (the finding's `source.locator`)
+  into the `createOrUpdateCitation` entry, or into the relation op's
+  `familyCitations` entry, so the held page is rewritten, never a second citation
+  added beside it. The citation keeps its grade, `dataText` and commentary
+  unless the finding states different ones, so restate the held extract and
+  grade to change only the page. It needs `source.locator`, which must differ
+  from the held page, and is refused with `commentaryOnly`, `withdraw`, a fact
+  without `citeOnly`, or an unlink relation. Findings that correct several
+  pages of one fact compile to one entry per page; two findings that replace
+  the same held page with different locators are refused. `validate_changeset`
+  logs the change as `PAGE 'old' → 'new'` and refuses a page the fact (or family)
+  does not cite, naming the fact, the source and the page; repeating a correction
+  already made is a no-op.
 - `commentaryOnly: true` with `commentary` adds only a comment citing no
   source (`SOUR @VOID@` with a `NOTE`) to an existing fact; date/place select
   its instance. It asserts nothing and does not cite the finding's source, so

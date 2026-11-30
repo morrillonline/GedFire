@@ -188,7 +188,7 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
                 state.Touch(target);
                 changes.Add($"{sub.Tag} added '{sub.Value}'");
             }
-        changes.AddRange(CitationReconciler.Upsert(state, existingFact, citations));
+        changes.AddRange(CitationReconciler.Upsert(state, existingFact, citations, Context));
 
         log.Add(changes.Count > 0
             ? $"{LogContext}: {style.Outcome} ({string.Join("; ", changes)})"

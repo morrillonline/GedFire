@@ -162,7 +162,7 @@ public sealed class CreateOrUpdateSpouseOp : ChangeOp
                 Value = Marriage, Citations = marriageCitations, DelegatedBy = Kind,
             }.Apply(state, log);
 
-        changes.AddRange(CitationReconciler.Upsert(state, fam, citations));
+        changes.AddRange(CitationReconciler.Upsert(state, fam, citations, Context));
         if (Note is not null && Kin.UpsertNote(state, fam, Note) is string n) changes.Add(n);
 
         log.Add(changes.Count > 0
@@ -271,7 +271,7 @@ public sealed class CreateOrUpdateChildOp : ChangeOp
             fam = resolution.RequireFamily(Context);
 
         if (Kin.EnsureChild(state, fam, child.Xref) is string c) changes.Add(c);
-        changes.AddRange(CitationReconciler.Upsert(state, fam, citations));
+        changes.AddRange(CitationReconciler.Upsert(state, fam, citations, Context));
 
         log.Add(changes.Count > 0
             ? $"{Context}: {string.Join("; ", changes)}"
@@ -376,7 +376,7 @@ public sealed class CreateOrUpdateParentOp : ChangeOp
 
         string roleTag = Role == "father" ? "HUSB" : "WIFE";
         if (Kin.SetPartner(state, fam, roleTag, parent.Xref) is string p) changes.Add(p);
-        changes.AddRange(CitationReconciler.Upsert(state, fam, citations));
+        changes.AddRange(CitationReconciler.Upsert(state, fam, citations, Context));
 
         log.Add(changes.Count > 0
             ? $"{Context} on {fam.Xref}: {string.Join("; ", changes)}"

@@ -82,7 +82,7 @@ public sealed class CreateOrUpdateNoteOp : ChangeOp
 
         var heldCitations = BiographyNotes.CitationsOf(note).ToHashSet();
 
-        var citeChanges = CitationReconciler.Upsert(state, note, state.ResolveCitations(Citations));
+        var citeChanges = CitationReconciler.Upsert(state, note, state.ResolveCitations(Citations), Kind);
         if (IsBiography)
         {
             state.AddBiographyCitations(target.Xref!, BiographyNotes.CitationsOf(note).Where(c => !heldCitations.Contains(c)));

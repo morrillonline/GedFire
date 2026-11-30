@@ -18,6 +18,7 @@ internal sealed class CitationBuilder(SourcePlan sources, CitableFindings citabl
 
             var citation = new JsonObject { ["source"] = byKey.Key.Source };
             if (byKey.Key.Locator is not null) citation["page"] = byKey.Key.Locator;
+            if (byKey.Key.ReplacesPage is not null) citation["replacesPage"] = byKey.Key.ReplacesPage;
             citation["dataText"] = string.Join(" … ", extracts);
             citation["quay"] = byKey.Key.Quay;
             result[byKey.Key] = citation;

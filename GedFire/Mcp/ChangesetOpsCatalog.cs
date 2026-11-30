@@ -130,7 +130,8 @@ public static class ChangesetOpsCatalog
             "One source may be cited on many pages of the same fact, each page its own citation: an entry whose page the " +
             "fact already cites from that source updates that citation, and an entry on any other page is added beside the " +
             "others. A page is never changed unless the entry names the page it corrects in \"replacesPage\" (an error when " +
-            "the fact cites no such page of the source). Name a \"note\" (its exact text) to address the " +
+            "the fact cites no such page of the source; a finding asks for it with a citeOnly fact's \"replacesPage\", " +
+            "the corrected page being its source.locator, and repeating the correction is a no-op). Name a \"note\" (its exact text) to address the " +
             "citations under one of the record's notes instead of a fact. Omit both \"fact\" and \"note\" to address a " +
             "family record's own citations (the relationship provenance written by createOrUpdateSpouse/Child/Parent); " +
             "that form works on family records only. A citation may carry \"commentary\": a sentence or two of the author's " +

@@ -112,7 +112,7 @@ public sealed class CreateOrUpdateCitationOp : ChangeOp
         var structure = Address.Resolve(target)
             ?? throw new InvalidOperationException($"{Context}: {Address.MissingStructure} on the record as applied");
 
-        var changes = CitationReconciler.Upsert(state, structure, citations);
+        var changes = CitationReconciler.Upsert(state, structure, citations, Context);
 
         log.Add(changes.Count > 0
             ? $"{Context}: {string.Join("; ", changes)}"

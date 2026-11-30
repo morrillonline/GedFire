@@ -105,7 +105,7 @@ public sealed class DraftFindingReader
 
     DraftFact? ReadFact(JsonElement el, string path)
     {
-        if (!IsObject(el, path, "record", "fact", "date", "place", "value", "quay", "class", "information", "excerpt", "substructures", "replacedCitations", "citeOnly", "replaceHeld", "withdraw", "allowSurnameChange", "cites", "commentary", "commentaryOnly")) return null;
+        if (!IsObject(el, path, "record", "fact", "date", "place", "value", "quay", "class", "information", "excerpt", "substructures", "replacedCitations", "citeOnly", "replaceHeld", "withdraw", "allowSurnameChange",         "cites", "commentary", "commentaryOnly", "replacesPage")) return null;
         int before = _errors.Count;
         string? record = Text(el, "record", path, required: true);
         string? tag = Text(el, "fact", path, required: true)?.ToUpperInvariant();
@@ -126,6 +126,7 @@ public sealed class DraftFindingReader
         var cites = ReadList(el, "cites", path, ReadFactCite);
         string? commentary = Commentary(el, path);
         bool commentaryOnly = ReadFlag(el, "commentaryOnly", path);
+        string? replacesPage = Text(el, "replacesPage", path);
         int quay = commentaryOnly ? 0 : ReadQuay(el, path, "this fact (not inherited from the finding)");
 
         if (allowSurnameChange && (tag?.ToUpperInvariant() != "NAME" || value is null || citeOnly || withdraw is not null))
@@ -133,9 +134,11 @@ public sealed class DraftFindingReader
         if (commentaryOnly) CommentaryOnlyErrors(el, path, commentary);
         else if (withdraw is not null)
         {
-            if (value is not null || substructures.Count > 0 || replaced is not null || citeOnly || replaceHeld is not null || cites.Count > 0 || commentary is not null)
-                _errors.Add($"{path}.withdraw deletes the fact the record holds; value, substructures, replacedCitations, citeOnly, replaceHeld, cites and commentary do not apply.");
+            if (value is not null || substructures.Count > 0 || replaced is not null || citeOnly || replaceHeld is not null || cites.Count > 0 || commentary is not null || replacesPage is not null)
+                _errors.Add($"{path}.withdraw deletes the fact the record holds; value, substructures, replacedCitations, citeOnly, replaceHeld, cites, commentary and replacesPage do not apply.");
         }
+        else if (replacesPage is not null && !citeOnly)
+            _errors.Add($"{path}.replacesPage corrects the page of a citation the fact already holds, so it needs citeOnly.");
         else if (citeOnly)
         {
             if (value is not null || substructures.Count > 0 || replaced is not null || replaceHeld is not null)
@@ -158,6 +161,7 @@ public sealed class DraftFindingReader
             Cites = cites,
             Commentary = commentary,
             CommentaryOnly = commentaryOnly,
+            ReplacesPage = replacesPage,
         };
     }
 
@@ -166,7 +170,7 @@ public sealed class DraftFindingReader
     {
         if (commentary is null)
             _errors.Add($"{path}.commentaryOnly needs commentary: the comment added to the fact the record holds.");
-        string[] claimFields = ["value", "quay", "class", "information", "excerpt", "substructures", "replacedCitations", "citeOnly", "replaceHeld", "withdraw", "allowSurnameChange", "cites"];
+        string[] claimFields = ["value", "quay", "class", "information", "excerpt", "substructures", "replacedCitations", "citeOnly", "replaceHeld", "withdraw", "allowSurnameChange", "cites", "replacesPage"];
         var given = claimFields.Where(name => el.TryGetProperty(name, out var v) && v.ValueKind != JsonValueKind.Null).ToList();
         if (given.Count > 0)
             _errors.Add($"{path}.commentaryOnly adds only a comment citing no source to a fact the record holds; {string.Join(", ", given)} do not apply.");
@@ -207,7 +211,7 @@ public sealed class DraftFindingReader
 
     DraftRelation? ReadRelation(JsonElement el, string path)
     {
-        if (!IsObject(el, path, "kind", "person", "spouse", "child", "parent", "role", "family", "from", "husb", "wife", "notDuplicateOf", "excerpt", "quay", "cites", "commentary", "commentaryOnly")) return null;
+        if (!IsObject(el, path, "kind", "person", "spouse", "child", "parent", "role", "family", "from", "husb", "wife", "notDuplicateOf", "excerpt", "quay", "cites", "commentary", "commentaryOnly", "replacesPage")) return null;
         int before = _errors.Count;
         string? kind = Choice(el, "kind", path, RelationKinds, required: true);
         if (kind is null) return null;
@@ -226,6 +230,7 @@ public sealed class DraftFindingReader
         bool commentaryOnly = !removal && ReadFlag(el, "commentaryOnly", path);
         string? commentary = removal ? null : Commentary(el, path);
         List<DraftCite> cites = removal ? [] : ReadList(el, "cites", path, ReadRelationCite);
+        string? replacesPage = removal ? null : Text(el, "replacesPage", path);
         if (commentaryOnly) RelationCommentaryOnlyErrors(el, path, commentary);
 
         int quay = removal || commentaryOnly ? 0 : ReadQuay(el, path, "this relationship");
@@ -234,7 +239,7 @@ public sealed class DraftFindingReader
         return new DraftRelation(kind, person ?? "", other, family, role, husb, wife, quay)
         {
             NotDuplicateOf = notDuplicateOf, Excerpt = Text(el, "excerpt", path), From = from,
-            Cites = cites, Commentary = commentary, CommentaryOnly = commentaryOnly,
+            Cites = cites, Commentary = commentary, CommentaryOnly = commentaryOnly, ReplacesPage = replacesPage,
         };
     }
 
@@ -243,7 +248,7 @@ public sealed class DraftFindingReader
     {
         if (commentary is null)
             _errors.Add($"{path}.commentaryOnly needs commentary: the comment added to the family of the link the tree holds.");
-        string[] claimFields = ["quay", "excerpt", "cites", "notDuplicateOf", "from", "husb", "wife"];
+        string[] claimFields = ["quay", "excerpt", "cites", "notDuplicateOf", "from", "husb", "wife", "replacesPage"];
         var given = claimFields.Where(name => el.TryGetProperty(name, out var v) && v.ValueKind != JsonValueKind.Null).ToList();
         if (given.Count > 0)
             _errors.Add($"{path}.commentaryOnly adds only a comment citing no source to a link the tree holds; {string.Join(", ", given)} do not apply.");
@@ -263,7 +268,7 @@ public sealed class DraftFindingReader
         };
         bool removal = kind is DraftRelation.UnlinkChild or DraftRelation.UnlinkParent;
         string[] named = removal
-            ? ["person", "spouse", "child", "parent", "role", "family", "from", "husb", "wife", "notDuplicateOf", "quay", "excerpt", "cites", "commentary", "commentaryOnly"]
+            ? ["person", "spouse", "child", "parent", "role", "family", "from", "husb", "wife", "notDuplicateOf", "quay", "excerpt", "cites", "commentary", "commentaryOnly", "replacesPage"]
             : ["person", "spouse", "child", "parent", "role", "family", "from", "husb", "wife", "notDuplicateOf"];
         string fields = string.Join(", ", removal ? allowed : ["quay", .. allowed]);
         foreach (string name in named)
