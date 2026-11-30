@@ -117,7 +117,7 @@ public class ProposalWriterTests
             { "op": "createOrUpdateChild", "family": "@F1@", "child": "@I3@" },
             { "op": "createOrUpdateParent", "person": "@I3@", "role": "father", "parent": "@I2@" },
             { "op": "createOrUpdateCitation", "record": "@I1@", "fact": "BIRT", "match": { "date": "1870" } },
-            { "op": "createOrUpdateNote", "record": "@I1@", "match": "old", "text": "new" },
+            { "op": "createOrUpdateNote", "record": "@I1@", "note": "old", "text": "new" },
             { "op": "deleteChild", "family": "@F1@", "child": "@I4@" },
             { "op": "deleteParent", "person": "@I3@", "role": "mother" },
             { "op": "createOrUpdateVital", "record": "@I1@", "fact": "CENS", "mode": "add", "date": "1900" },

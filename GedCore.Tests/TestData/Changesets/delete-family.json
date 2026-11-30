@@ -1,0 +1,16 @@
+{
+  "proposal": "example-delete-family",
+  "newSources": [],
+  "items": [
+    {
+      "item": 1,
+      "target": "@F00002@",
+      "ops": [
+        {
+          "op": "deleteFamily",
+          "family": "@F00002@"
+        }
+      ]
+    }
+  ]
+}

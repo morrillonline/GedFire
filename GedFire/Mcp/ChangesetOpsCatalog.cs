@@ -41,7 +41,10 @@ public static class ChangesetOpsCatalog
         "validate_changeset/apply_changeset's own \"items\" argument selects from (\"all\", or e.g. \"1,3\"); item " +
         "numbers need not be contiguous or sorted, and \"target\" is a free-text label for a human reviewer, not read " +
         "by either tool. An item's \"people\" declares, once, each new person its ops create; a spouse, child or parent " +
-        "field names a person only by xref. \"citations\" is always an array and cites the fact or note the op writes; " +
+        "field names a person only by xref. A new record of any kind is named by a placeholder, @New<token>@ with any " +
+        "letters, digits or underscores for the token (@NewI1@, @NewF1@ and @NewSource1@ below are only readable habits): " +
+        "where the placeholder is first used fixes what kind of record it is, and apply mints the real xref. " +
+        "\"citations\" is always an array and cites the fact or note the op writes; " +
         "a relationship op cites the family record in \"familyCitations\". A fact takes \"value\" (a string) or " +
         "\"date\" and \"place\" as its tag fixes: NAME and SEX take value, an event such as BIRT takes date and place, " +
         "        an attribute such as OCCU or RESI takes all three. Redraft a changeset written before the contract from its " +
@@ -81,7 +84,8 @@ public static class ChangesetOpsCatalog
             "BIRT/DEAT/CHR/BAPM/BURI/CREM/SEX/NAME/MARR/DIV) refuses to overwrite an existing instance without \"match\" or " +
             "\"mode\":\"add\". A proven never-married answer is fact NMR with value \"0\" and its citations: pages print it, select_targets " +
             "withholds the person's New spouse card, and the points preview closes that card. A family event (" + string.Join("/", GedCore.FamilyEvents.Tags.Order(StringComparer.Ordinal)) +
-            ") is refused on a person; record it on the couple's family. draft_changeset writes only these tags: " + string.Join(", ", GedCore.Apply.CreateOrUpdateVitalOp.Facts) + ".",
+            ") is refused on a person; record it on the couple's family. On an existing fact, \"substructures\" replace the held values of " +
+            "each tag they name, and an empty value removes that tag. draft_changeset writes only these tags: " + string.Join(", ", GedCore.Apply.CreateOrUpdateVitalOp.Facts) + ".",
             """
             { "op": "createOrUpdateVital", "record": "@I2@", "fact": "DEAT",
               "date": "19 JAN 1870", "place": "Salisbury, New Hampshire",
@@ -93,7 +97,7 @@ public static class ChangesetOpsCatalog
         new("createOrUpdateSpouse", "createOrUpdate", "Spouse",
             "Ensure a family links two people as partners, with an optional marriage fact. The spouse is an existing " +
             "person, or a new one declared in the item's people. \"family\" names an existing family to update, or a new " +
-            "\"@NewF1@\" xref to create one; omit it only when the two people already share exactly one family. " +
+            "\"@New<token>@\" placeholder (for example \"@NewF1@\") to create one; omit it only when the two people already share exactly one family. " +
             "\"familyCitations\" cites the family record; the marriage's own citations sit inside \"marriage\".",
             """
             { "op": "createOrUpdateSpouse", "person": "@I1@", "spouse": "@I3@", "family": "@NewF1@",
@@ -110,7 +114,7 @@ public static class ChangesetOpsCatalog
             "family is implicit; with several, \"family\" is required. \"familyCitations\" cites the family record.",
             """{ "op": "createOrUpdateParent", "person": "@I7@", "role": "father", "parent": "@I1@" }"""),
         new("createOrUpdateSource", "createOrUpdate", "Source",
-            "Create or update a SOUR record. Creating one requires a new \"@NewSourceN@\" placeholder xref and \"title\"; if " +
+            "Create or update a SOUR record. Creating one requires a new \"@New<token>@\" placeholder xref and \"title\"; if " +
             "the file already has a source with the same title and author (and no publication), that source is used and " +
             "nothing is created or changed. Updating an existing xref only touches the fields supplied — unless more than " +
             "one fact cites the source: then the update is applied to a copy (or to an existing source that is exactly the " +
@@ -122,7 +126,7 @@ public static class ChangesetOpsCatalog
               "auth": "New Hampshire Bureau of Vital Records" }
             """),
         new("deleteSource", "delete", "Source",
-            "Remove a SOUR record. Refuses if any structure still cites it (remove those citations first). Absent → no-op.",
+            "Remove a SOUR record. Refuses if any structure still cites it (remove those citations first, so provenance is never lost). Absent → no-op.",
             """{ "op": "deleteSource", "xref": "@S9@" }"""),
         new("createOrUpdateCitation", "createOrUpdate", "Citation",
             "Attach one or more source citations to a fact that already exists (a citation cannot create its fact — use " +
@@ -131,8 +135,9 @@ public static class ChangesetOpsCatalog
             "fact already cites from that source updates that citation, and an entry on any other page is added beside the " +
             "others. A page is never changed unless the entry names the page it corrects in \"replacesPage\" (an error when " +
             "the fact cites no such page of the source; a finding asks for it with a citeOnly fact's \"replacesPage\", " +
-            "the corrected page being its source.locator, and repeating the correction is a no-op). Name a \"note\" (its exact text) to address the " +
-            "citations under one of the record's notes instead of a fact. Omit both \"fact\" and \"note\" to address a " +
+            "the corrected page being its source.locator, and repeating the correction is a no-op). Name exactly one of " +
+            "\"fact\", \"note\" and \"recordLevel\": \"note\" (its exact text) addresses the " +
+            "citations under one of the record's notes instead of a fact, and \"recordLevel\": true addresses a " +
             "family record's own citations (the relationship provenance written by createOrUpdateSpouse/Child/Parent); " +
             "that form works on family records only. A citation may carry \"commentary\": a sentence or two of the author's " +
             "own comment, written as the citation's NOTE and printed after the source in the footnote; a new commentary " +
@@ -145,13 +150,13 @@ public static class ChangesetOpsCatalog
             """),
         new("deleteCitation", "delete", "Citation",
             "Remove one source's citation from a fact, from a note (named by its exact text via \"note\"), or — with " +
-            "neither named, on a family record — from the family's own citations. Source \"@VOID@\" with \"commentary\" " +
+            "\"recordLevel\": true, on a family record — from the family's own citations; name exactly one of the three. Source \"@VOID@\" with \"commentary\" " +
             "(its exact text) removes that commentary. Absent structure or absent citation → no-op.",
             """{ "op": "deleteCitation", "record": "@I2@", "fact": "BIRT", "source": "@S1@" }"""),
         new("createOrUpdateNote", "createOrUpdate", "Note",
             "Attach research reasoning or conflict analysis to a record (never a dated fact assertion — use " +
-            "createOrUpdateVital for those). A note with the exact requested text → no-op; \"match\" naming an existing " +
-            "note's exact text rewrites it; otherwise a new note is created. With \"purpose\": \"biography\" the note is a " +
+            "createOrUpdateVital for those). A note with the exact requested text → no-op; \"note\" naming an existing " +
+            "note's exact text rewrites it (its citations are kept unless \"replacedCitations\" is \"drop\"); otherwise a new note is created. With \"purpose\": \"biography\" the note is a " +
             "person's cited biographical prose (service, occupation, migration, probate…), written as a plain note with its " +
             "citations: a citation it gains that none of the person's cited notes carried before (same source and page), or " +
             "text that matches none of the person's notes (case, whitespace and punctuation folded), " +
@@ -161,8 +166,8 @@ public static class ChangesetOpsCatalog
               "text": "The barque Corinth was lost with all hands in August 1842; Pratt (p. 131) is the only account naming Levi among the crew." }
             """),
         new("deleteNote", "delete", "Note",
-            "Remove a note, keyed by its exact full text. Absent → no-op.",
-            """{ "op": "deleteNote", "record": "@I4@", "text": "Superseded by the 1870 death certificate." }"""),
+            "Remove a note, keyed by its exact current text (\"note\"). Absent → no-op.",
+            """{ "op": "deleteNote", "record": "@I4@", "note": "Superseded by the 1870 death certificate." }"""),
         new("createOrUpdateMedia", "createOrUpdate", "Media",
             "Create or update an OBJE record (one or more files) and optionally attach it to people/families. Keyed by " +
             "\"xref\" when given, otherwise by the exact set of \"files\" paths.",
@@ -172,9 +177,12 @@ public static class ChangesetOpsCatalog
               "attachTo": [ { "person": "@I2@", "portrait": true } ] }
             """),
         new("deleteMedia", "delete", "Media",
-            "Remove an OBJE record and every link to it across the file. Unlike the other delete ops, an absent xref fails " +
-            "validation rather than being a no-op.",
+            "Remove an OBJE record and every link to it across the file. Absent → no-op.",
             """{ "op": "deleteMedia", "xref": "@M3@" }"""),
+        new("deleteMediaLink", "delete", "MediaLink",
+            "Unlink a media object from one person or family (give \"person\" or \"family\"), leaving the OBJE record " +
+            "and its other links in the file. Not linked → no-op. Use deleteMedia to remove the object itself.",
+            """{ "op": "deleteMediaLink", "xref": "@M3@", "person": "@I2@" }"""),
         new("deleteSpouse", "delete", "Spouse",
             "Remove one partner's link (and back-link) from the family the two people share. A family left with no " +
             "partners or children is deleted. No shared family, or not a partner → no-op.",
@@ -183,14 +191,25 @@ public static class ChangesetOpsCatalog
             "Remove a CHIL link (and the child's back-link). A family left with no partners or children is deleted. Absent → no-op.",
             """{ "op": "deleteChild", "family": "@F1@", "child": "@I7@" }"""),
         new("deleteParent", "delete", "Parent",
-            "Remove the father/mother link (and back-link) from a person's parent family. Absent → no-op.",
-            """{ "op": "deleteParent", "person": "@I7@", "role": "father" }"""),
+            "Remove the father/mother link (and back-link) from a person's parent family; \"parent\" names who must hold the role. Absent → no-op.",
+            """{ "op": "deleteParent", "person": "@I7@", "role": "father", "parent": "@I1@" }"""),
+        new("deletePerson", "delete", "Person",
+            "Remove a person's INDI record, with its facts, notes and citations, and every link to it (partner and child " +
+            "links, ASSO). A family left with no partners or children is deleted. Absent → no-op. To fold a duplicate into " +
+            "another person instead, use mergePerson.",
+            """{ "op": "deletePerson", "person": "@I9@" }"""),
+        new("deleteFamily", "delete", "Family",
+            "Remove a FAM record, with its facts, notes and citations, and every link to it. The partners and children " +
+            "stay in the file. Absent → no-op. To unlink one member, use deleteSpouse, deleteChild or deleteParent.",
+            """{ "op": "deleteFamily", "family": "@F4@" }"""),
         new("mergePerson", "merge", "Person",
             "Fold a duplicate INDI into a survivor. Facts present on only one side are unioned onto the survivor " +
             "automatically; a fact tag present on both sides with a differing value is a conflict that must be resolved " +
             "explicitly via \"facts\" (this op never guesses which side is correct). Every FAMS/FAMC the duplicate held, " +
             "and every pointer elsewhere in the file naming it, is redirected to the survivor; the duplicate record is then " +
-            "deleted. The default merge-audit note reads \"Merged duplicate record of {the duplicate's name} into this record.\"",
+            "deleted. The default merge-audit note reads \"Merged duplicate record of {the duplicate's name} into this record.\"; " +
+            "\"survivorNote\" replaces it. A conflicting fact resolved by \"facts\" discards the side not kept with its citations; " +
+            "the ones to keep go in that resolution's \"citations\".",
             """
             { "op": "mergePerson", "survivor": "@I2@", "duplicate": "@I9@",
               "facts": [ { "fact": "BIRT", "keep": "value", "date": "24 SEP 1930", "place": "Salisbury, New Hampshire" } ] }

@@ -82,12 +82,14 @@ public sealed record SubStructure(string Tag, string Value)
 }
 
 /// <summary>A fact carried inline by a person description (PersonRef).</summary>
-public sealed record InlineFact(string Fact, EventValue? Value, IReadOnlyList<Citation> Citations)
+public sealed record InlineFact(string Fact, EventValue? Value, IReadOnlyList<Citation> Citations,
+                                IReadOnlyList<SubStructure>? Substructures = null)
 {
     internal static InlineFact Read(JsonElement el) => new(
         el.GetProperty("fact").GetString()!,
         EventValue.ReadFact(el),
-        Citation.ReadAll(el));
+        Citation.ReadAll(el),
+        SubStructure.ReadList(el, "substructures"));
 
     internal static IReadOnlyList<InlineFact> ReadList(JsonElement el, string name) =>
         el.TryGetProperty(name, out var facts)

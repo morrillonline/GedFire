@@ -5,7 +5,7 @@ namespace GedCore.Apply;
 /// <summary>
 /// CreateOrUpdate for the Note noun: research reasoning and conflict analysis
 /// (never a dated fact assertion). Key: (record, exact full text). A note with the
-/// exact requested text → no-op; "match" naming an existing note's full text →
+/// exact requested text → no-op; "note" naming an existing note's full text →
 /// that note is rewritten; otherwise → create.
 ///
 /// Optional <c>citations</c> attach SOUR structures beneath the NOTE (GEDCOM 7
@@ -23,13 +23,16 @@ public sealed class CreateOrUpdateNoteOp : ChangeOp
 {
     public const string BiographyPurpose = "biography";
 
+    const string RewrittenAction = "updated (text rewritten)";
+
     public override string Kind => "createOrUpdateNote";
 
     public required string Record { get; init; }
     public required string Text { get; init; }
-    public string? Match { get; init; }
+    public string? ExistingNote { get; init; }
     public string? Mime { get; init; }
     public string? Purpose { get; init; }
+    public string ReplacedCitations { get; init; } = "keep";
     public IReadOnlyList<Citation> Citations { get; init; } = [];
 
     bool IsBiography => string.Equals(Purpose?.Trim(), BiographyPurpose, StringComparison.OrdinalIgnoreCase);
@@ -40,9 +43,10 @@ public sealed class CreateOrUpdateNoteOp : ChangeOp
     {
         Record = JsonRead.Req(el, "record", "createOrUpdateNote"),
         Text = JsonRead.Req(el, "text", "createOrUpdateNote"),
-        Match = JsonRead.Str(el, "match"),
+        ExistingNote = JsonRead.Str(el, "note"),
         Mime = JsonRead.Str(el, "mime"),
         Purpose = JsonRead.Str(el, "purpose"),
+        ReplacedCitations = JsonRead.Str(el, "replacedCitations") ?? "keep",
         Citations = Citation.ReadAll(el),
     };
 
@@ -53,6 +57,8 @@ public sealed class CreateOrUpdateNoteOp : ChangeOp
         if (!ctx.Known(Record)) { errors.Add($"{Kind} on {Record}: target not in file"); return; }
         if (Mime is not null && !IsSupportedMime(Mime))
             errors.Add($"{Kind} on {Record}: mime must be text/plain or text/html");
+        if (ReplacedCitations is not ("keep" or "drop"))
+            errors.Add($"{Kind} on {Record}: replacedCitations must be keep or drop");
         if (Purpose is not null && !IsBiography)
             errors.Add($"{Kind} on {Record}: purpose must be \"{BiographyPurpose}\"");
         else if (IsBiography && !ctx.IsPerson(Record))
@@ -60,13 +66,13 @@ public sealed class CreateOrUpdateNoteOp : ChangeOp
         // Citations are optional on a note, but any given must name a known source.
         OpChecks.CitationsValid(ctx, $"{Kind} on {Record}", Citations, errors);
         var target = ctx.Existing(Record);
-        if (target is null || Match is null) return;
-        string matchText = NodeBuilder.NormalizeText(Match);
+        if (target is null || ExistingNote is null) return;
+        string existingText = NodeBuilder.NormalizeText(ExistingNote);
         string requestedText = NodeBuilder.NormalizeText(Text);
         bool found = target.ChildrenByTag("NOTE").Any(note =>
-            note.FullValue() == matchText || note.FullValue() == requestedText);
+            note.FullValue() == existingText || note.FullValue() == requestedText);
         if (!found)
-            errors.Add($"{Kind} on {Record}: no note matches \"match\" (and none already has the new text)");
+            errors.Add($"{Kind} on {Record}: no note matches \"note\" (and none already has the new text)");
     }
 
     internal override void Apply(ApplyState state, List<string> log)
@@ -82,6 +88,9 @@ public sealed class CreateOrUpdateNoteOp : ChangeOp
 
         var heldCitations = BiographyNotes.CitationsOf(note).ToHashSet();
 
+        string? disposition = action == RewrittenAction
+            ? NodeBuilder.DisposeCitations(state, target, note, ReplacedCitations)
+            : null;
         var citeChanges = CitationReconciler.Upsert(state, note, state.ResolveCitations(Citations), Kind);
         if (IsBiography)
         {
@@ -89,25 +98,25 @@ public sealed class CreateOrUpdateNoteOp : ChangeOp
             state.AddBiographyText(target.Xref!, note.FullValue());
         }
 
-        var parts = new[] { action }.OfType<string>().Concat(citeChanges).ToList();
+        var parts = new[] { action, disposition }.OfType<string>().Concat(citeChanges).ToList();
         log.Add($"{Kind} on {target.Xref}: {(parts.Count == 0 ? "no-op (already present)" : string.Join("; ", parts))}");
     }
 
-    // The note with the requested text, else the matched note rewritten, else a new note; the action is null when the text was already present.
+    // The note with the requested text, else the named note rewritten, else a new note; the action is null when the text was already present.
     (GedRecord Note, string? Action) WriteText(ApplyState state, GedRecord target)
     {
         string requestedText = NodeBuilder.NormalizeText(Text);
         var identical = target.ChildrenByTag("NOTE").FirstOrDefault(note => note.FullValue() == requestedText);
         if (identical is not null) return (identical, null);
 
-        var matched = Match is null
+        var matched = ExistingNote is null
             ? null
-            : target.ChildrenByTag("NOTE").FirstOrDefault(note => note.FullValue() == NodeBuilder.NormalizeText(Match));
+            : target.ChildrenByTag("NOTE").FirstOrDefault(note => note.FullValue() == NodeBuilder.NormalizeText(ExistingNote));
         if (matched is not null)
         {
             NodeBuilder.SetNoteText(matched, requestedText);
             Changed(state, target);
-            return (matched, "updated (text rewritten)");
+            return (matched, RewrittenAction);
         }
 
         var created = NodeBuilder.NoteNode(1, requestedText, Mime is null ? null : NormalizeMime(Mime));
@@ -140,12 +149,12 @@ public sealed class DeleteNoteOp : ChangeOp
     public override string Kind => "deleteNote";
 
     public required string Record { get; init; }
-    public required string Text { get; init; }
+    public required string Note { get; init; }
 
     internal static DeleteNoteOp Read(JsonElement el) => new()
     {
         Record = JsonRead.Req(el, "record", "deleteNote"),
-        Text = JsonRead.Req(el, "text", "deleteNote"),
+        Note = JsonRead.Req(el, "note", "deleteNote"),
     };
 
     internal override void Validate(ResolutionContext ctx, List<string> errors)
@@ -161,8 +170,8 @@ public sealed class DeleteNoteOp : ChangeOp
         // created), so Apply must resolve it before using it as a doc key.
         var record = state.Resolve(Record);
         var target = state.Doc.ByXref[record];
-        string requestedText = NodeBuilder.NormalizeText(Text);
-        var note = target.ChildrenByTag("NOTE").FirstOrDefault(note => note.FullValue() == requestedText);
+        string existingText = NodeBuilder.NormalizeText(Note);
+        var note = target.ChildrenByTag("NOTE").FirstOrDefault(note => note.FullValue() == existingText);
         if (note is null)
         {
             log.Add($"{Kind} on {record}: no-op (absent)");

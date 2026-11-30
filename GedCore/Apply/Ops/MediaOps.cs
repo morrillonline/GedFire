@@ -140,7 +140,7 @@ public sealed class CreateOrUpdateMediaOp : ChangeOp
                 ? state.MintIfPlaceholder("M", xref)
                 : MediaResolve.NextFreeXref(ctx);
             media = new GedRecord(0, realXref, "OBJE", "");
-            if (Title is not null) NodeBuilder.Attach(media, NodeBuilder.NewNode(1, "TITL", Title));
+            if (Title is { Length: > 0 }) NodeBuilder.Attach(media, NodeBuilder.NewNode(1, "TITL", Title));
             foreach (var file in Files) NodeBuilder.Attach(media, FileNode(file));
             state.AddRecord("OBJE", media);
             log.Add($"{Kind} {realXref}: created ({Files.Count} file(s))");
@@ -198,6 +198,13 @@ public sealed class CreateOrUpdateMediaOp : ChangeOp
     private static void UpsertTitle(GedRecord media, string title, List<string> changes)
     {
         var titl = media.FirstChild("TITL");
+        if (title.Length == 0)
+        {
+            if (titl is null) return;
+            media.Children.Remove(titl);
+            changes.Add($"TITL '{titl.Value}' removed");
+            return;
+        }
         if (titl is null)
         {
             NodeBuilder.Attach(media, NodeBuilder.NewNode(1, "TITL", title), at: 0);
@@ -233,7 +240,7 @@ public sealed class CreateOrUpdateMediaOp : ChangeOp
         }
 
         var link = NodeBuilder.NewNode(1, "OBJE", media.Xref!);
-        if (attach.Title is not null) NodeBuilder.Attach(link, NodeBuilder.NewNode(2, "TITL", attach.Title));
+        if (attach.Title is { Length: > 0 }) NodeBuilder.Attach(link, NodeBuilder.NewNode(2, "TITL", attach.Title));
 
         int firstObje = target.Children.FindIndex(c => c.Tag == "OBJE");
         int trailing = target.Children.FindIndex(c => c.Tag is "NOTE" or "SNOTE" or "UID");
@@ -247,6 +254,13 @@ public sealed class CreateOrUpdateMediaOp : ChangeOp
     private static void UpsertLinkTitle(GedRecord link, string title, List<string> changes)
     {
         var titl = link.FirstChild("TITL");
+        if (title.Length == 0)
+        {
+            if (titl is null) return;
+            link.Children.Remove(titl);
+            changes.Add($"TITL '{titl.Value}' removed");
+            return;
+        }
         if (titl is null)
         {
             NodeBuilder.Attach(link, NodeBuilder.NewNode(link.Level + 1, "TITL", title));
@@ -273,10 +287,7 @@ public sealed class CreateOrUpdateMediaOp : ChangeOp
 /// <summary>
 /// Delete for the Media noun. Removes the <c>OBJE</c> record and sweeps the
 /// whole document for every <c>OBJE</c> link pointing at it (mirroring how
-/// <c>Ged70Upgrader.RetagNotePointers</c> walks all records) — unlike the
-/// other delete ops, a missing xref fails validation rather than being a
-/// no-op, since "delete a photo that isn't there" is a composer mistake worth
-/// surfacing, not a state to converge to silently.
+/// <c>Ged70Upgrader.RetagNotePointers</c> walks all records). Absent → no-op.
 /// </summary>
 public sealed class DeleteMediaOp : ChangeOp
 {
@@ -293,36 +304,77 @@ public sealed class DeleteMediaOp : ChangeOp
     {
         if (OpChecks.RejectVoid(Kind, Xref, errors)) return;
         var existing = ctx.Existing(Xref);
-        if (existing is null) { errors.Add($"{Kind} {Xref}: not in file"); return; }
-        if (existing.Tag != "OBJE") errors.Add($"{Kind} {Xref}: not an OBJE record");
+        if (existing is not null && existing.Tag != "OBJE") errors.Add($"{Kind} {Xref}: not an OBJE record");
     }
 
     internal override void Apply(ApplyState state, List<string> log)
     {
-        var existing = state.Doc.ByXref[Xref];
+        string xref = state.Resolve(Xref);
+        var existing = state.Doc.ByXref.GetValueOrDefault(xref);
+        if (existing is null)
+        {
+            log.Add($"{Kind} {xref}: no-op (absent)");
+            return;
+        }
         state.RemoveRecord(existing);
-        int linksRemoved = RemoveLinks(state, Xref);
-        log.Add($"{Kind} {Xref}: deleted ({linksRemoved} link(s) removed)");
+        int linksRemoved = PointerSweep.Remove(state, xref).Values.Sum();
+        log.Add($"{Kind} {xref}: deleted ({linksRemoved} link(s) removed)");
+    }
+}
+
+/// <summary>
+/// Delete for the media link: removes the <c>1 OBJE</c> link of one media
+/// object from one person or family and leaves the OBJE record in the file.
+/// Absent → no-op.
+/// </summary>
+public sealed class DeleteMediaLinkOp : ChangeOp
+{
+    public override string Kind => "deleteMediaLink";
+
+    public required string Xref { get; init; }
+    public string? Person { get; init; }
+    public string? Family { get; init; }
+
+    string Target => Person ?? Family!;
+    string Context => $"{Kind} {Xref} from {Target}";
+
+    internal static DeleteMediaLinkOp Read(JsonElement el) => new()
+    {
+        Xref = JsonRead.Req(el, "xref", "deleteMediaLink"),
+        Person = JsonRead.Str(el, "person"),
+        Family = JsonRead.Str(el, "family"),
+    };
+
+    internal override void Validate(ResolutionContext ctx, List<string> errors)
+    {
+        if (Person is null == (Family is null))
+        {
+            errors.Add($"{Kind} {Xref}: needs exactly one of person/family");
+            return;
+        }
+        if (OpChecks.RejectVoid(Context, Xref, errors) || OpChecks.RejectVoid(Context, Target, errors)) return;
+        if (!ctx.Known(Target)) { errors.Add($"{Context}: target not in file"); return; }
+        string expectedTag = Person is not null ? "INDI" : "FAM";
+        if (ctx.Existing(Target) is { } record && record.Tag != expectedTag)
+            errors.Add($"{Context}: target is not an {expectedTag} record");
+        if (ctx.Existing(Xref) is { } media && media.Tag != "OBJE")
+            errors.Add($"{Context}: {Xref} is not an OBJE record");
     }
 
-    private static int RemoveLinks(ApplyState state, string xref)
+    internal override void Apply(ApplyState state, List<string> log)
     {
-        int removed = 0;
-        foreach (var root in state.Doc.Records)
-            removed += RemoveLinksRecursive(state, root, xref);
-        return removed;
-    }
-
-    private static int RemoveLinksRecursive(ApplyState state, GedRecord node, string xref)
-    {
-        var links = node.Children.Where(c => c.Tag == "OBJE" && c.Value == xref).ToList();
-        foreach (var link in links) node.Children.Remove(link);
-        if (links.Count > 0) { state.Mutated(); state.Touch(node); }
-
-        int removed = links.Count;
-        foreach (var child in node.Children.ToList())
-            removed += RemoveLinksRecursive(state, child, xref);
-        return removed;
+        string xref = state.Resolve(Xref);
+        var target = state.Doc.ByXref[state.Resolve(Target)];
+        var link = target.ChildrenByTag("OBJE").FirstOrDefault(l => l.Value == xref);
+        if (link is null)
+        {
+            log.Add($"{Kind} {xref} from {target.Xref}: no-op (not linked)");
+            return;
+        }
+        target.Children.Remove(link);
+        state.Mutated();
+        state.Touch(target);
+        log.Add($"{Kind} {xref} from {target.Xref}: removed");
     }
 }
 

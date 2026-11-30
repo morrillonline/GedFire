@@ -95,6 +95,8 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
             errors.Add($"{Context}: mode must be upsert or add");
         if (Mode == "add" && Match is not null)
             errors.Add($"{Context}: mode \"add\" cannot be combined with \"match\" — add always creates a new instance");
+        foreach (var sub in Substructures.Where(s => s.Value.Length == 0 && s.Tag is "DATE" or "PLAC" or "SOUR"))
+            errors.Add($"{Context}: substructure {sub.Tag} cannot be removed here; it is written by its own field");
 
         var target = ctx.Existing(Record);
         if (target is null) return;   // created by an earlier op; nothing to inspect yet
@@ -141,15 +143,37 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
 
     private void CreateFact(ApplyState state, GedRecord target, IReadOnlyList<Citation> citations, List<string> log)
     {
-        var fact = NodeBuilder.EventNode(1, Fact, Value, []);
-        foreach (var (sub, i) in Substructures.Select((s, i) => (s, i)))
-            NodeBuilder.Attach(fact, NodeBuilder.NewNode(2, sub.Tag, sub.Value), at: i);
-        foreach (var cit in citations)
-            NodeBuilder.Attach(fact, NodeBuilder.CitationNode(2, cit));
+        var fact = NodeBuilder.EventNode(1, Fact, Value, citations, Substructures);
         NodeBuilder.InsertFact(target, fact);
         state.Mutated();
         state.Touch(target);
         log.Add($"{LogContext}: created" + string.Concat(citations.Select(c => $"; {NodeBuilder.DescribeCitation(c)}")));
+    }
+
+    /// <summary>
+    /// For each tag the op names, the fact ends up holding exactly the values given for it: other values of that
+    /// tag are removed, missing ones added. An empty value removes the tag altogether.
+    /// </summary>
+    private IEnumerable<string> ReconcileSubstructures(ApplyState state, GedRecord target, GedRecord fact)
+    {
+        foreach (var group in Substructures.GroupBy(s => s.Tag))
+        {
+            var wanted = group.Select(s => s.Value).Where(v => v.Length > 0).ToList();
+            foreach (var stale in fact.ChildrenByTag(group.Key).Where(c => !wanted.Contains(c.Value)).ToList())
+            {
+                fact.Children.Remove(stale);
+                state.Mutated();
+                state.Touch(target);
+                yield return $"{group.Key} removed '{stale.Value}'";
+            }
+            foreach (var value in wanted.Where(v => !fact.ChildrenByTag(group.Key).Any(c => c.Value == v)))
+            {
+                NodeBuilder.Attach(fact, NodeBuilder.NewNode(fact.Level + 1, group.Key, value), at: 0);
+                state.Mutated();
+                state.Touch(target);
+                yield return $"{group.Key} added '{value}'";
+            }
+        }
     }
 
     /// <summary>How the log names what an op did to an instance it lands on.</summary>
@@ -180,14 +204,8 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
 
         var changes = updates.Select(u => u.Description).ToList();
         if (disposition is not null) changes.Add(disposition);
-        foreach (var sub in Substructures)
-            if (!existingFact.Children.Any(c => c.Tag == sub.Tag && c.Value == sub.Value))
-            {
-                NodeBuilder.Attach(existingFact, NodeBuilder.NewNode(existingFact.Level + 1, sub.Tag, sub.Value), at: 0);
-                state.Mutated();
-                state.Touch(target);
-                changes.Add($"{sub.Tag} added '{sub.Value}'");
-            }
+        foreach (var change in ReconcileSubstructures(state, target, existingFact))
+            changes.Add(change);
         changes.AddRange(CitationReconciler.Upsert(state, existingFact, citations, Context));
 
         log.Add(changes.Count > 0

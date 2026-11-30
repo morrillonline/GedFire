@@ -583,6 +583,20 @@ public class ApplyRelationshipTests : ApplyTestBase
     }
 
     [Fact]
+    public void DeleteParent_NamingADifferentParent_IsNoOp()
+    {
+        WriteBaseFile();
+
+        var result = RunExpectSuccess("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "deleteParent", "person": "@I00001@", "role": "mother", "parent": "@I00002@" } ] } ] }
+            """);
+
+        Assert.Contains(result.Log, l => l.Contains("no-op (no such parent link)"));
+        Assert.NotNull(ReadDoc().ByXref["@F00001@"].FirstChild("WIFE"));
+    }
+
+    [Fact]
     public void Spouse_FamilyCitationsCiteTheFamily_AndMarriageCitationsCiteTheMarriage()
     {
         WriteBaseFile();

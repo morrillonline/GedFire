@@ -448,7 +448,7 @@ generator), and `GedCore.Tests`.
 
 Versions follow `VersionMajor.VersionMinor.BuildNumber`.
 [`Directory.Build.props`](Directory.Build.props) defines major/minor
-(currently `4.1`). Local builds default to build number `1`; CI supplies its
+(currently `4.2`). Local builds default to build number `1`; CI supplies its
 workflow run number, and release builds use the final segment of a
 `v<major>.<minor>.<build>` tag. Set `-p:BuildNumber=<build>` on `dotnet build`,
 `test`, or `publish` to reproduce a build number locally.

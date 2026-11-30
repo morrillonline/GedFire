@@ -36,7 +36,7 @@
               ]
             }
           ],
-          "note": "Merged the duplicate entry: a death record bridges the two entered names and confirms this is the same man."
+          "survivorNote": "Merged the duplicate entry: a death record bridges the two entered names and confirms this is the same man."
         },
         {
           "op": "createOrUpdateVital",

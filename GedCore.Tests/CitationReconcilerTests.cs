@@ -421,18 +421,33 @@ public class CitationReconcilerTests : ApplyTestBase
     }
 
     [Fact]
-    public void CommentaryAlone_DoesNotSatisfyAMarriagesRequiredCitation()
+    public void ACommentaryOnlyMarriageCitation_IsAccepted()
     {
         WriteBaseFile();
 
-        var result = Run("""
+        RunExpectSuccess("""
             { "items": [ { "item": 1, "ops": [
               { "op": "createOrUpdateSpouse", "person": "@I00002@", "spouse": "@I00003@", "family": "@F00001@",
                 "marriage": { "date": "1925", "citations": [ { "source": "@VOID@", "commentary": "Family tradition only." } ] } } ] } ] }
-            """, dryRun: true);
+            """);
 
-        Assert.False(result.Success);
-        Assert.Contains(result.Errors, e => e.Contains("commentary alone cites no source"));
+        Assert.Equal("1925", ReadDoc().ByXref["@F00001@"].FirstChild("MARR")!.FirstChild("DATE")!.Value);
+    }
+
+    [Fact]
+    public void AMarriageWithoutCitations_IsAccepted()
+    {
+        WriteBaseFile();
+
+        RunExpectSuccess("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "createOrUpdateSpouse", "person": "@I00002@", "spouse": "@I00003@", "family": "@F00001@",
+                "marriage": { "date": "1925" } } ] } ] }
+            """);
+
+        var marriage = ReadDoc().ByXref["@F00001@"].FirstChild("MARR")!;
+        Assert.Equal("1925", marriage.FirstChild("DATE")!.Value);
+        Assert.Empty(marriage.ChildrenByTag("SOUR"));
     }
 
     [Fact]

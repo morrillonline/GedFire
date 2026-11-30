@@ -1,0 +1,17 @@
+{
+  "proposal": "example-delete-media-link",
+  "newSources": [],
+  "items": [
+    {
+      "item": 1,
+      "target": "@I00001@",
+      "ops": [
+        {
+          "op": "deleteMediaLink",
+          "xref": "@M00001@",
+          "person": "@I00001@"
+        }
+      ]
+    }
+  ]
+}

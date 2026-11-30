@@ -16,11 +16,11 @@ internal static class OpSummary
             "createOrUpdateSpouse" => $"Link {Text(op, "person")} to spouse {PersonRef(op, "spouse", people)}{FamilyOf(op)}",
             "createOrUpdateChild" => $"Add child {PersonRef(op, "child", people)} to {Text(op, "family")}",
             "createOrUpdateParent" => $"Add {Text(op, "role")} {PersonRef(op, "parent", people)} to {Text(op, "person")}",
-            "createOrUpdateNote" => $"{(Has(op, "match") ? "Rewrite" : "Add")} a {(Has(op, "purpose") ? "biography " : "")}note on {Text(op, "record")}: \"{OneLine(Text(op, "text"))}\"",
+            "createOrUpdateNote" => $"{(Has(op, "note") ? "Rewrite" : "Add")} a {(Has(op, "purpose") ? "biography " : "")}note on {Text(op, "record")}: \"{OneLine(Text(op, "text"))}\"",
             "deleteChild" => $"Remove child {Text(op, "child")} from {Text(op, "family")}",
             "deleteParent" => $"Remove the {Text(op, "role")} of {Text(op, "person")}",
             "deleteVital" => $"Withdraw {Text(op, "fact")} on {Text(op, "record")}{MatchOf(op)}",
-            "deleteNote" => $"Delete a note on {Text(op, "record")}: \"{OneLine(Text(op, "text"))}\"",
+            "deleteNote" => $"Delete a note on {Text(op, "record")}: \"{OneLine(Text(op, "note"))}\"",
             _ => $"{kind} on {Text(op, "record") ?? Text(op, "person") ?? Text(op, "xref") ?? "the document"}",
         };
     }

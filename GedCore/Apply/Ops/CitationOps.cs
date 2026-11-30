@@ -4,11 +4,11 @@ namespace GedCore.Apply;
 
 /// <summary>
 /// Which structure's citations a citation op addresses: one fact on the
-/// record, one note on the record (named by its exact text), or — when
-/// neither is named — a family record's own citations (the relationship
+/// record, one note on the record (named by its exact text), or — when the
+/// op says "recordLevel" — a family record's own citations (the relationship
 /// provenance the spouse, child and parent ops write on the FAM).
 /// </summary>
-internal sealed record CitationAddress(string Record, string? Fact, FactMatch? Match, string? Note)
+internal sealed record CitationAddress(string Record, string? Fact, FactMatch? Match, string? Note, bool RecordLevel)
 {
     private const int NoteExcerptLength = 30;
 
@@ -20,16 +20,19 @@ internal sealed record CitationAddress(string Record, string? Fact, FactMatch? M
         return $"{kind} on {Record} (note \"{excerpt}\")";
     }
 
-    /// <summary>Selector problems that need no document: conflicting selectors, or a record-level address on a non-family.</summary>
+    /// <summary>Selector problems that need no document: not exactly one selector, or a record-level address on a non-family.</summary>
     public void ValidateShape(ResolutionContext ctx, string context, List<string> errors)
     {
-        if (Fact is not null && Note is not null)
-            errors.Add($"{context}: name either \"fact\" or \"note\", not both");
+        int selectors = (Fact is null ? 0 : 1) + (Note is null ? 0 : 1) + (RecordLevel ? 1 : 0);
+        if (selectors == 0)
+            errors.Add($"{context}: name the \"fact\" or \"note\" to cite, or set \"recordLevel\": true to address a family record's own citations");
+        else if (selectors > 1)
+            errors.Add($"{context}: name only one of \"fact\", \"note\" and \"recordLevel\"");
         if (Match is not null && Fact is null)
             errors.Add($"{context}: \"match\" selects a fact; omit it, or name the fact");
-        if (Fact is null && Note is null && !IsFamily(ctx))
-            errors.Add($"{context}: a citation without \"fact\" or \"note\" addresses a family record's own " +
-                       $"citations; {Record} is not a family — name the fact or note to cite");
+        if (RecordLevel && Fact is null && Note is null && !IsFamily(ctx))
+            errors.Add($"{context}: \"recordLevel\" addresses a family record's own citations; " +
+                       $"{Record} is not a family — name the fact or note to cite");
     }
 
     private bool IsFamily(ResolutionContext ctx)
@@ -70,6 +73,7 @@ public sealed class CreateOrUpdateCitationOp : ChangeOp
     public string? Fact { get; init; }
     public FactMatch? Match { get; init; }
     public string? Note { get; init; }
+    public bool RecordLevel { get; init; }
     public IReadOnlyList<Citation> Citations { get; init; } = [];
 
     internal override IEnumerable<string> CitedSources => Citations.Select(c => c.Source);
@@ -80,10 +84,11 @@ public sealed class CreateOrUpdateCitationOp : ChangeOp
         Fact = JsonRead.Str(el, "fact"),
         Match = FactMatch.Read(el, "match"),
         Note = JsonRead.Str(el, "note"),
+        RecordLevel = JsonRead.Bool(el, "recordLevel"),
         Citations = Citation.ReadAll(el),
     };
 
-    private CitationAddress Address => new(Record, Fact, Match, Note);
+    private CitationAddress Address => new(Record, Fact, Match, Note, RecordLevel);
     private string Context => Address.Context(Kind);
 
     internal override void Validate(ResolutionContext ctx, List<string> errors)
@@ -134,6 +139,7 @@ public sealed class DeleteCitationOp : ChangeOp
     public string? Fact { get; init; }
     public FactMatch? Match { get; init; }
     public string? Note { get; init; }
+    public bool RecordLevel { get; init; }
     public required string Source { get; init; }
     public string? Page { get; init; }
 
@@ -146,6 +152,7 @@ public sealed class DeleteCitationOp : ChangeOp
         Fact = JsonRead.Str(el, "fact"),
         Match = FactMatch.Read(el, "match"),
         Note = JsonRead.Str(el, "note"),
+        RecordLevel = JsonRead.Bool(el, "recordLevel"),
         Source = JsonRead.Req(el, "source", "deleteCitation"),
         Page = JsonRead.Str(el, "page"),
         Commentary = JsonRead.Str(el, "commentary"),
@@ -153,7 +160,7 @@ public sealed class DeleteCitationOp : ChangeOp
 
     private bool RemovesCommentary => Source == GedRecord.VoidPointer;
 
-    private CitationAddress Address => new(Record, Fact, Match, Note);
+    private CitationAddress Address => new(Record, Fact, Match, Note, RecordLevel);
     private string Context => Address.Context(Kind);
 
     internal override void Validate(ResolutionContext ctx, List<string> errors)

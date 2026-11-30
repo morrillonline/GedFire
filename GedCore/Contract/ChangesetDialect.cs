@@ -34,7 +34,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "3.2";
+    public const string SchemaVersion = "4.0";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -75,6 +75,18 @@ public static class ChangesetDialect
     static readonly DialectField Place = Str("place",
         "The place, for an event or a placed attribute. A text fact such as NAME takes no place.");
 
+    static readonly DialectField Substructures = Objs("substructures", "substructure",
+        "Extra GEDCOM substructures written under the fact, such as TYPE. A merge resolution writes them only with keep \"value\".");
+
+    static readonly DialectField CitedFact = Str("fact",
+        "The fact's GEDCOM tag. A citation op names exactly one of fact, note and recordLevel.");
+
+    static readonly DialectField CitedNote = Str("note",
+        "The exact current text of one of the record's notes, to address that note's citations. A citation op names exactly one of fact, note and recordLevel.");
+
+    static readonly DialectField RecordLevel = new("recordLevel", DialectType.Boolean,
+        "true to address a family record's own citations (the relationship provenance), family records only. A citation op names exactly one of fact, note and recordLevel.");
+
     static readonly DialectField Match = Obj("match", "factMatch",
         "Selects which same-tag fact instance this op targets when the record carries more than one. Omit when the tag occurs at most once, or to always target the sole or created instance.");
 
@@ -85,7 +97,7 @@ public static class ChangesetDialect
         "Citations of the family record itself (the relationship's provenance), always an array. GEDCOM 7 allows a citation on FAM but not under HUSB, WIFE or CHIL.");
 
     static DialectField PersonRef(string name, string description) => Xref(name,
-        description + " An existing person's xref, or a @New…@ placeholder declared in the item's people.", required: true);
+        description + " An existing person's xref, or a @New<token>@ placeholder declared in the item's people.", required: true);
 
     static DialectShape OpShape(string op, params DialectField[] fields) =>
         new(op, $"The {op} op.", [new(Op, DialectType.String, "The op's kind.") { Required = true, Values = [op] }, .. fields, Findings]);
@@ -97,7 +109,7 @@ public static class ChangesetDialect
             Str("fact", "The GEDCOM tag to assert. NAME and SEX take value; BIRT, DEAT, MARR, CENS and the other events take date and place; OCCU, RESI, EVEN and the other attributes take value, date and place.", required: true),
             Value, Date, Place, Match,
             Enum("mode", "\"upsert\" (default) updates a matched or sole instance or creates one; \"add\" creates a new instance unless one with the same value, date and place exists, which gains the citations instead. \"add\" forbids match.", "upsert", "add"),
-            Objs("substructures", "substructure", "Extra GEDCOM substructures written under the fact."),
+            Substructures,
             Citations("They cite the fact this op writes."),
             Enum("replacedCitations", "What happens to the citations already on a fact whose value this op replaces: \"keep\" (default) or \"drop\".", "keep", "drop")),
         OpShape("deleteVital",
@@ -107,12 +119,12 @@ public static class ChangesetDialect
         OpShape("createOrUpdateSpouse",
             Xref("person", "The already-known partner's xref.", required: true),
             PersonRef("spouse", "The other partner."),
-            Xref("family", "An existing family's xref, or a new @NewF…@ placeholder to create one; omit only when the two already share exactly one family."),
+            Xref("family", "An existing family's xref, or a new @New<token>@ placeholder to create one; omit only when the two already share exactly one family."),
             Obj("marriage", "marriage", "The MARR fact, with its own citations inside it."),
-            Str("note", "A NOTE attached to the family record."),
+            Str("familyNote", "A NOTE attached to the family record."),
             FamilyCitations, NotDuplicateOf),
         OpShape("createOrUpdateChild",
-            Xref("family", "An existing family's xref, or a new @NewF…@ placeholder to create one.", required: true),
+            Xref("family", "An existing family's xref, or a new @New<token>@ placeholder to create one.", required: true),
             PersonRef("child", "The child."),
             Xref("husb", "The father's xref, only when family creates a new family."),
             Xref("wife", "The mother's xref, only when family creates a new family."),
@@ -121,26 +133,24 @@ public static class ChangesetDialect
             Xref("person", "The child's xref.", required: true),
             Enum("role", "\"father\" or \"mother\".", "father", "mother") with { Required = true },
             PersonRef("parent", "The parent."),
-            Xref("family", "Which of the person's parent families to update, when there is more than one; a new @NewF…@ placeholder creates one."),
+            Xref("family", "Which of the person's parent families to update, when there is more than one; a new @New<token>@ placeholder creates one."),
             FamilyCitations, NotDuplicateOf),
         OpShape("createOrUpdateSource",
-            Xref("xref", "An existing source's xref, or a new @NewSource…@ placeholder to create one.", required: true),
-            Str("auth", "Author."),
+            Xref("xref", "An existing source's xref, or a new @New<token>@ placeholder to create one.", required: true),
+            Str("auth", "Author. On an existing source an empty string removes it."),
             Str("title", "Title; required when xref creates a new source."),
-            Str("url", "Online location, folded into the source's composed NOTE."),
-            Str("accessed", "Access date, folded into the source's composed NOTE.")),
+            Str("url", "Online location, folded into the source's composed NOTE. On an existing source an empty string removes it; leaving it out keeps the held one."),
+            Str("accessed", "Access date, folded into the source's composed NOTE. On an existing source an empty string removes it; leaving it out keeps the held one.")),
         OpShape("deleteSource",
-            Xref("xref", "The source's xref.", required: true)),
+            Xref("xref", "The source's xref. Absent is a no-op. Refused while any structure still cites it: delete those citations first, so provenance is never silently lost.", required: true)),
         OpShape("createOrUpdateCitation",
             Xref("record", "The fact's person or family xref, or the family whose own citations are addressed.", required: true),
-            Str("fact", "The fact's GEDCOM tag. Omit it and note to address a family's own citations (family records only)."),
-            Str("note", "The exact current text of one of the record's notes, to address that note's citations instead of a fact's."),
+            CitedFact, CitedNote, RecordLevel,
             Match,
             Citations("At least one is required.") with { Required = true, MinItems = 1 }),
         OpShape("deleteCitation",
             Xref("record", "The fact's person or family xref, or the family whose own citations are addressed.", required: true),
-            Str("fact", "The fact's GEDCOM tag. Omit it and note to address a family's own citations (family records only)."),
-            Str("note", "The exact current text of one of the record's notes, to address that note's citations instead of a fact's."),
+            CitedFact, CitedNote, RecordLevel,
             Match,
             Xref("source", "The cited source's xref to remove, or @VOID@ to remove commentary named by commentary.", required: true),
             Str("page", "Which citation to remove when the fact cites the source on several pages; required only then."),
@@ -148,20 +158,25 @@ public static class ChangesetDialect
         OpShape("createOrUpdateNote",
             Xref("record", "Target person or family xref; a person for purpose biography.", required: true),
             Str("text", "The note's full text. Refer to people and sources by name; text containing a record id such as @S1@ is refused.", required: true),
-            Str("match", "An existing note's exact current text, to rewrite instead of creating a new one."),
+            Str("note", "An existing note's exact current text, to rewrite instead of creating a new one."),
             Str("mime", "\"text/plain\" (default) or \"text/html\"."),
             Str("purpose", "\"biography\" to claim biography credit for the new information this note adds: a citation, or text, none of the person's notes carried. Read from the changeset only; nothing extra is written to the file."),
-            Citations("They cite the note.")),
+            Citations("They cite the note."),
+            Enum("replacedCitations", "What happens to the citations already on a note this op rewrites: \"keep\" (default) or \"drop\".", "keep", "drop")),
         OpShape("deleteNote",
             Xref("record", "Target person or family xref.", required: true),
-            Str("text", "The note's exact full text to remove.", required: true)),
+            Str("note", "The note's exact current text, to remove.", required: true)),
         OpShape("createOrUpdateMedia",
-            Xref("xref", "An existing media object's xref, or a new @NewM…@ placeholder to create one; omit to key by files instead."),
-            Str("title", "The OBJE record's own title."),
+            Xref("xref", "An existing media object's xref, or a new @New<token>@ placeholder to create one; omit to key by files instead."),
+            Str("title", "The OBJE record's own title. On an existing object an empty string removes it."),
             Objs("files", "mediaFile", "At least one file. A differing list on an existing object replaces it wholesale.", required: true, minItems: 1),
             Objs("attachTo", "mediaLink", "The people and families to link the object to.")),
         OpShape("deleteMedia",
-            Xref("xref", "The media object's xref.", required: true)),
+            Xref("xref", "The media object's xref. Absent is a no-op. Every link to the object is removed with it.", required: true)),
+        OpShape("deleteMediaLink",
+            Xref("xref", "The media object's xref. The object itself stays in the file.", required: true),
+            Xref("person", "The person to unlink the media object from. Give person or family."),
+            Xref("family", "The family to unlink the media object from. Give person or family.")),
         OpShape("deleteSpouse",
             Xref("person", "One partner's xref.", required: true),
             Xref("spouse", "The other partner's xref to unlink.", required: true),
@@ -172,12 +187,17 @@ public static class ChangesetDialect
         OpShape("deleteParent",
             Xref("person", "The child's xref.", required: true),
             Enum("role", "\"father\" or \"mother\".", "father", "mother") with { Required = true },
+            Xref("parent", "The parent's xref to unlink; when given, nothing is removed unless that person holds the role."),
             Xref("family", "Which parent family, when the person has more than one.")),
+        OpShape("deletePerson",
+            Xref("person", "The person's xref. Absent is a no-op. The record and every link to it are removed, and a family left with no partners or children goes too.", required: true)),
+        OpShape("deleteFamily",
+            Xref("family", "The family's xref. Absent is a no-op. The record, its facts and citations, and every link to it are removed; the partners and children stay in the file.", required: true)),
         OpShape("mergePerson",
             Xref("survivor", "The xref to keep.", required: true),
             Xref("duplicate", "The xref to fold in and delete.", required: true),
             Objs("facts", "mergeFact", "How each conflicting fact is resolved."),
-            Str("note", "The merge-audit NOTE text left on the survivor. Must not contain a record id.")),
+            Str("survivorNote", "The merge-audit NOTE text left on the survivor. Must not contain a record id.")),
     ];
 
     public static readonly IReadOnlyList<DialectShape> Structures =
@@ -203,7 +223,7 @@ public static class ChangesetDialect
         ]),
         new("person", "A new person an item creates.",
         [
-            Xref("xref", "A @New…@ placeholder; apply mints the real xref.", required: true),
+            Xref("xref", "A @New<token>@ placeholder; apply mints the real xref.", required: true),
             Str("name", "The person's NAME, e.g. \"Sarah /Blake/\".", required: true),
             Enum("sex", "The person's SEX.", "M", "F", "U", "X"),
             Objs("facts", "personFact", "Facts written on the new person when it is created."),
@@ -211,12 +231,12 @@ public static class ChangesetDialect
         new("personFact", "A fact written on a new person.",
         [
             Str("fact", "The GEDCOM tag.", required: true),
-            Value, Date, Place,
+            Value, Date, Place, Substructures,
             Citations("They cite this fact."),
         ]),
         new("citation", "One source citation, or the author's commentary alone.",
         [
-            Xref("source", "The cited source: an existing xref, or a @NewSource…@ placeholder a newSources group defines. @VOID@ cites no source: the citation then holds only commentary, and never counts as evidence.", required: true),
+            Xref("source", "The cited source: an existing xref, or a @New<token>@ placeholder a newSources group defines. @VOID@ cites no source: the citation then holds only commentary, and never counts as evidence.", required: true),
             Str("page", "Where in the source: the locator, copied verbatim. A page the structure does not cite from this source adds a citation beside the others."),
             Str("replacesPage", "The page of this source's existing citation on the structure that this one corrects; its page becomes page. Without it, a page is never changed."),
             Str("dataText", "The verbatim extract."),
@@ -225,8 +245,8 @@ public static class ChangesetDialect
         ]),
         new("marriage", "The MARR fact a createOrUpdateSpouse writes on the family.",
         [
-            Date, Place,
-            Citations("They cite the MARR fact. At least one is required.") with { Required = true, MinItems = 1 },
+            Date, Place, Substructures,
+            Citations("They cite the MARR fact."),
         ]),
         new("factMatch", "A fact selector: the instance whose fields equal every field given.",
         [
@@ -237,7 +257,7 @@ public static class ChangesetDialect
         new("substructure", "A GEDCOM substructure under a fact.",
         [
             Str("tag", "The substructure's tag, e.g. TYPE.", required: true),
-            Str("value", "Its payload.", required: true),
+            Str("value", "Its payload. On an existing fact, the values given for a tag replace the fact's others of that tag; an empty value removes the tag. DATE, PLAC and SOUR are written by their own fields and cannot be removed this way.", required: true),
         ]),
         new("mediaFile", "One file of a media object.",
         [
@@ -250,14 +270,14 @@ public static class ChangesetDialect
         [
             Xref("person", "A person's xref."),
             Xref("family", "A family's xref."),
-            Str("title", "The link's title, overriding the object's."),
+            Str("title", "The link's title, overriding the object's. On an existing link an empty string removes it."),
             new("portrait", DialectType.Boolean, "Move this link first, the generator's portrait slot."),
         ]),
         new("mergeFact", "How one conflicting fact is resolved in a merge.",
         [
             Str("fact", "The GEDCOM tag.", required: true),
-            Enum("keep", "\"survivor\", \"duplicate\", or \"value\" (default), which writes value, date and place.", "survivor", "duplicate", "value"),
-            Value, Date, Place,
+            Enum("keep", "\"survivor\", \"duplicate\", or \"value\" (default), which writes value, date and place. The side not kept is discarded with its citations; the ones to keep go in citations.", "survivor", "duplicate", "value"),
+            Value, Date, Place, Substructures,
             Citations("They cite the fact that survives."),
         ]),
         new("finding", "One findings-table entry: the evidence a reviewer weighs.",

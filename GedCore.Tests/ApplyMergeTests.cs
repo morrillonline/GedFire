@@ -36,6 +36,24 @@ public class ApplyMergeTests : ApplyTestBase
     }
 
     [Fact]
+    public void Merge_ValueResolution_WritesItsSubstructures()
+    {
+        SeedDuplicatePair();
+
+        RunExpectSuccess("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "mergePerson", "survivor": "@I00005@", "duplicate": "@I00006@",
+                "facts": [ { "fact": "BIRT", "keep": "value", "date": "1847",
+                             "substructures": [ { "tag": "TYPE", "value": "Estimated" } ] },
+                           { "fact": "NAME", "keep": "survivor" } ] } ] } ] }
+            """);
+
+        var birth = ReadDoc().ByXref["@I00005@"].FirstChild("BIRT")!;
+        Assert.Equal("1847", birth.FirstChild("DATE")!.Value);
+        Assert.Equal("Estimated", birth.FirstChild("TYPE")!.Value);
+    }
+
+    [Fact]
     public void Merge_UnionsNonConflictingFacts_RelocatesFamc_RedirectsPointer_DeletesDuplicate()
     {
         SeedDuplicatePair();
@@ -52,7 +70,7 @@ public class ApplyMergeTests : ApplyTestBase
               { "op": "mergePerson", "survivor": "@I00005@", "duplicate": "@I00006@",
                 "facts": [ { "fact": "BIRT", "keep": "survivor" },
                            { "fact": "NAME", "keep": "survivor" } ],
-                "note": "Merged per test evidence review." } ] } ] }
+                "survivorNote": "Merged per test evidence review." } ] } ] }
             """);
 
         Assert.Equal(-1, result.Deltas["INDI"]);

@@ -1,5 +1,5 @@
 using System.Text.Json;
-
+using System.Text.RegularExpressions;
 namespace GedCore.Apply;
 
 /// <summary>
@@ -83,9 +83,9 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
         {
             string realXref = state.MintIfPlaceholder("S", xref);
             var rec = new GedRecord(0, realXref, "SOUR", "");
-            if (Auth is not null) NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "AUTH", Auth));
+            if (Auth is { Length: > 0 }) NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "AUTH", Auth));
             NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "TITL", Title!));
-            NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "NOTE", ComposedNote(Title!)));
+            NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "NOTE", ComposedNote(Title!, NullIfEmpty(Url), NullIfEmpty(Accessed))));
             state.AddRecord("SOUR", rec);
             log.Add($"{Kind} {realXref}: created");
             return;
@@ -100,25 +100,48 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
             : $"{Kind} {xref}: no-op (already matches)");
     }
 
-    /// <summary>Write the fields this op supplies onto <paramref name="existing"/>, listing what changed.</summary>
+    /// <summary>
+    /// Write the fields this op supplies onto <paramref name="existing"/>, listing what changed. An empty
+    /// auth, url or accessed clears the field; url and accessed live in the source's composed NOTE, so each
+    /// keeps the other's held value.
+    /// </summary>
     internal void ApplyFields(GedRecord existing, List<string> changes)
     {
-        if (Auth is not null) UpsertField(existing, "AUTH", Auth, at: 0, changes);
+        if (Auth is not null) UpsertAuth(existing, changes);
         if (Title is not null)
             UpsertField(existing, "TITL", Title, at: existing.FirstChild("AUTH") is null ? 0 : 1, changes);
         if (Url is not null || Accessed is not null)
         {
             string? title = Title ?? existing.FirstChild("TITL")?.Value;
             if (title is not null)
-                UpsertField(existing, "NOTE", ComposedNote(title), at: null, changes);
+            {
+                string held = existing.FirstChild("NOTE")?.FullValue() ?? "";
+                string? url = Url is null ? SourceNoteUrl.Find(held) : NullIfEmpty(Url);
+                string? accessed = Accessed is null ? HeldAccessed(held) : NullIfEmpty(Accessed);
+                UpsertField(existing, "NOTE", ComposedNote(title, url, accessed), at: null, changes);
+            }
         }
     }
 
-    private string ComposedNote(string title)
+    private void UpsertAuth(GedRecord source, List<string> changes)
+    {
+        var held = source.FirstChild("AUTH");
+        if (Auth!.Length > 0) { UpsertField(source, "AUTH", Auth, at: 0, changes); return; }
+        if (held is null) return;
+        source.Children.Remove(held);
+        changes.Add($"AUTH '{held.Value}' removed");
+    }
+
+    private static string? NullIfEmpty(string? text) => string.IsNullOrEmpty(text) ? null : text;
+
+    private static string? HeldAccessed(string note) =>
+        Regex.Match(note, @"\(accessed ([^)]+)\)") is { Success: true } match ? match.Groups[1].Value : null;
+
+    private static string ComposedNote(string title, string? url, string? accessed)
     {
         string note = title;
-        if (Url is not null) note += $", online at {Url}";
-        if (Accessed is not null) note += $" (accessed {Accessed})";
+        if (url is not null) note += $", online at {url}";
+        if (accessed is not null) note += $" (accessed {accessed})";
         return note + ".";
     }
 

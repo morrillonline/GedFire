@@ -24,7 +24,8 @@ public sealed class CreateOrUpdateSpouseOp : ChangeOp
     public string? Family { get; init; }
     public EventValue? Marriage { get; init; }
     public IReadOnlyList<Citation> MarriageCitations { get; init; } = [];
-    public string? Note { get; init; }
+    public IReadOnlyList<SubStructure> MarriageSubstructures { get; init; } = [];
+    public string? FamilyNote { get; init; }
     public IReadOnlyList<Citation> FamilyCitations { get; init; } = [];
 
     /// <summary>
@@ -43,10 +44,12 @@ public sealed class CreateOrUpdateSpouseOp : ChangeOp
     {
         EventValue? marriage = null;
         IReadOnlyList<Citation> marriageCitations = [];
+        IReadOnlyList<SubStructure> marriageSubstructures = [];
         if (el.TryGetProperty("marriage", out var m))
         {
             marriage = new EventValue(null, JsonRead.Str(m, "date"), JsonRead.Str(m, "place"));
             marriageCitations = Citation.ReadAll(m);
+            marriageSubstructures = SubStructure.ReadList(m, "substructures");
         }
         return new CreateOrUpdateSpouseOp
         {
@@ -56,7 +59,8 @@ public sealed class CreateOrUpdateSpouseOp : ChangeOp
             Family = JsonRead.Str(el, "family"),
             Marriage = marriage,
             MarriageCitations = marriageCitations,
-            Note = JsonRead.Str(el, "note"),
+            MarriageSubstructures = marriageSubstructures,
+            FamilyNote = JsonRead.Str(el, "familyNote"),
             FamilyCitations = Citation.ReadFamily(el),
             NotDuplicateOf = JsonRead.StrArray(el, "notDuplicateOf"),
         };
@@ -86,13 +90,10 @@ public sealed class CreateOrUpdateSpouseOp : ChangeOp
                        "the recorded SEX values do not determine default partner slots");
 
         if (Marriage is not null)
-        {
-            OpChecks.CitationsRequired($"{Context}: MARR", MarriageCitations, errors);
             OpChecks.CitationsValid(ctx, $"{Context}: MARR", MarriageCitations, errors);
-        }
         OpChecks.CitationsValid(ctx, Context, FamilyCitations, errors);
         OpChecks.InlineFactsValid(ctx, Context, Spouse, errors);
-        ProseXrefGuard.Check(Context, "note", Note, errors);
+        ProseXrefGuard.Check(Context, "familyNote", FamilyNote, errors);
 
         // Same-partner-same-date marriage conflict: only relevant when this
         // op would create a new family and supplies an exact, fully-specified
@@ -159,11 +160,11 @@ public sealed class CreateOrUpdateSpouseOp : ChangeOp
             new CreateOrUpdateVitalOp
             {
                 Record = fam.Xref!, Fact = "MARR",
-                Value = Marriage, Citations = marriageCitations, DelegatedBy = Kind,
+                Value = Marriage, Citations = marriageCitations, Substructures = MarriageSubstructures, DelegatedBy = Kind,
             }.Apply(state, log);
 
         changes.AddRange(CitationReconciler.Upsert(state, fam, citations, Context));
-        if (Note is not null && Kin.UpsertNote(state, fam, Note) is string n) changes.Add(n);
+        if (FamilyNote is not null && Kin.UpsertNote(state, fam, FamilyNote) is string n) changes.Add(n);
 
         log.Add(changes.Count > 0
             ? $"{Context} on {fam.Xref}: {string.Join("; ", changes)}"
@@ -509,12 +510,14 @@ public sealed class DeleteParentOp : ChangeOp
 
     public required string Person { get; init; }
     public required string Role { get; init; }
+    public string? Parent { get; init; }
     public string? Family { get; init; }
 
     internal static DeleteParentOp Read(JsonElement el) => new()
     {
         Person = JsonRead.Req(el, "person", "deleteParent"),
         Role = JsonRead.Req(el, "role", "deleteParent"),
+        Parent = JsonRead.Str(el, "parent"),
         Family = JsonRead.Str(el, "family"),
     };
 
@@ -549,7 +552,7 @@ public sealed class DeleteParentOp : ChangeOp
         var fam = famXref is null ? null : state.Doc.ByXref.GetValueOrDefault(famXref);
         string roleTag = Role == "father" ? "HUSB" : "WIFE";
         var link = fam?.FirstChild(roleTag);
-        if (fam is null || link is null)
+        if (fam is null || link is null || (Parent is not null && link.Value != state.Resolve(Parent)))
         {
             log.Add($"{Context}: no-op (no such parent link)");
             return;
