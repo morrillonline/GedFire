@@ -32,7 +32,7 @@ internal sealed class CitationOpDrafter(CitationBuilder builder)
     public JsonObject NoteOp(DraftNote note, DraftFinding owner, CitationSet citations)
     {
         var op = new JsonObject { ["op"] = "createOrUpdateNote", ["record"] = note.Record, ["text"] = note.Text };
-        if (note.Match is not null) op["match"] = note.Match;
+        if (note.Match is not null) op["note"] = note.Match;
         if (note.Purpose is not null) op["purpose"] = note.Purpose;
         var cites = citations.WithCommentary(note.Cites.Select(c => (builder.NoteClaim(owner, c).Cite, c.Commentary)));
         AttachCitations(op, cites);

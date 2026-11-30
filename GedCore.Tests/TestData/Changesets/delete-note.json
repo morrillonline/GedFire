@@ -8,7 +8,7 @@
         {
           "op": "deleteNote",
           "record": "@I00001@",
-          "text": "No such note."
+          "note": "No such note."
         }
       ]
     }

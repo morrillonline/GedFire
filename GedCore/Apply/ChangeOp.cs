@@ -58,10 +58,13 @@ public abstract class ChangeOp
             "deleteCitation"         => DeleteCitationOp.Read(el),
             "deleteNote"             => DeleteNoteOp.Read(el),
             "deleteMedia"            => DeleteMediaOp.Read(el),
+            "deleteMediaLink"        => DeleteMediaLinkOp.Read(el),
+            "deletePerson"           => DeletePersonOp.Read(el),
+            "deleteFamily"           => DeleteFamilyOp.Read(el),
             "mergePerson"            => MergePersonOp.Read(el),
             _ => throw new JsonException(
                 $"unsupported op '{kind}' — dialect v2 ops are createOrUpdate/delete × " +
-                "Vital|Spouse|Child|Parent|Source|Citation|Note|Media, plus mergePerson " +
+                "Vital|Spouse|Child|Parent|Source|Citation|Note|Media, plus deleteMediaLink, deletePerson, deleteFamily and mergePerson " +
                 "(see the gedcom-editing skill)"),
         };
     }

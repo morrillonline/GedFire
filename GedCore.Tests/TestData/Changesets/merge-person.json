@@ -19,7 +19,7 @@
               "keep": "survivor"
             }
           ],
-          "note": "Merged per reviewed correlation evidence."
+          "survivorNote": "Merged per reviewed correlation evidence."
         }
       ]
     }

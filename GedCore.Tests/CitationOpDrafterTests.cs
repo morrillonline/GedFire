@@ -150,7 +150,7 @@ public class CitationOpDrafterTests
 
         var result = Draft(finding);
 
-        Assert.Equal("Old note text.", Ops(result)[0].GetProperty("match").GetString());
+        Assert.Equal("Old note text.", Ops(result)[0].GetProperty("note").GetString());
         AssertApplies(result);
     }
 

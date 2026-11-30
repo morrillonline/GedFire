@@ -1,7 +1,7 @@
 namespace GedCore.Tests;
 
 /// <summary>
-/// createOrUpdateCitation / deleteCitation without "fact": they address a
+/// createOrUpdateCitation / deleteCitation with "recordLevel": they address a
 /// family record's own citations, the provenance the spouse, child and parent
 /// ops attach on the FAM.
 /// </summary>
@@ -24,7 +24,7 @@ public class RecordLevelCitationTests : ApplyTestBase
 
         var result = RunExpectSuccess("""
             { "items": [ { "item": 1, "ops": [
-              { "op": "createOrUpdateCitation", "record": "@F00001@",
+              { "op": "createOrUpdateCitation", "record": "@F00001@", "recordLevel": true,
                 "citations": [{ "source": "@S00001@", "page": "p. 1", "dataText": "matches Harvey Test exactly" }] } ] } ] }
             """);
 
@@ -38,7 +38,7 @@ public class RecordLevelCitationTests : ApplyTestBase
         WriteFileWithDirtyFamilyCitation();
         const string json = """
             { "items": [ { "item": 1, "ops": [
-              { "op": "createOrUpdateCitation", "record": "@F00001@",
+              { "op": "createOrUpdateCitation", "record": "@F00001@", "recordLevel": true,
                 "citations": [{ "source": "@S00001@", "page": "p. 1", "dataText": "matches Harvey Test exactly" }] } ] } ] }
             """;
         RunExpectSuccess(json);
@@ -57,7 +57,7 @@ public class RecordLevelCitationTests : ApplyTestBase
 
         RunExpectSuccess("""
             { "items": [ { "item": 1, "ops": [
-              { "op": "createOrUpdateCitation", "record": "@F00001@",
+              { "op": "createOrUpdateCitation", "record": "@F00001@", "recordLevel": true,
                 "citations": [{ "source": "@S00001@", "page": "p. 9", "dataText": "family listed" }] } ] } ] }
             """);
 
@@ -76,7 +76,7 @@ public class RecordLevelCitationTests : ApplyTestBase
               { "op": "createOrUpdateChild", "family": "@NewF1@", "husb": "@I00002@",
                 "child": "@NewI1@",
                 "familyCitations": [{ "source": "@S00001@", "page": "a", "dataText": "child of Harvey", "quay": 2 }] },
-              { "op": "createOrUpdateCitation", "record": "@NewF1@",
+              { "op": "createOrUpdateCitation", "record": "@NewF1@", "recordLevel": true,
                 "citations": [{ "source": "@S00001@", "page": "a", "dataText": "child of Harvey", "quay": 2 }] } ] } ] }
             """);
 
@@ -86,18 +86,48 @@ public class RecordLevelCitationTests : ApplyTestBase
     }
 
     [Fact]
-    public void Create_WithoutFactOnAPerson_IsRefused()
+    public void Create_RecordLevelOnAPerson_IsRefused()
     {
         WriteBaseFile();
 
         var result = Run("""
             { "items": [ { "item": 1, "ops": [
-              { "op": "createOrUpdateCitation", "record": "@I00001@",
+              { "op": "createOrUpdateCitation", "record": "@I00001@", "recordLevel": true,
                 "citations": [{ "source": "@S00001@", "page": "p. 1" }] } ] } ] }
             """);
 
         Assert.False(result.Success);
         Assert.Contains(result.Errors, e => e.Contains("(record level)") && e.Contains("is not a family"));
+    }
+
+    [Fact]
+    public void Create_WithNoSelector_IsRefused()
+    {
+        WriteBaseFile();
+
+        var result = Run("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "createOrUpdateCitation", "record": "@F00001@",
+                "citations": [{ "source": "@S00001@", "page": "p. 1" }] } ] } ] }
+            """);
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Errors, e => e.Contains("name the \"fact\" or \"note\" to cite, or set \"recordLevel\""));
+    }
+
+    [Fact]
+    public void Create_WithTwoSelectors_IsRefused()
+    {
+        WriteBaseFile();
+
+        var result = Run("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "createOrUpdateCitation", "record": "@F00001@", "fact": "MARR", "recordLevel": true,
+                "citations": [{ "source": "@S00001@", "page": "p. 1" }] } ] } ] }
+            """);
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Errors, e => e.Contains("name only one of"));
     }
 
     [Fact]
@@ -107,7 +137,7 @@ public class RecordLevelCitationTests : ApplyTestBase
 
         var result = Run("""
             { "items": [ { "item": 1, "ops": [
-              { "op": "createOrUpdateCitation", "record": "@F00001@", "match": { "date": "1900" },
+              { "op": "createOrUpdateCitation", "record": "@F00001@", "recordLevel": true, "match": { "date": "1900" },
                 "citations": [{ "source": "@S00001@", "page": "p. 1" }] } ] } ] }
             """);
 
@@ -122,7 +152,7 @@ public class RecordLevelCitationTests : ApplyTestBase
 
         var result = Run("""
             { "items": [ { "item": 1, "ops": [
-              { "op": "createOrUpdateCitation", "record": "@F00001@",
+              { "op": "createOrUpdateCitation", "record": "@F00001@", "recordLevel": true,
                 "citations": [{ "source": "@S00001@", "page": "p. 1", "dataText": "still names @I00003@" }] } ] } ] }
             """);
 
@@ -137,7 +167,7 @@ public class RecordLevelCitationTests : ApplyTestBase
 
         var result = RunExpectSuccess("""
             { "items": [ { "item": 1, "ops": [
-              { "op": "deleteCitation", "record": "@F00001@", "source": "@S00001@" } ] } ] }
+              { "op": "deleteCitation", "record": "@F00001@", "recordLevel": true, "source": "@S00001@" } ] } ] }
             """);
 
         Assert.Empty(ReadDoc().ByXref["@F00001@"].ChildrenByTag("SOUR"));
@@ -151,7 +181,7 @@ public class RecordLevelCitationTests : ApplyTestBase
 
         var result = RunExpectSuccess("""
             { "items": [ { "item": 1, "ops": [
-              { "op": "deleteCitation", "record": "@F00001@", "source": "@S00001@" } ] } ] }
+              { "op": "deleteCitation", "record": "@F00001@", "recordLevel": true, "source": "@S00001@" } ] } ] }
             """);
 
         Assert.Contains(result.Log, l => l.Contains("no-op (@S00001@ not cited)"));
@@ -166,14 +196,14 @@ public class RecordLevelCitationTests : ApplyTestBase
 
         var ambiguous = Run("""
             { "items": [ { "item": 1, "ops": [
-              { "op": "deleteCitation", "record": "@F00001@", "source": "@S00001@" } ] } ] }
+              { "op": "deleteCitation", "record": "@F00001@", "recordLevel": true, "source": "@S00001@" } ] } ] }
             """);
         Assert.False(ambiguous.Success);
         Assert.Contains(ambiguous.Errors, e => e.Contains("add \"page\""));
 
         RunExpectSuccess("""
             { "items": [ { "item": 1, "ops": [
-              { "op": "deleteCitation", "record": "@F00001@", "source": "@S00001@", "page": "p. 2" } ] } ] }
+              { "op": "deleteCitation", "record": "@F00001@", "recordLevel": true, "source": "@S00001@", "page": "p. 2" } ] } ] }
             """);
         Assert.Equal("p. 1", ReadDoc().ByXref["@F00001@"].ChildrenByTag("SOUR").Single().FirstChild("PAGE")!.Value);
     }

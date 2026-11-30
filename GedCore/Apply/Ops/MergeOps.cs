@@ -11,13 +11,15 @@ namespace GedCore.Apply;
 /// duplicate.
 /// </summary>
 public sealed record MergeFactResolution(string Fact, string Keep, EventValue? Value,
-                                    IReadOnlyList<Citation> Citations)
+                                    IReadOnlyList<Citation> Citations,
+                                    IReadOnlyList<SubStructure>? Substructures = null)
 {
     internal static MergeFactResolution Read(JsonElement el) => new(
         JsonRead.Req(el, "fact", "mergePerson.facts"),
         JsonRead.Str(el, "keep") ?? "value",
         EventValue.ReadFact(el),
-        Citation.ReadAll(el));
+        Citation.ReadAll(el),
+        SubStructure.ReadList(el, "substructures"));
 }
 
 /// <summary>
@@ -43,7 +45,7 @@ public sealed class MergePersonOp : ChangeOp
     public required string Survivor { get; init; }
     public required string Duplicate { get; init; }
     public IReadOnlyList<MergeFactResolution> Facts { get; init; } = [];
-    public string? Note { get; init; }
+    public string? SurvivorNote { get; init; }
 
     internal override IEnumerable<string> CitedSources =>
         Facts.SelectMany(f => f.Citations).Select(c => c.Source);
@@ -55,7 +57,7 @@ public sealed class MergePersonOp : ChangeOp
         Facts = el.TryGetProperty("facts", out var f)
             ? [.. f.EnumerateArray().Select(MergeFactResolution.Read)]
             : [],
-        Note = JsonRead.Str(el, "note"),
+        SurvivorNote = JsonRead.Str(el, "survivorNote"),
     };
 
     private string Context => $"{Kind} {Duplicate} into {Survivor}";
@@ -63,7 +65,7 @@ public sealed class MergePersonOp : ChangeOp
 
     internal override void Validate(ResolutionContext ctx, List<string> errors)
     {
-        ProseXrefGuard.Check(Context, "note", Note, errors);
+        ProseXrefGuard.Check(Context, "survivorNote", SurvivorNote, errors);
         if (Survivor == Duplicate)
         { errors.Add($"{Context}: survivor and duplicate are the same xref"); return; }
         if (OpChecks.RejectVoid(Context, Survivor, errors)) return;
@@ -167,7 +169,7 @@ public sealed class MergePersonOp : ChangeOp
 
         state.RemoveRecord(duplicate);
 
-        string note = Note ?? defaultNote;
+        string note = SurvivorNote ?? defaultNote;
         int noteAnchor = survivor.Children.FindIndex(c => c.Tag == "UID");
         NodeBuilder.Attach(survivor, NodeBuilder.NewNode(1, "NOTE", note),
                            at: noteAnchor < 0 ? null : noteAnchor);
@@ -216,7 +218,7 @@ public sealed class MergePersonOp : ChangeOp
             default:   // "value" — an explicit merged value, replacing both sides
                 foreach (var node in survivor.ChildrenByTag(tag).ToList())
                     survivor.Children.Remove(node);
-                var fresh = NodeBuilder.EventNode(survivor.Level + 1, tag, resolution.Value, []);
+                var fresh = NodeBuilder.EventNode(survivor.Level + 1, tag, resolution.Value, [], resolution.Substructures);
                 PlaceFact(survivor, tag, fresh);
                 changes.Add($"{tag}: set explicit merged value");
                 break;

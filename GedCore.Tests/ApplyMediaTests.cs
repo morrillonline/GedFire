@@ -282,16 +282,100 @@ public class ApplyMediaTests : ApplyTestBase
     }
 
     [Fact]
-    public void Delete_MissingXref_FailsValidation()
+    public void Delete_MissingXref_IsNoOp()
+    {
+        WriteBaseFile();
+        var result = RunExpectSuccess("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "deleteMedia", "xref": "@M00001@" } ] } ] }
+            """);
+
+        Assert.Contains(result.Log, l => l.Contains("@M00001@: no-op (absent)"));
+    }
+
+    [Fact]
+    public void Delete_NonMediaRecord_FailsValidation()
     {
         WriteBaseFile();
         var result = Run("""
             { "items": [ { "item": 1, "ops": [
-              { "op": "deleteMedia", "xref": "@M00001@" } ] } ] }
+              { "op": "deleteMedia", "xref": "@I00001@" } ] } ] }
             """, dryRun: true);
 
         Assert.False(result.Success);
-        Assert.Contains(result.Errors, e => e.Contains("@M00001@: not in file"));
+        Assert.Contains(result.Errors, e => e.Contains("@I00001@: not an OBJE record"));
+    }
+
+    [Fact]
+    public void Update_EmptyTitles_RemoveTheObjectAndLinkTitles()
+    {
+        WriteBaseFile();
+        RunExpectSuccess("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "createOrUpdateMedia", "xref": "@NewM1@", "title": "Portrait",
+                "files": [ { "path": "media/p.jpg", "mediaType": "image/jpeg" } ],
+                "attachTo": [ { "person": "@I00001@", "title": "Edna" } ] } ] } ] }
+            """);
+
+        RunExpectSuccess("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "createOrUpdateMedia", "xref": "@M00001@", "title": "",
+                "files": [ { "path": "media/p.jpg", "mediaType": "image/jpeg" } ],
+                "attachTo": [ { "person": "@I00001@", "title": "" } ] } ] } ] }
+            """);
+
+        var doc = ReadDoc();
+        Assert.Null(doc.ByXref["@M00001@"].FirstChild("TITL"));
+        Assert.Null(doc.ByXref["@I00001@"].FirstChild("OBJE")!.FirstChild("TITL"));
+    }
+
+    [Fact]
+    public void DeleteLink_RemovesOnlyThatLink_AndKeepsTheObject()
+    {
+        WriteBaseFile();
+        RunExpectSuccess("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "createOrUpdateMedia", "xref": "@NewM1@",
+                "files": [ { "path": "media/family.jpg", "mediaType": "image/jpeg" } ],
+                "attachTo": [ { "person": "@I00001@" }, { "family": "@F00002@" } ] } ] } ] }
+            """);
+
+        var result = RunExpectSuccess("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "deleteMediaLink", "xref": "@M00001@", "person": "@I00001@" } ] } ] }
+            """);
+
+        var doc = ReadDoc();
+        Assert.True(doc.ByXref.ContainsKey("@M00001@"));
+        Assert.Empty(doc.ByXref["@I00001@"].ChildrenByTag("OBJE"));
+        Assert.Single(doc.ByXref["@F00002@"].ChildrenByTag("OBJE"));
+        Assert.Contains(result.Log, l => l.Contains("deleteMediaLink @M00001@ from @I00001@: removed"));
+    }
+
+    [Fact]
+    public void DeleteLink_NotLinked_IsNoOp()
+    {
+        WriteBaseFile();
+
+        var result = RunExpectSuccess("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "deleteMediaLink", "xref": "@M00001@", "person": "@I00001@" } ] } ] }
+            """);
+
+        Assert.Contains(result.Log, l => l.Contains("no-op (not linked)"));
+    }
+
+    [Fact]
+    public void DeleteLink_NeedsExactlyOneTarget()
+    {
+        WriteBaseFile();
+        var result = Run("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "deleteMediaLink", "xref": "@M00001@", "person": "@I00001@", "family": "@F00002@" } ] } ] }
+            """, dryRun: true);
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Errors, e => e.Contains("needs exactly one of person/family"));
     }
 }
 

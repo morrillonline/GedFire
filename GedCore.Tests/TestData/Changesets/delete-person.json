@@ -1,0 +1,16 @@
+{
+  "proposal": "example-delete-person",
+  "newSources": [],
+  "items": [
+    {
+      "item": 1,
+      "target": "@I00001@",
+      "ops": [
+        {
+          "op": "deletePerson",
+          "person": "@I00001@"
+        }
+      ]
+    }
+  ]
+}

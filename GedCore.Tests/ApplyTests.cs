@@ -55,7 +55,7 @@ public class ApplyTests : ApplyTestBase
                           "citations": [
                             { "source": "@S00001@", "page": "a", "dataText": "married", "quay": 2 },
                             { "source": "@NewS1@", "page": "b", "dataText": "married too", "quay": 2 } ] },
-            "note": "No children recorded." } ] }
+            "familyNote": "No children recorded." } ] }
       ]
     }
     """;
@@ -196,7 +196,7 @@ public class ApplyTests : ApplyTestBase
             { "items": [ { "item": 1, "ops": [
               { "op": "deleteVital", "record": "@I00001@", "fact": "DEAT" },
               { "op": "deleteCitation", "record": "@I00001@", "fact": "BIRT", "source": "@S00001@" },
-              { "op": "deleteNote", "record": "@I00001@", "text": "No such note." },
+              { "op": "deleteNote", "record": "@I00001@", "note": "No such note." },
               { "op": "deleteSpouse", "person": "@I00002@", "spouse": "@I00004@" },
               { "op": "deleteChild", "family": "@F00002@", "child": "@I00001@" },
               { "op": "deleteSource", "xref": "@S00099@" } ] } ] }

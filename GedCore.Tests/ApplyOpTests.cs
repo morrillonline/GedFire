@@ -492,13 +492,34 @@ public class ApplyOpTests : ApplyTestBase
         RunExpectSuccess("""
             { "items": [ { "item": 1, "ops": [
               { "op": "createOrUpdateNote", "record": "@I00001@",
-                "match": "First paragraph.\n\nSecond paragraph.",
+                "note": "First paragraph.\n\nSecond paragraph.",
                 "text": "First paragraph, revised.\n\nSecond paragraph." } ] } ] }
             """);
 
         var updated = ReadDoc().ByXref["@I00001@"].ChildrenByTag("NOTE").Single();
         Assert.Equal(revisedText, updated.FullValue());
         Assert.Equal("@S00001@", updated.FirstChild("SOUR")!.Value);
+    }
+
+    [Fact]
+    public void Note_Rewrite_DropsTheHeldCitations_WhenReplacedCitationsIsDrop()
+    {
+        WriteBaseFile();
+        RunExpectSuccess("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "createOrUpdateNote", "record": "@I00001@", "text": "Original analysis.",
+                "citations": [{ "source": "@S00001@", "page": "p. 7", "quay": 2 }] } ] } ] }
+            """);
+
+        RunExpectSuccess("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "createOrUpdateNote", "record": "@I00001@", "note": "Original analysis.",
+                "text": "Revised analysis.", "replacedCitations": "drop" } ] } ] }
+            """);
+
+        var rewritten = ReadDoc().ByXref["@I00001@"].ChildrenByTag("NOTE").Single();
+        Assert.Equal("Revised analysis.", rewritten.FullValue());
+        Assert.Empty(rewritten.ChildrenByTag("SOUR"));
     }
 
     [Fact]
@@ -598,6 +619,32 @@ public class ApplyOpTests : ApplyTestBase
                 "auth": "County Clerk", "title": "Renamed source" } ] } ] }
             """);
         Assert.Contains(second.Log, l => l.Contains("no-op"));
+    }
+
+    [Fact]
+    public void Source_Update_KeepsTheOtherOfUrlAndAccessed_AndAnEmptyValueClearsAField()
+    {
+        WriteBaseFile();
+        RunExpectSuccess("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "createOrUpdateSource", "xref": "@S00001@", "auth": "County Clerk",
+                "url": "https://example.org/reg", "accessed": "1 JAN 2026" } ] } ] }
+            """);
+
+        RunExpectSuccess("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "createOrUpdateSource", "xref": "@S00001@", "accessed": "2 FEB 2026" } ] } ] }
+            """);
+        Assert.Equal("Existing source, online at https://example.org/reg (accessed 2 FEB 2026).",
+            ReadDoc().ByXref["@S00001@"].FirstChild("NOTE")!.FullValue());
+
+        RunExpectSuccess("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "createOrUpdateSource", "xref": "@S00001@", "auth": "", "url": "" } ] } ] }
+            """);
+        var sour = ReadDoc().ByXref["@S00001@"];
+        Assert.Equal("Existing source (accessed 2 FEB 2026).", sour.FirstChild("NOTE")!.FullValue());
+        Assert.Null(sour.FirstChild("AUTH"));
     }
 
     [Fact]
@@ -824,16 +871,16 @@ public class ApplyOpTests : ApplyTestBase
         RunExpectSuccess("""
             { "items": [ { "item": 1, "ops": [
               { "op": "createOrUpdateNote", "record": "@I00001@",
-                "text": "Revised analysis.", "match": "Original analysis." } ] } ] }
+                "text": "Revised analysis.", "note": "Original analysis." } ] } ] }
             """);
         Assert.Equal("Revised analysis.",
             ReadDoc().ByXref["@I00001@"].ChildrenByTag("NOTE").Single().Value);
 
-        // re-run of the rewrite: match misses but the text is present → no-op
+        // re-run of the rewrite: the named note is gone but the text is present → no-op
         var third = RunExpectSuccess("""
             { "items": [ { "item": 1, "ops": [
               { "op": "createOrUpdateNote", "record": "@I00001@",
-                "text": "Revised analysis.", "match": "Original analysis." } ] } ] }
+                "text": "Revised analysis.", "note": "Original analysis." } ] } ] }
             """);
         Assert.Contains(third.Log, l => l.Contains("no-op (already present)"));
     }
@@ -849,13 +896,13 @@ public class ApplyOpTests : ApplyTestBase
 
         RunExpectSuccess("""
             { "items": [ { "item": 1, "ops": [
-              { "op": "deleteNote", "record": "@I00001@", "text": "Disposable note." } ] } ] }
+              { "op": "deleteNote", "record": "@I00001@", "note": "Disposable note." } ] } ] }
             """);
         Assert.Empty(ReadDoc().ByXref["@I00001@"].ChildrenByTag("NOTE"));
 
         var second = RunExpectSuccess("""
             { "items": [ { "item": 1, "ops": [
-              { "op": "deleteNote", "record": "@I00001@", "text": "Disposable note." } ] } ] }
+              { "op": "deleteNote", "record": "@I00001@", "note": "Disposable note." } ] } ] }
             """);
         Assert.Contains(second.Log, l => l.Contains("no-op"));
     }
@@ -927,6 +974,65 @@ public class ApplyOpTests : ApplyTestBase
         var even = ReadDoc().ByXref["@I00002@"].FirstChild("EVEN")!;
         Assert.Equal("", even.Value);
         Assert.Equal("01 JAN 1900", even.FirstChild("DATE")!.Value);
+    }
+
+    [Fact]
+    public void AnUpdatedSubstructure_ReplacesTheValueOfItsTag_AndAnEmptyValueRemovesTheTag()
+    {
+        WriteBaseFile();
+        RunExpectSuccess("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "createOrUpdateVital", "record": "@I00002@", "fact": "EVEN", "date": "1 JAN 1900",
+                "substructures": [ { "tag": "TYPE", "value": "Pension" }, { "tag": "AGNC", "value": "State" } ] } ] } ] }
+            """);
+
+        RunExpectSuccess("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "createOrUpdateVital", "record": "@I00002@", "fact": "EVEN", "date": "1 JAN 1900",
+                "substructures": [ { "tag": "TYPE", "value": "Annuity" }, { "tag": "AGNC", "value": "" } ] } ] } ] }
+            """);
+
+        var even = ReadDoc().ByXref["@I00002@"].FirstChild("EVEN")!;
+        Assert.Equal(["Annuity"], even.ChildrenByTag("TYPE").Select(t => t.Value));
+        Assert.Empty(even.ChildrenByTag("AGNC"));
+        Assert.Equal("01 JAN 1900", even.FirstChild("DATE")!.Value);
+    }
+
+    [Fact]
+    public void ASubstructureOwnedByAnotherField_CannotBeRemovedByEmptyValue()
+    {
+        WriteBaseFile();
+
+        var result = Run("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "createOrUpdateVital", "record": "@I00002@", "fact": "EVEN", "date": "1 JAN 1900",
+                "substructures": [ { "tag": "DATE", "value": "" } ] } ] } ] }
+            """, dryRun: true);
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Errors, e => e.Contains("substructure DATE cannot be removed here"));
+    }
+
+    [Fact]
+    public void ANewPersonsFact_AndAMarriage_TakeSubstructures()
+    {
+        WriteBaseFile();
+
+        RunExpectSuccess("""
+            { "items": [ { "item": 1,
+              "people": [ { "xref": "@NewI1@", "name": "Ada /Test/", "sex": "F",
+                            "facts": [ { "fact": "EVEN", "date": "1900",
+                                         "substructures": [ { "tag": "TYPE", "value": "Pension" } ] } ] } ],
+              "ops": [
+              { "op": "createOrUpdateSpouse", "person": "@I00002@", "spouse": "@NewI1@", "family": "@NewF1@",
+                "marriage": { "date": "1925", "substructures": [ { "tag": "TYPE", "value": "Civil" } ] } } ] } ] }
+            """);
+
+        var doc = ReadDoc();
+        var even = doc.ByXref["@I00005@"].FirstChild("EVEN")!;
+        Assert.Equal("Pension", even.FirstChild("TYPE")!.Value);
+        var marriage = doc.ByXref["@F00004@"].FirstChild("MARR")!;
+        Assert.Equal("Civil", marriage.FirstChild("TYPE")!.Value);
     }
 
     [Fact]

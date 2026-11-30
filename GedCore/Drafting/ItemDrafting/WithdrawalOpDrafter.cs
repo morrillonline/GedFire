@@ -61,7 +61,7 @@ internal sealed class WithdrawalOpDrafter(IRecordHistory history)
 
             string reasons = string.Join("; ", byNote.Select(w => w.Note.Withdraw).Distinct());
             decisions.Add(new DraftDecision(DraftDecisionKinds.Resolved, $"withdrawn: the note \"{text}\" on {record}, {reasons}", findingIds));
-            yield return Backed(new JsonObject { ["op"] = "deleteNote", ["record"] = record, ["text"] = text }, findingIds);
+            yield return Backed(new JsonObject { ["op"] = "deleteNote", ["record"] = record, ["note"] = text }, findingIds);
         }
     }
 }

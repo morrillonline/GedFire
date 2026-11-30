@@ -212,7 +212,7 @@ public class ChangesetContractTests
     public void ANullOptionalField_IsRefused_AndANullRequiredFieldIsRefusedByType()
     {
         var optional = CheckOps("""{ "op": "deleteParent", "person": "@I1@", "role": "father", "family": null }""");
-        var required = CheckOps("""{ "op": "deleteNote", "record": null, "text": "A note." }""");
+        var required = CheckOps("""{ "op": "deleteNote", "record": null, "note": "A note." }""");
 
         Assert.Equal(["items[0].ops[0].family: null; omit the field instead"], optional.Errors);
         Assert.Contains("items[0].ops[0].record: must be a string", required.Errors);
@@ -224,7 +224,7 @@ public class ChangesetContractTests
         var report = CheckOps("""{ "op": "createOrUpdateThing" }, { "op": "deleteNote", "record": "@I1@" }""");
 
         Assert.Contains(report.Errors, e => e.StartsWith("items[0].ops[0].op: unknown op \"createOrUpdateThing\""));
-        Assert.Contains("items[0].ops[1]: required field \"text\" is missing", report.Errors);
+        Assert.Contains("items[0].ops[1]: required field \"note\" is missing", report.Errors);
     }
 
     // A date is written to the file as given, so it must be a GEDCOM 7 date.
@@ -293,7 +293,7 @@ public class ChangesetContractTests
         "items[0].ops[0].mode: must be \"upsert\" or \"add\", not \"append\"")]
     [InlineData("""{ "op": "mergePerson", "survivor": "@I1@", "duplicate": "@I2@", "facts": [ { "fact": "BIRT", "keep": "surviver" } ] }""",
         "items[0].ops[0].facts[0].keep: must be \"survivor\" or \"duplicate\" or \"value\", not \"surviver\"")]
-    [InlineData("""{ "op": "deleteNote", "record": "I1", "text": "A note." }""",
+    [InlineData("""{ "op": "deleteNote", "record": "I1", "note": "A note." }""",
         "items[0].ops[0].record: must be an xref such as \"@I1@\", not \"I1\"")]
     [InlineData("""{ "op": "createOrUpdateMedia", "files": [] }""",
         "items[0].ops[0].files: needs at least 1 entry")]

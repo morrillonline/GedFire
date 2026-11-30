@@ -27,8 +27,9 @@ internal sealed class BannedProseRule(IReadOnlyList<string> phrases, IReadOnlyLi
         {
             if (OpJson.String(node, "op") == "createOrUpdateNote" && OpJson.String(node, "text") is { } text)
                 yield return ("note text", text);
-            if (OpJson.String(node, "note") is { } note)
-                yield return ("note text", note);
+            foreach (string field in new[] { "familyNote", "survivorNote" })
+                if (OpJson.String(node, field) is { } note)
+                    yield return ("note text", note);
             if (OpJson.String(node, "source") is not null && OpJson.String(node, "page") is { } page)
                 yield return ("citation page", page);
             if (OpJson.String(node, "op") is null && OpJson.String(node, "commentary") is { } commentary)

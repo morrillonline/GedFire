@@ -94,7 +94,7 @@ public class NoteCitationTests : ApplyTestBase
             """);
 
         Assert.False(result.Success);
-        Assert.Contains(result.Errors, e => e.Contains("either \"fact\" or \"note\""));
+        Assert.Contains(result.Errors, e => e.Contains("name only one of \"fact\", \"note\" and \"recordLevel\""));
     }
 
     [Fact]

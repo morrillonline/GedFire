@@ -77,11 +77,14 @@ internal static class NodeBuilder
     }
 
     public static GedRecord EventNode(int level, string tag, EventValue? value,
-                                      IReadOnlyList<Citation> citations)
+                                      IReadOnlyList<Citation> citations,
+                                      IReadOnlyList<SubStructure>? substructures = null)
     {
         var node = NewNode(level, tag, GedRecord.EscapeAtSign(value?.Text ?? ""));
         if (value?.Date is not null) Attach(node, NewNode(level + 1, "DATE", PadDay(value.Date)));
         if (value?.Place is not null) Attach(node, NewNode(level + 1, "PLAC", value.Place));
+        foreach (var (sub, i) in (substructures ?? []).Where(s => s.Value.Length > 0).Select((s, i) => (s, i)))
+            Attach(node, NewNode(level + 1, sub.Tag, sub.Value), at: i);
         foreach (var cit in citations)
             Attach(node, CitationNode(level + 1, cit));
         return node;
@@ -314,13 +317,6 @@ internal static class OpChecks
         if (FamilyEvents.Contains(fact) && ctx.IsPerson(record))
             errors.Add($"{context}: {fact} is a family event and {record} is a person; " +
                        "record it on the couple's family (FAM) instead");
-    }
-
-    public static void CitationsRequired(string context, IReadOnlyList<Citation> citations,
-                                         List<string> errors)
-    {
-        if (!citations.Any(c => !c.IsCommentaryOnly))
-            errors.Add($"{context}: citation required (uncited facts are not accepted; commentary alone cites no source)");
     }
 
     public static void CitationsValid(ResolutionContext ctx, string context,

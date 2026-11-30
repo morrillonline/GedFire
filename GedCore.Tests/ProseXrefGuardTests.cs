@@ -105,10 +105,10 @@ public class ProseXrefGuardTests : ApplyTestBase
     {
         var result = RunOps($$"""
             { "op": "createOrUpdateSpouse", "person": "@I00002@", "spouse": "@I00003@", "family": "@F00001@",
-              "note": "Same family as @F00002@", "familyCitations": [{{Citation()}}] }
+              "familyNote": "Same family as @F00002@", "familyCitations": [{{Citation()}}] }
             """);
 
-        AssertRefused(result, "@F00002@", "note");
+        AssertRefused(result, "@F00002@", "familyNote");
     }
 
     [Fact]
@@ -138,10 +138,10 @@ public class ProseXrefGuardTests : ApplyTestBase
     {
         var result = RunOps("""
             { "op": "mergePerson", "survivor": "@I00003@", "duplicate": "@I00004@",
-              "note": "Merged duplicate @I00004@ into this record." }
+              "survivorNote": "Merged duplicate @I00004@ into this record." }
             """);
 
-        AssertRefused(result, "@I00004@", "note");
+        AssertRefused(result, "@I00004@", "survivorNote");
     }
 
     [Fact]
@@ -157,7 +157,7 @@ public class ProseXrefGuardTests : ApplyTestBase
     }
 
     [Fact]
-    public void DeleteNoteAndMatch_MayStillNameALegacyIdInTheExistingText()
+    public void DeleteNoteAndNote_MayStillNameALegacyIdInTheExistingText()
     {
         WriteFile([.. BaseLines.Take(BaseLines.Length - 1), "0 @I00009@ INDI", "1 NAME Old /Note/",
                    "1 NOTE Legacy text citing @S00001@.", "0 TRLR"]);
@@ -165,9 +165,9 @@ public class ProseXrefGuardTests : ApplyTestBase
         RunExpectSuccess("""
             { "items": [ { "item": 1, "ops": [
               { "op": "createOrUpdateNote", "record": "@I00009@",
-                "match": "Legacy text citing @S00001@.", "text": "Legacy text citing the Existing source." } ] },
+                "note": "Legacy text citing @S00001@.", "text": "Legacy text citing the Existing source." } ] },
               { "item": 2, "ops": [
-              { "op": "deleteNote", "record": "@I00009@", "text": "Legacy text citing the Existing source." } ] } ] }
+              { "op": "deleteNote", "record": "@I00009@", "note": "Legacy text citing the Existing source." } ] } ] }
             """);
     }
 }

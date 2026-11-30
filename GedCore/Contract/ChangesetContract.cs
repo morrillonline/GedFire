@@ -232,7 +232,7 @@ public static class ChangesetContract
                 {
                     if (Text(entry, "xref") is not { } xref) continue;
                     string at = $"{path}.people[{i}].xref";
-                    if (!Placeholder.IsPlaceholder(xref)) Errors.Add($"{at}: people declares new people; give a @New…@ placeholder, not {xref}");
+                    if (!Placeholder.IsPlaceholder(xref)) Errors.Add($"{at}: people declares new people; give a @New<token>@ placeholder, not {xref}");
                     else if (!declared.TryAdd(xref, i)) Errors.Add($"{at}: {xref} is declared more than once");
                 }
 

@@ -48,7 +48,7 @@ public class WithdrawalOpDrafterTests
         var op = Assert.Single(Ops(result));
         Assert.Equal("deleteNote", op.GetProperty("op").GetString());
         Assert.Equal("@F1@", op.GetProperty("record").GetString());
-        Assert.Equal(Duplicate, op.GetProperty("text").GetString());
+        Assert.Equal(Duplicate, op.GetProperty("note").GetString());
         Assert.Equal(["F-1"], op.GetProperty("findings").EnumerateArray().Select(f => f.GetString()));
         Assert.Contains(result.Decisions, d => d.Kind == "resolved" && d.Detail.Contains("a duplicate of the 22 Jul entry"));
     }

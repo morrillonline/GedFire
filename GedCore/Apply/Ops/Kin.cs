@@ -23,7 +23,7 @@ internal static class Kin
         NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "NAME", p.Name!));
         if (p.Sex is not null) NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "SEX", p.Sex));
         foreach (var f in p.Facts)
-            NodeBuilder.Attach(rec, NodeBuilder.EventNode(1, f.Fact, f.Value, f.Citations));
+            NodeBuilder.Attach(rec, NodeBuilder.EventNode(1, f.Fact, f.Value, f.Citations, f.Substructures));
         NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "UID", Guid.NewGuid().ToString()));
         state.AddRecord("INDI", rec);
         log.Add($"created person {realXref} ({p.Name})");

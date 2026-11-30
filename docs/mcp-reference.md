@@ -478,7 +478,19 @@ a biography note; 2.0
 tightened date, tag, excerpt, grade and sex rules), `finding-file` 4.4 (embeds
 `finding` 4.4; 2.0 refused unknown keys and a mismatched `draft.id`),
 `record` 1.2 (documents `match_record`'s `weak` verdict; 1.1 added optional
-`persons[].xref`), `argument` 1.0, `changeset` 3.2 (a citation takes
+`persons[].xref`), `argument` 1.0, `changeset` 4.0 (breaking: `note` always names an
+existing note by its exact text and `text` is always new text, so `createOrUpdateNote`
+takes `note` where it took `match`, `deleteNote` takes `note` where it took `text`,
+`createOrUpdateSpouse` takes `familyNote` where it took `note`, and `mergePerson` takes
+`survivorNote` where it took `note`; `createOrUpdateCitation` and `deleteCitation` name
+exactly one of `fact`, `note` and `recordLevel`, where a family record's own citations
+were addressed by naming neither. Added: the `deleteMediaLink`, `deletePerson` and
+`deleteFamily` ops; `substructures` on every structure that writes a fact, replacing the
+held values of their tag on an existing fact, an empty value removing the tag;
+`replacedCitations` on `createOrUpdateNote`; `parent` on `deleteParent`; an empty
+`auth`, `url` or `accessed` on a source, and an empty media or link `title`, clears the
+field, and a source update keeps the held `url` or `accessed` it does not name; a
+`marriage` no longer requires a citation, as no other fact does; 3.2: a citation takes
 `replacesPage`, and a new page of a cited source is added beside, never
 written over a held page; 3.1 let a citation take
 `commentary`, and `@VOID@` as its source for commentary alone; 3.0 dropped
@@ -488,7 +500,7 @@ legacy shape, including the `schemaVersion` key; 1.1 let `createOrUpdateParent` 
 `notDuplicateOf`), `cards` 1.1 (a new-child card takes `family`),
 `changeset-report` 2.1 (a `closed` or `notClosed` entry of `pointsPreview`
 repeats the card's `family`; 2.0 dropped `warnings`) and
-`draft-report` 3.2 (embeds `changeset` 3.2; 3.0 dropped the `verification-note`
+`draft-report` 4.0 (embeds `changeset` 4.0; 3.0 dropped the `verification-note`
 decision kind). A schema
 document states structure only. `validate_finding` is the full check. In its default
 strict mode, ajv rejects the `x-schemaVersion` annotation. Register it with
@@ -854,7 +866,7 @@ cure, and no proposal is written while one stands:
 - One source, page and extract carries one QUAY in every item. Two references
   are one source when both give a web address and the addresses agree
   (ignoring query, fragment and a trailing slash), or otherwise when their
-  titles agree, so two `@NewSource…@` placeholders for one source compare equal.
+  titles agree, so two `@New<token>@` placeholders for one source compare equal.
 - Two new people whose names share the first given name and the surname are
   refused as one person named two ways, unless declared in `sameNamePeople`.
   A placeholder names a person only within its own changeset.
@@ -1009,7 +1021,7 @@ both are generated from the table the validator reads, so they cannot drift.
 `draft_changeset` writes only this form.
 
 - A changeset carries no version. The published schema is versioned instead
-  (`x-schemaVersion`, now 3.2). A `schemaVersion` key left by an earlier
+  (`x-schemaVersion`, now 4.0). A `schemaVersion` key left by an earlier
   release is refused as an unknown field; draft such a changeset again with
   `draft_changeset`.
 - Every object takes only the fields the contract defines: the envelope,
