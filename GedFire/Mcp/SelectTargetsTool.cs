@@ -53,6 +53,8 @@ public sealed class SelectTargetsTool
         "(default 50) at the marriage, or the marriage lasted under minMarriageYears (default 1) before either spouse's death " +
         "or burial or a divorce; an unknown wife's birth or marriage date, or a child of either spouse born after the marriage, " +
         "never withholds it. suppressedCards lists the withheld cards and reasons; with xrefs, includeSuppressed: true draws them anyway. " +
+        "A New child card is never dealt, in either mode, for a family with a spouse born within the last 40 years: " +
+        "it is not listed in suppressedCards and includeSuppressed does not force it. " +
         "Pass studySurnames, in either mode, to hold the result to a surname study's scope, on the assumption that a child takes the father's surname: " +
         "a person who bears one of them gets every card; a spouse of such a person who does not bear one gets only Enrich person; anyone else gets none; " +
         "and a family's New child card is dealt, to either spouse, only when its husband bears one. Each card it withholds is listed in suppressedCards with a " +
@@ -98,7 +100,7 @@ public sealed class SelectTargetsTool
             "includeSuppressed": {
               "type": "boolean",
               "default": false,
-              "description": "Only with xrefs: draw every card a rule would withhold, so the owner can force one. suppressedCards then lists only the cards studySurnames withholds, which are never forced."
+              "description": "Only with xrefs: draw every card a rule would withhold, so the owner can force one. suppressedCards then lists only the cards studySurnames withholds, which are never forced. Nor is the New child card of a family with a spouse born within the last 40 years."
             },
             "studySurnames": {
               "type": "array",

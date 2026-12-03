@@ -37,6 +37,8 @@ public static class HelpText
                         New child card is withheld when the wife was 50 or older
                         at marriage or the marriage lasted under a year;
                         suppressedCards lists the withheld cards and reasons.
+                        A family with a spouse born in the last 40 years never
+                        gets a New child card.
                         --study-surnames holds the pack to a surname study's
                         scope: a spouse who does not bear one of them gets only
                         Enrich person, and a family's New child card needs a

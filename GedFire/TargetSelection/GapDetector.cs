@@ -33,6 +33,12 @@ public static class GapDetector
     const int PrivacyFloorYears = 100;
 
     /// <summary>
+    /// No family with a spouse born within this many years of today is dealt a New child card: not to a person the
+    /// owner names, not when forced, and without a report. A spouse with no birth year does not hold the card back.
+    /// </summary>
+    const int NewChildFloorYears = 40;
+
+    /// <summary>
     /// Restrict to persons bearing one of <paramref name="surnames"/>, or
     /// married to one of them, then run every gap rule against each. With no
     /// study scope in <paramref name="rules"/>, New parent runs only for an
@@ -43,7 +49,7 @@ public static class GapDetector
     public static List<SelectionTarget> Detect(GedModel model, IEnumerable<string> surnames, ICollection<SuppressedCard>? suppressedCards = null, GapRules? rules = null) =>
         Detect(model, surnames, DateTime.UtcNow.Year, suppressedCards, rules);
 
-    /// <summary>Overload taking the current year explicitly, so the privacy floor is testable without a clock.</summary>
+    /// <summary>Overload taking the current year explicitly, so the floors are testable without a clock.</summary>
     public static List<SelectionTarget> Detect(
         GedModel model, IEnumerable<string> surnames, int currentYear, ICollection<SuppressedCard>? suppressedCards = null, GapRules? rules = null)
     {
@@ -52,6 +58,9 @@ public static class GapDetector
         var drawn = new StudyScope(surnames);
         bool scoped = rules.Scope is not null;
         int privacyFloorYear = currentYear - PrivacyFloorYears;
+        int newChildFloorYear = currentYear - NewChildFloorYears;
+        bool QualifiesForNewChild(GedFamily fam) =>
+            (scoped || drawn.HusbandBears(fam)) && !HasSpouseBornSince(fam, newChildFloorYear);
 
         var targets = new List<SelectionTarget>();
 
@@ -66,7 +75,7 @@ public static class GapDetector
         foreach (var person in model.Individuals.Values)
         {
             if (!drawn.BearsOrMarriedOne(person)) continue;
-            if (IsWithinPrivacyFloor(person, privacyFloorYear)) continue;
+            if (BornSince(person, privacyFloorYear)) continue;
 
             // New parent means "go find this person's own parents" — for
             // someone who only qualifies by marrying into the surname (not
@@ -75,7 +84,7 @@ public static class GapDetector
             if (scoped || drawn.Bears(person))
                 DetectNewParent(person, targets, withholding);
             DetectNewSpouse(person, targets, withholding);
-            DetectNewChild(person, fam => scoped || drawn.HusbandBears(fam), newChildFamiliesSeen, targets, withholding, rules.NewChild);
+            DetectNewChild(person, QualifiesForNewChild, newChildFamiliesSeen, targets, withholding, rules.NewChild);
             DetectEnrichPerson(person, marriageEnrichFamiliesSeen, targets, rules.HonestRange, withholding);
         }
 
@@ -87,32 +96,43 @@ public static class GapDetector
     /// filter: the caller has already nominated each person, so every gap
     /// rule runs for each of them. The privacy floor does not apply: it keeps
     /// the living out of a random draw, not out of a person the owner names.
+    /// The New child floor still does.
     /// </summary>
     public static List<SelectionTarget> DetectForPeople(
-        IEnumerable<GedIndividual> people, ICollection<SuppressedCard>? suppressedCards = null, GapRules? rules = null)
+        IEnumerable<GedIndividual> people, ICollection<SuppressedCard>? suppressedCards = null, GapRules? rules = null) =>
+        DetectForPeople(people, DateTime.UtcNow.Year, suppressedCards, rules);
+
+    /// <summary>Overload taking the current year explicitly, so the New child floor is testable without a clock.</summary>
+    public static List<SelectionTarget> DetectForPeople(
+        IEnumerable<GedIndividual> people, int currentYear, ICollection<SuppressedCard>? suppressedCards = null, GapRules? rules = null)
     {
         rules ??= GapRules.Default;
         var withholding = new Withholding(suppressedCards, rules);
         var targets = new List<SelectionTarget>();
         var newChildFamiliesSeen = new HashSet<string>();
         var marriageEnrichFamiliesSeen = new HashSet<string>();
+        int newChildFloorYear = currentYear - NewChildFloorYears;
 
         foreach (var person in people)
         {
             DetectNewParent(person, targets, withholding);
             DetectNewSpouse(person, targets, withholding);
-            DetectNewChild(person, _ => true, newChildFamiliesSeen, targets, withholding, rules.NewChild);
+            DetectNewChild(person, fam => !HasSpouseBornSince(fam, newChildFloorYear), newChildFamiliesSeen, targets, withholding, rules.NewChild);
             DetectEnrichPerson(person, marriageEnrichFamiliesSeen, targets, rules.HonestRange, withholding);
         }
 
         return targets;
     }
 
-    static bool IsWithinPrivacyFloor(GedIndividual person, int privacyFloorYear)
+    // A person with no birth year is never counted as born since any year.
+    static bool BornSince(GedIndividual person, int year)
     {
         int birthYear = GedDate.ParseYear(person.Birth?.Date);
-        return birthYear > 0 && birthYear >= privacyFloorYear;
+        return birthYear > 0 && birthYear >= year;
     }
+
+    static bool HasSpouseBornSince(GedFamily family, int year) =>
+        new[] { family.Husband, family.Wife }.OfType<GedIndividual>().Any(spouse => BornSince(spouse, year));
 
     // -------------------------------------------------------------------
     // Biography — not a gap: one repeatable card per man for his cited
@@ -167,7 +187,7 @@ public static class GapDetector
     static List<SelectionTarget> BiographyCards(IEnumerable<GedIndividual> people, int? privacyFloorYear, Withholding withholding) =>
         [.. people
             .Where(person => person.IsMale
-                && !(privacyFloorYear is { } floor && IsWithinPrivacyFloor(person, floor))
+                && !(privacyFloorYear is { } floor && BornSince(person, floor))
                 && !withholding.OutOfScope(person, CardType.Biography))
             .Select(person => BuildTarget(person, CardType.Biography, BiographyPoints, DifficultyScore.Compute(
                 EraWeightForDate(BiographyEraDate(person)), ExactnessRules.GeographyWeight(person.Birth?.Place), contextAdjustment: 0)))];
@@ -285,6 +305,7 @@ public static class GapDetector
     // In a surname study the family only qualifies when its husband bears
     // a study surname (children of any other father will not carry it);
     // for explicitly nominated people every childless family qualifies.
+    // Either way, neither spouse may be born inside the New child floor.
     // -------------------------------------------------------------------
 
     static void DetectNewChild(
