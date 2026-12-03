@@ -756,6 +756,67 @@ public class GapDetectorTests
         Assert.Empty(suppressed);
     }
 
+    // Owen Ashworth and Nora Reed's childless family F1, married 2010; a null year leaves that birth undated.
+    static GedModel CoupleBorn(int? husband, int? wife)
+    {
+        static string Birth(int? year) => "1 BIRT\n" + (year is null ? "" : $"2 DATE {year}\n") + "2 PLAC Duluth, Minnesota";
+        return ModelBuilder.Build(Ged55Parser.Parse($"""
+            0 @I1@ INDI
+            1 NAME Owen /Ashworth/
+            1 SEX M
+            {Birth(husband)}
+            1 FAMS @F1@
+            0 @I2@ INDI
+            1 NAME Nora /Reed/
+            1 SEX F
+            {Birth(wife)}
+            1 FAMS @F1@
+            0 @F1@ FAM
+            1 HUSB @I1@
+            1 WIFE @I2@
+            1 MARR
+            2 DATE 14 JUN 2010
+            2 PLAC Duluth, Minnesota
+            """));
+    }
+
+    [Theory]
+    [InlineData(1986, 1970, false)] // the floor year itself is inside it
+    [InlineData(1970, 1990, false)] // the spouse of the person named
+    [InlineData(1985, 1985, true)]
+    [InlineData(null, null, true)]
+    public void NewChild_NeverDealtForAFamilyWithASpouseBornInTheLastFortyYears(int? husband, int? wife, bool expected)
+    {
+        var named = CoupleBorn(husband, wife).Individuals["@I1@"];
+
+        var targets = GapDetector.DetectForPeople([named], currentYear: 2026);
+
+        Assert.Equal(expected, targets.Any(t => t.CardType == "New child"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NewChild_FortyYearFloorIsNeitherReportedNorForced(bool includeSuppressed)
+    {
+        var suppressed = new List<SuppressedCard>();
+        var named = CoupleBorn(1990, 1990).Individuals["@I1@"];
+
+        var targets = GapDetector.DetectForPeople([named], 2026, suppressed, new GapRules { IncludeSuppressed = includeSuppressed });
+
+        Assert.Equal(["New parent", "Enrich person"], targets.Select(t => t.CardType));
+        Assert.Empty(suppressed);
+    }
+
+    [Fact]
+    public void NewChild_FortyYearFloorAlsoHoldsInASurnameDraw()
+    {
+        var targets = GapDetector.Detect(CoupleBorn(1920, 1990), ["Ashworth"], 2026);
+
+        Assert.Contains(targets, t => t.Xref == "@I1@");
+        Assert.DoesNotContain(targets, t => t.CardType == "New child");
+    }
+
     [Fact]
     public void EnrichPerson_InexactBirth_ReportsMissingDateAndPlace()
     {

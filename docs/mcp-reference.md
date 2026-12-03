@@ -301,6 +301,12 @@ names the people who get no card at all, such as a woman with no gap, and
   The card is never withheld by this rule when the marriage date is unknown,
   when the wife's birth date is unknown (for the age test), or when a child of
   either spouse may have been born after the marriage.
+- A New-child card is never dealt for a family with a spouse born within the
+  last 40 years, in the draw or with `xrefs`, and so not in a
+  `research_brief` either. The card is not listed in `suppressedCards`, and
+  `includeSuppressed` does not force it. Years alone are compared, a spouse
+  with no birth year does not hold the card back, and the person's other cards
+  are unaffected.
 - `suppressedCards` lists `{xref, name, cardType, reason}` for otherwise eligible
   cards withheld by these gates, once per childless family for New child. These
   use the same subject xref, name, and card-type labels as the withheld card.
@@ -318,7 +324,8 @@ names the people who get no card at all, such as a woman with no gap, and
   cards on the next selection, without restricting extra-credit collection.
 - With `xrefs`, `includeSuppressed: true` draws every withheld card, so the
   owner can force one; `suppressedCards` then lists only what `studySurnames`
-  withholds. It is an error without `xrefs`.
+  withholds. It never forces a New-child card inside the 40-year floor. It is
+  an error without `xrefs`.
 - `studySurnames`, in either mode, holds the result to a surname study's
   scope, on the assumption that a child takes the father's surname:
   - a person who bears one of the surnames gets every card;

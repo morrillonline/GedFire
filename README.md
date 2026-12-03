@@ -343,10 +343,12 @@ GedFire makes no network requests and sends no telemetry. Your chosen client
 may send tool results to a model provider; local processing does not make the
 whole conversation local.
 
-MCP tools work on the whole GEDCOM, living people included, with two
+MCP tools work on the whole GEDCOM, living people included, with three
 exceptions. A `select_targets` surname draw skips anyone born within the last
-100 years; naming a person by xref, or asking for a `research_brief`, is never
-limited. And the family pages `gedfire generate` writes mask living people.
+100 years; naming a person by xref, or asking for a `research_brief`, is not
+limited that way. A New child card is never dealt, in a draw or to a named
+person, for a family with a spouse born within the last 40 years. And the
+family pages `gedfire generate` writes mask living people.
 There,
 individuals with `RESN CONFIDENTIAL` or `RESN PRIVACY`, plus plausibly living
 people (no death-class fact and a birth within the last 100 years), become
