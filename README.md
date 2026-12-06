@@ -216,7 +216,7 @@ proof.
 | `find_person` | Rank name matches with optional birth, death, parent, and marriage hints. |
 | `get_record` | Fetch a person, family, or source with citations and optional source text. |
 | `get_records` | Fetch several records at once, optionally selecting fields. |
-| `match_record` | Compare a multi-person record with tree families and survey same-name rivals. |
+| `match_record` | Compare a multi-person record with tree families, survey same-name rivals, and report each candidate's contradictions and anchors. |
 | `research_brief` | Summarize a person's facts, kin, gaps, notes, duplicates, and plausibility issues. |
 | `validate_document` | Check the whole document for GEDCOM 7 conformance. |
 | `date_calc` | Normalize dual dates, add or subtract ages, or calculate elapsed time. |
@@ -231,8 +231,10 @@ writes the GEDCOM. The work runs in four steps:
 1. **Record findings.** A finding is what one source says: a verbatim
    extract, the source and locator, its source and information classes, the
    facts it claims, and their grades. Keep conflicting findings rather than
-   merging them. `validate_finding` checks saved findings
-   (`gedfire schema finding-file`) before drafting.
+   merging them. A finding matched to a tree person carries an identity
+   argument: anchors, the survey, and what excludes each rival, which
+   `match_record` reports ready to copy. `validate_finding` checks saved
+   findings (`gedfire schema finding-file`) before drafting.
 2. **Draft a changeset.** `draft_changeset` compiles findings into typed edits
    under the changeset contract (`gedfire schema changeset`, with
    `describe_changeset_ops` as its guide). It merges facts that agree, keeps
@@ -254,7 +256,7 @@ covers QUAY ceilings, name corrections, and the full contract.
 
 | Tool | Purpose |
 |---|---|
-| `validate_finding` | Check finding files for shape, readiness, and xref bindings without drafting. |
+| `validate_finding` | Check finding files for shape, readiness, and xref bindings without drafting, with the evidence warnings a finding alone decides. |
 | `draft_changeset` | Compile findings into cited changesets and report unresolved decisions. |
 | `draft_package` | Write a review proposal from finished changesets. |
 | `validate_changeset` | Preview selected edits, optionally after earlier changesets, and enforce policy. |
@@ -295,6 +297,7 @@ These tools deal research cards and tally the points a changeset earns.
 |---|---|
 | `select_targets` | Draw people with research gaps for given surnames, or score named people, and return every card that pays for each. |
 | `validate_changeset` | With `cards`, preview which cards the selected edits close and the points they earn, priced as `select_targets` dealt them. |
+| `price_cards` | Without a changeset, report which cards a surname study's scope withholds, with the reason `validate_changeset` gives. |
 
 ## Safety and review
 

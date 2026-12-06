@@ -20,10 +20,10 @@ public class FindingFileLoaderTests
     [Fact]
     public void AnArgumentBesideTheDraft_IsCarriedOnTheFinding()
     {
-        var loaded = FindingFileLoader.Read(Utf8("{ \"argument\": { \"anchors\": [\"Born in Salem.\"], \"difficulty\": \"high\" }, " + Draft + " }"), "F-1.json");
+        var loaded = FindingFileLoader.Read(Utf8("{ \"argument\": { \"anchors\": [\"Born in Salem.\"], \"identity\": \"One match.\", \"difficulty\": \"high\" }, " + Draft + " }"), "F-1.json");
 
         Assert.True(loaded.Finding is not null, string.Join("; ", loaded.Errors));
-        Assert.Equal("""{"anchors":["Born in Salem."],"difficulty":"high"}""", loaded.Finding!.Argument!.ToJsonString());
+        Assert.Equal("""{"anchors":["Born in Salem."],"identity":"One match.","difficulty":"high"}""", loaded.Finding!.Argument!.ToJsonString());
     }
 
     [Fact]

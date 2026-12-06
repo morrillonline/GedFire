@@ -16,22 +16,60 @@ public static class FindingSchemas
         {
           "type": "object",
           "additionalProperties": false,
-          "description": "The identity argument correlation wrote for this finding: why this person and not a same-named rival. Carried unchanged into the changeset's findings table for draft_package to present; never judged and never applied. Every field is optional.",
+          "description": "The identity argument correlation wrote for this finding: why this person and not a same-named rival. Carried unchanged into the changeset's findings table for draft_package to present; never applied. GedFire checks these rules and not the reasoning: (1) anchors lists at least one anchor; (2) identity is a non-empty survey; (3) each exclusion names its rival by xref and carries a contradiction or a fact, and against a document the xref is a person whose tree holds exactly the contradiction's tree value; (4) when every anchor is an object of class A4 (name, place and date alone), the draft adds no relation, no new person and no fact on a family; (5) difficulty is low, medium or high.",
           "properties": {
-            "anchors": { "type": "array", "items": { "type": "string" }, "description": "Why him: the anchoring facts, one sentence each." },
-            "identity": { "type": "string", "description": "The sentence the author wrote saying how the identity was resolved, e.g. the find_person survey; presented as written." },
+            "anchors": {
+              "type": "array",
+              "minItems": 1,
+              "description": "Why him: the anchoring facts, one each. A string, as before 4.5, has no class; an object names its class, and match_record's candidates[].anchors can be copied unchanged.",
+              "items": {
+                "anyOf": [
+                  { "type": "string" },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "class": { "type": "string", "enum": ["A1", "A2", "A3", "A4"], "description": "A1 a stated relationship to a matched person; A2 the household maps onto a known family; A3 a spouse's name matches, with one party known; A4 name, place and compatible date only." },
+                      "text": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$", "description": "The anchor, one line." },
+                      "finding": { "type": "string", "description": "The finding whose record states the anchor, when it is not this finding." }
+                    },
+                    "required": ["class", "text"]
+                  }
+                ]
+              }
+            },
+            "identity": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The sentence the author wrote saying how the identity was resolved, e.g. the find_person or match_record survey; presented as written." },
             "exclusions": {
               "type": "array",
               "description": "Why not others: one entry per excluded rival.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
-                "properties": { "name": { "type": "string" }, "xref": { "type": "string" }, "fact": { "type": "string" }, "finding": { "type": "string" } }
+                "properties": {
+                  "xref": { "type": "string", "pattern": "^@[^@]+@$", "description": "The excluded rival." },
+                  "name": { "type": "string" },
+                  "contradiction": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "description": "The fact that excludes the rival, copied from match_record's contradictions unchanged. Against a document, tree must be what the tree holds for xref and field.",
+                    "properties": {
+                      "field": { "type": "string", "enum": ["sex", "birthYear", "deathYear", "eventYear", "birthPlace", "spouse", "parent"] },
+                      "record": { "type": "string" },
+                      "tree": { "type": "string" }
+                    },
+                    "required": ["field", "record", "tree"]
+                  },
+                  "fact": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$", "description": "The excluding fact in words." },
+                  "finding": { "type": "string", "description": "The finding whose record shows the excluding fact." }
+                },
+                "required": ["xref"],
+                "anyOf": [{ "required": ["contradiction"] }, { "required": ["fact"] }]
               }
             },
             "cautions": { "type": "string", "description": "Conflicts weighed; omit for none." },
             "difficulty": { "type": "string", "enum": ["low", "medium", "high"] }
-          }
+          },
+          "required": ["anchors", "identity"]
         }
         """;
 

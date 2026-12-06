@@ -13,6 +13,7 @@ public class RecordMatchViewTests
         Score = 90 - n,
         Subscores = new RecordSubscores { Name = 100 },
         MatchedKin = [],
+        Anchors = n == 1 ? [new RecordAnchor("A1", "The record names Mary as spouse.")] : [],
     };
 
     static RecordPersonMatch Person(int candidates) => new()
@@ -27,7 +28,11 @@ public class RecordMatchViewTests
         [
             new RecordSurveyEntry { Xref = "@I1@", Name = "John Ashworth", Outcome = "leading" },
             new RecordSurveyEntry { Xref = "@I2@", Name = "John Ashworth", Outcome = "candidate", Reason = "scored 88 against the leading candidate's 89" },
-            new RecordSurveyEntry { Xref = "@I99@", Name = "John Ashworth", Outcome = "excluded", Reason = "died before the event" },
+            new RecordSurveyEntry
+            {
+                Xref = "@I99@", Name = "John Ashworth", Outcome = "excluded", Reason = "died before the event",
+                Contradictions = [new RecordContradiction("deathYear", "1880", "1870")],
+            },
         ],
         PotentialNewPerson = false,
         PossibleDuplicates = [],
@@ -67,18 +72,19 @@ public class RecordMatchViewTests
     }
 
     [Fact]
-    public void Compact_ShortensRowsButKeepsEverySurveyReason()
+    public void Compact_ShortensRowsButKeepsEverySurveyReasonContradictionAndAnchor()
     {
         var person = ((CompactRecordMatchResult)new RecordMatchView(MaxCandidates: 2, Compact: true).Present(Result(4))).Persons[0];
 
         var first = person.Candidates[0];
         Assert.Equal(("@I1@", "John Ashworth", "1848-?", 89.0), (first.Xref, first.Name, first.Lifespan, first.Score));
+        Assert.Equal("A1", Assert.Single(first.Anchors).Class);
         Assert.Equal(2, person.CandidatesOmitted);
         Assert.Equal("@I2@", person.RunnerUpXref);
         Assert.Equal(
-            [new CompactSurveyRow("@I1@", "John Ashworth", null),
-             new CompactSurveyRow("@I2@", "John Ashworth", "scored 88 against the leading candidate's 89"),
-             new CompactSurveyRow("@I99@", "John Ashworth", "died before the event")],
-            person.SameNameSurvey);
+            [("@I1@", "John Ashworth", (string?)null), ("@I2@", "John Ashworth", "scored 88 against the leading candidate's 89"),
+             ("@I99@", "John Ashworth", "died before the event")],
+            person.SameNameSurvey.Select(s => (s.Xref, s.Name, s.Reason)));
+        Assert.Equal(new RecordContradiction("deathYear", "1880", "1870"), Assert.Single(person.SameNameSurvey[2].Contradictions));
     }
 }

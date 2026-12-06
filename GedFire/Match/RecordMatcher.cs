@@ -37,7 +37,22 @@ public sealed class RecordMatcher
         IEnumerable<int> personIndexes = record.Focus is int focus
             ? [focus]
             : Enumerable.Range(0, record.Persons.Count);
-        return new RecordMatchResult([.. personIndexes.Select(i => MatchPerson(index, record, i))]);
+        var persons = personIndexes.Select(i => MatchPerson(index, record, i)).ToList();
+
+        // An anchor names a relative by who that record person was matched to, so every person's match is needed, focused or not.
+        var chosen = new Dictionary<int, string?>();
+        foreach (var person in persons) chosen[person.Index] = person.ChosenXref;
+        string? Chosen(int i)
+        {
+            if (!chosen.TryGetValue(i, out string? xref))
+                chosen[i] = xref = record.Persons[i].Xref ?? MatchPerson(index, record, i).ChosenXref;
+            return xref;
+        }
+
+        return new RecordMatchResult([.. persons.Select(p => p with
+        {
+            Candidates = [.. p.Candidates.Select(c => c with { Anchors = RecordAnchors.For(c.MatchedKin, Chosen) })],
+        })]);
     }
 
     // The candidates recalled for one record person: those the record rules out, with why, and the rest scored and ranked.
@@ -69,13 +84,14 @@ public sealed class RecordMatcher
         var notRelated = _known.NotRelated(index, record, personIndex, ranked.Select(s => s.Individual));
         string verdict = RecordVerdict.Decide(ranked, notRelated);
         bool single = verdict == RecordVerdict.Single;
+        var contradictionsOf = ContradictionsOf(record, personIndex, kin, ranked);
 
-        return Result(personIndex, person, ranked) with
+        return Result(personIndex, person, ranked, contradictionsOf) with
         {
             Verdict = verdict,
             ConfidentMatchXref = single ? ranked[0].Individual.Xref : null,
             ConfidentMatchScore = single ? ranked[0].Composite : null,
-            SameNameSurvey = RecordMatchRows.Survey(ranked, considered.Excluded, kin, notRelated),
+            SameNameSurvey = RecordMatchRows.Survey(ranked, considered.Excluded, kin, notRelated, contradictionsOf),
             PotentialNewPerson = verdict == RecordVerdict.None,
         };
     }
@@ -93,15 +109,26 @@ public sealed class RecordMatcher
         var considered = Consider(outcome.Matches.Where(m => !ReferenceEquals(m.Individual, known)), record, personIndex, kin);
         var ranked = considered.Ranked.Prepend(knownScore).ToList();
         var others = ranked.Skip(1).ToDictionary(s => s.Individual.Xref, _ => reason, StringComparer.Ordinal);
+        var contradictionsOf = ContradictionsOf(record, personIndex, kin, ranked);
 
-        return Result(personIndex, person, ranked) with
+        return Result(personIndex, person, ranked, contradictionsOf) with
         {
             Verdict = RecordVerdict.Single,
             ConfidentMatchXref = known.Xref,
             ConfidentMatchScore = knownScore.Composite,
-            SameNameSurvey = RecordMatchRows.Survey(ranked, considered.Excluded, kin, others),
+            SameNameSurvey = RecordMatchRows.Survey(ranked, considered.Excluded, kin, others, contradictionsOf),
             PotentialNewPerson = false,
         };
+    }
+
+    // The contradictions of anyone surveyed: a ranked candidate's from the kin its score matched, anyone else's from a fresh match.
+    Func<GedIndividual, IReadOnlyList<RecordContradiction>> ContradictionsOf(
+        RecordDescription record, int personIndex, StatedKin kin, IEnumerable<RecordCandidateScore> ranked)
+    {
+        var contradictions = new RecordContradictions(record, personIndex, kin);
+        var kinOf = new Dictionary<string, IReadOnlyList<RecordKinMatch>>(StringComparer.Ordinal);
+        foreach (var s in ranked) kinOf.TryAdd(s.Individual.Xref, s.MatchedKin);
+        return individual => contradictions.For(individual, kinOf.GetValueOrDefault(individual.Xref) ?? _scorer.MatchKin(individual, kin));
     }
 
     Considered Consider(IEnumerable<ScoredMatch> matches, RecordDescription record, int personIndex, StatedKin kin)
@@ -124,7 +151,9 @@ public sealed class RecordMatcher
     }
 
     // What every result shares: the person, the ranked candidates and the runner-up.
-    static RecordPersonMatch Result(int personIndex, RecordPersonDescription person, List<RecordCandidateScore> ranked) => new()
+    static RecordPersonMatch Result(
+        int personIndex, RecordPersonDescription person, List<RecordCandidateScore> ranked,
+        Func<GedIndividual, IReadOnlyList<RecordContradiction>> contradictionsOf) => new()
     {
         Index = personIndex,
         Role = person.Role,
@@ -132,14 +161,14 @@ public sealed class RecordMatcher
         Verdict = RecordVerdict.None,
         RunnerUpXref = ranked.Count > 1 ? ranked[1].Individual.Xref : null,
         RunnerUpScore = ranked.Count > 1 ? ranked[1].Composite : null,
-        Candidates = [.. ranked.Select(RecordMatchRows.Candidate)],
+        Candidates = [.. ranked.Select(s => RecordMatchRows.Candidate(s, contradictionsOf(s.Individual)))],
         SameNameSurvey = [],
         PotentialNewPerson = false,
         PossibleDuplicates = [],
     };
 
     static RecordPersonMatch NoSameNamePerson(int personIndex, RecordPersonDescription person, MatchOutcome outcome) =>
-        Result(personIndex, person, []) with
+        Result(personIndex, person, [], _ => []) with
         {
             PotentialNewPerson = true,
             PossibleDuplicates = [.. outcome.Suggestions.Select(s => new RecordPossibleDuplicate(

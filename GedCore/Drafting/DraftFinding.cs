@@ -147,7 +147,7 @@ public sealed record DraftFinding(
         Notes.SelectMany(n => n.Cites).Concat(Facts.SelectMany(f => f.Cites)).Concat(Relations.SelectMany(r => r.Cites))
             .Select(c => c.Finding).OfType<string>().Where(id => id != Id).Distinct(StringComparer.Ordinal);
 
-    /// <summary>Why the records concern this person and not a same-named rival, exactly as correlation wrote it; carried into the changeset, never judged.</summary>
+    /// <summary>Why the records concern this person and not a same-named rival, exactly as correlation wrote it; carried into the changeset unchanged.</summary>
     public JsonObject? Argument { get; init; }
 }
 

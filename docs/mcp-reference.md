@@ -172,7 +172,8 @@ record against tree family subgraphs. Supply:
 - Optional `maxCandidates` (1-20, default 5): candidates returned per person;
   `candidatesOmitted` counts the rest.
 - Optional `compact: true`: candidates become `{xref, name, lifespan, score,
-  matchedKin}` and survey rows `{xref, name, reason}`.
+  matchedKin, contradictions, anchors}` and survey rows `{xref, name, reason,
+  contradictions}`.
 
 The verdict, confident match, `runnerUpXref`/`runnerUpScore`,
 `potentialNewPerson`, and `possibleDuplicates` are decided before the cap, and
@@ -205,6 +206,35 @@ A person matching nobody receives `potentialNewPerson` and any near-miss
 `possibleDuplicates`, not a forced match. The same inputs yield the same
 result. The survey covers candidates the matcher considers, not every
 historical person who might bear that name.
+
+Every candidate and survey row carries `contradictions`: each fact of the tree
+person's record that conflicts with what the record states, as `{field,
+record, tree}`, at most one per field and in this order. A field is compared
+only when the record and the tree both hold it.
+
+| `field` | Reported when | `record` / `tree` |
+|---|---|---|
+| `sex` | the stated and recorded sex differ | `M` or `F` |
+| `birthYear` | the stated birth year (or, from `age`, the event's years less the age) and the tree's `BIRT` years are more than 2 years apart | year ranges |
+| `deathYear` | the tree's death (`DEAT`, else `BURI`) ends before the event begins | the event's and the death's year ranges |
+| `eventYear` | the tree's birth begins after the event ends, or more than 120 years before it | the event's and the birth's year ranges |
+| `birthPlace` | neither the stated nor the tree's birth place contains the other | the two places |
+| `spouse`, `parent` | the candidate has a recorded spouse (parents), and none is in its `matchedKin` for the first stated spouse (parent) | the stated name; every recorded spouse (parent, father first), joined with `; ` |
+
+A year range is written `1850`, `1849-1851`, or with an open end, `-1850` or
+`1850-`; `BEF 1850` ends in 1850 and `AFT 1850` begins in it. A record made
+after a death, such as an obituary, reports a `deathYear` contradiction for
+the right person: the caller decides what a contradiction means.
+
+Every candidate also carries `anchors`, `{class, text}`, read only from its
+`matchedKin` and who each record person was matched to (bound, or `single`):
+`A1` for each stated relative matched to the very tree relative the candidate
+has, then one `A2` when there are two or more, then `A3` for each stated
+spouse who agrees in name with the candidate's spouse but was matched to no
+one. `match_record` never reports `A4`: name, place and date alone are what
+the score measures. With `focus`, the other record persons are still matched
+to decide the anchors. Both fields can be copied into a finding's argument
+unchanged.
 
 ### Research briefs
 
@@ -402,6 +432,7 @@ finding it reports:
   family, e.g. `{"ref": "@F1@", "at": "draft.relations[0].family", "exists": true}`,
   in place of the new family it named.
 - `schemaVersion`
+- `warnings`: `{code, severity, message}` evidence checks, described below.
 
 These rules need only the finding, so they are checked with or without a
 document. They are also checked while `draftGaps` keep the finding from
@@ -454,6 +485,19 @@ file (with them) without error. A file
 with no draft or with `draftGaps` is not ready; it is an error only with
 `requireDraft`.
 
+With a document, a finding that is ready also carries `warnings`: the
+[evidence checks](#evidence-checks) that its own draft and record decide,
+GEN511, GEN521, GEN531–GEN533 and GEN571–GEN573. GedFire compiles the finding
+alone, applies the changeset to the document in memory, and runs those checks
+exactly as `check_plausibility` runs them on the drafted changeset, with the
+same codes, severities (`Warning`, or `Info` where commentary on the write
+explains it) and messages. The findings its cites name are supplied with it:
+with `findingPaths`, the other files and the files beside it, with their
+records; with `findings` or `inputPath`, the other entries, which carry no
+record. A finding that is not ready, or one checked without a document, has
+no warnings. A warning never makes a finding invalid; `check_plausibility`
+still runs every check on the drafted changeset.
+
 ### Schemas and versions
 
 `gedfire schema <name> [--out <file>]` prints a standalone JSON Schema (draft
@@ -472,7 +516,9 @@ that hold these shapes are built from the same definitions.
   the major version and with it the `$id`.
 - Release notes name every schema version change.
 
-Current versions: `finding` 4.4 (a fact or relation takes `replacesPage`, the
+Current versions: `finding` 4.5 (an argument's anchor may be a classed object, an
+exclusion takes `contradiction`, and an argument must give an anchor, a survey, and for
+each exclusion its `xref` and a `contradiction` or `fact`, request G50; 4.4 let a fact or relation take `replacesPage`, the
 held page its `source.locator` corrects, request G47; 4.3 let a spouse, child or parent relation take
 `commentary`, `cites` and `commentaryOnly`; 4.2 let a source name an existing source by
 `ref` and omit `locator`, and a fact be `commentaryOnly`; 4.1 let a fact
@@ -482,10 +528,11 @@ let a fact take `cites` and a cite name a
 finding of any target; 3.2 let a parent relation take `notDuplicateOf`;
 3.1 let a note `withdraw` the note its `match` names; 3.0 required `cites` on
 a biography note; 2.0
-tightened date, tag, excerpt, grade and sex rules), `finding-file` 4.4 (embeds
-`finding` 4.4; 2.0 refused unknown keys and a mismatched `draft.id`),
+tightened date, tag, excerpt, grade and sex rules), `finding-file` 4.5 (embeds
+`finding` 4.5; 2.0 refused unknown keys and a mismatched `draft.id`),
 `record` 1.2 (documents `match_record`'s `weak` verdict; 1.1 added optional
-`persons[].xref`), `argument` 1.0, `changeset` 4.1 (a citation takes `findings`, the ids
+`persons[].xref`), `argument` 1.1 (as `finding` 4.5), `changeset` 4.2 (a findings-table argument may carry classed
+anchors and an exclusion's `contradiction`; 4.1: a citation takes `findings`, the ids
 of the findings-table entries it was drafted from; 4.0, breaking: `note` always names an
 existing note by its exact text and `text` is always new text, so `createOrUpdateNote`
 takes `note` where it took `match`, `deleteNote` takes `note` where it took `text`,
@@ -508,7 +555,7 @@ legacy shape, including the `schemaVersion` key; 1.1 let `createOrUpdateParent` 
 `notDuplicateOf`), `cards` 1.1 (a new-child card takes `family`),
 `changeset-report` 2.1 (a `closed` or `notClosed` entry of `pointsPreview`
 repeats the card's `family`; 2.0 dropped `warnings`) and
-`draft-report` 4.1 (embeds `changeset` 4.1; 3.0 dropped the `verification-note`
+`draft-report` 4.2 (embeds `changeset` 4.2; 3.0 dropped the `verification-note`
 decision kind). A schema
 document states structure only. `validate_finding` is the full check. In its default
 strict mode, ajv rejects the `x-schemaVersion` annotation. Register it with
@@ -822,20 +869,49 @@ An optional `argument` records the author's identity reasoning:
 
 ```json
 {
-  "anchors": ["Born in Oakland in 1850."],
-  "identity": "One candidate matches the recorded spouse and parents.",
+  "anchors": [
+    {"class": "A1", "text": "The record names Ann Ash as wife; Ann Ash is Ann Blake (@I2@), the candidate's spouse in the tree."},
+    "Born in Oakland in 1850."
+  ],
+  "identity": "match_record: one candidate matches the recorded spouse.",
   "exclusions": [
-    {"name": "Harry Ash", "xref": "@I9@", "fact": "died in 1801", "finding": "F-2"}
+    {"xref": "@I9@", "name": "Harry Ash", "contradiction": {"field": "deathYear", "record": "1880", "tree": "1801"}},
+    {"xref": "@I8@", "name": "Harry Ash", "fact": "his only wife is Ruth Pike", "finding": "F-2"}
   ],
   "cautions": "The census gives a birth year of 1851.",
   "difficulty": "medium"
 }
 ```
 
-All argument fields are optional. In correlated finding files, `argument`
-sits beside `draft`; in direct entries it sits inside the finding.
-GedFire checks the shape and copies the argument, but does not write or
-verify its reasoning.
+In correlated finding files, `argument` sits beside `draft`; in direct entries
+it sits inside the finding. GedFire checks the argument's shape and these
+rules, and copies it unchanged; whether the reasoning is right is the
+author's to say.
+
+- `anchors` lists at least one anchor. An anchor is a sentence, as before
+  finding 4.5, or an object `{class, text, finding?}`: `class` is `A1` (a
+  stated relationship to a matched person), `A2` (the household maps onto a
+  known family), `A3` (a spouse's name matches, with one party known) or `A4`
+  (name, place and compatible date only); `text` is one line; `finding` names
+  the finding whose record states the anchor, when it is not this one.
+  `match_record`'s `candidates[].anchors` can be copied unchanged. GedFire
+  never reads a class from a string.
+- `identity`, the survey of how the identity was resolved, is not empty.
+- Each exclusion names its rival by `xref` and says what excludes it: a
+  `contradiction`, copied unchanged from `match_record`'s `contradictions`,
+  or a `fact` in words, or both. Against a document, the `xref` must be a
+  person, and a contradiction's `tree` must be exactly what `match_record`
+  would report from the tree now for that `xref` and `field`. A contradiction
+  that was true when written becomes an error once the tree changes that
+  value; copy it from `match_record` again. `record` is not checked.
+- When every anchor is an object of class `A4` and there is no string anchor,
+  the draft may add no relation, no new person and no fact on a family:
+  name, place and date alone cannot carry them.
+- `difficulty`, when given, is `low`, `medium` or `high`.
+
+Finding 4.4 left every argument field optional, so a 4.4 argument with no
+anchor, no `identity`, or an exclusion with no `xref` or `fact` is now
+refused; any other 4.4 argument is still valid unchanged.
 
 `outPath` writes the changeset to a new file; `overwrite: true` permits
 replacement. The changeset embeds evidence under top-level `findings`, and
@@ -891,6 +967,8 @@ in commentary.
 Each numbered item presents its cited findings, extracts, source and
 information classes, grades, and supplied identity arguments:
 *Why him*, *Why not others*, *Conflicts and cautions*, and *Difficulty*.
+A classed anchor prints as its class and sentence (`A1 The record names …`),
+and an exclusion's contradiction as `field: record …, tree …`.
 Difficulty uses the hardest finding; an unspecified difficulty counts as low.
 A missing argument renders `(none recorded)` and does not block output.
 Package creation therefore does not certify evidentiary completeness or approval.
@@ -999,6 +1077,13 @@ note saying the same closes nothing.
 `select_targets` would withhold as outside the study's scope is never closed:
 it is listed in `notClosed` with a reason starting `out of study scope:`. The
 scope is judged on the tree before the changeset.
+
+`price_cards` applies the same scope without a changeset. It takes `cards` (or
+`cardsPath`) and `studySurnames`, and returns one entry per card, in input
+order: `xref`, `class`, `inScope`, `points` (the card's own points when in
+scope, 0 when not; the bonus is not added), and, only when out of scope, the
+`reason` `validate_changeset` gives. A card whose `xref` is not a person in the
+document fails the call.
 
 A `biography` card closes at its `points` when the changeset adds new
 information to its subject's biography, any of:

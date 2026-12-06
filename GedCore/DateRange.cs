@@ -21,4 +21,24 @@ public static class DateRange
     /// <summary>The latest day any reading of <paramref name="date"/> allows; null when unknown, unreadable, or unbounded above (AFT, FROM).</summary>
     public static DateOnly? Latest(string? date) =>
         string.IsNullOrWhiteSpace(date) ? null : Specificity.Bounds(date, SoftDateYears)?.Latest;
+
+    /// <summary>The earliest year <paramref name="date"/> names, ignoring its qualifier; null when it has no lower end (BEF) or no year.</summary>
+    public static int? EarliestYear(string? date) => GedDate.ParseValue(date) switch
+    {
+        null => null,
+        { Kind: GedDateKind.Before } => null,
+        { FromYear: not 0 and var from } => from,
+        _ => null,
+    };
+
+    /// <summary>The latest year <paramref name="date"/> names, ignoring its qualifier; null when it has no upper end (AFT) or no year.</summary>
+    public static int? LatestYear(string? date) => GedDate.ParseValue(date) switch
+    {
+        null => null,
+        { Kind: GedDateKind.After } => null,
+        { Kind: GedDateKind.Between or GedDateKind.Period, ToYear: not 0 and var to } => to,
+        { Kind: GedDateKind.Between or GedDateKind.Period } => null,
+        { FromYear: not 0 and var from } => from,
+        _ => null,
+    };
 }

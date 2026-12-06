@@ -142,6 +142,11 @@ public static class ChangesetSchemas
             DialectType.Integer => new JsonObject { ["type"] = "integer" },
             DialectType.Boolean => new JsonObject { ["type"] = "boolean" },
             DialectType.StringArray => new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" } },
+            DialectType.StringOrObjectArray => new JsonObject
+            {
+                ["type"] = "array",
+                ["items"] = new JsonObject { ["anyOf"] = new JsonArray(new JsonObject { ["type"] = "string" }, Reference(field.Shape!)) },
+            },
             DialectType.Object => Reference(field.Shape!),
             _ => new JsonObject { ["type"] = "array", ["items"] = field.Shape == ChangesetDialect.Op ? AnyOp() : Reference(field.Shape!) },
         };

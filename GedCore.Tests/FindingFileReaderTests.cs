@@ -79,7 +79,7 @@ public class FindingFileReaderTests
     [InlineData("""{ "record": { "persons": [{ "name": "A", "deathYear": "x" }] } }""", "F-100.json: record.persons[0].deathYear must be an integer between 1 and 9999, not a string.")]
     [InlineData("""{ "record": { "persons": [{ "name": "A", "xref": "I2" }] } }""", "F-100.json: record.persons[0].xref must be an xref such as \"@I1@\", got \"I2\".")]
     [InlineData("""{ "record": { "relationships": [] } }""", "F-100.json: record.persons is required: an array of 1 to 50 record persons, each with at least a name.")]
-    [InlineData("""{ "argument": { "difficulty": "easy" } }""", "F-100.json: argument.difficulty must be one of low, medium, high.")]
+    [InlineData("""{ "argument": { "anchors": ["a"], "identity": "b", "difficulty": "easy" } }""", "F-100.json: argument.difficulty must be one of low, medium, high.")]
     public void AMalformedSlot_IsAnErrorNamingTheFileAndField(string json, string error) =>
         Assert.Equal(error, Assert.Single(Read(json).Errors));
 

@@ -106,7 +106,7 @@ public class McpServerIntegrationTests : IDisposable
 
         var response = await client.SendRequestAsync("tools/list", null, ShortTimeout);
         var tools = response.GetProperty("result").GetProperty("tools");
-        Assert.Equal(17, tools.GetArrayLength());
+        Assert.Equal(18, tools.GetArrayLength());
 
         // The SDK's own McpServerPrimitiveCollection does not preserve the
         // alphabetical order this server registers tools in — confirmed
@@ -116,7 +116,7 @@ public class McpServerIntegrationTests : IDisposable
         Assert.Equal(
             new HashSet<string> {
                 "apply_changeset", "check_plausibility", "date_calc", "describe_changeset_ops", "describe_schemas",                 "draft_changeset", "draft_package", "find_person",
-                                "get_document_stats", "get_record", "get_records", "match_record", "research_brief", "select_targets",
+                                "get_document_stats", "get_record", "get_records", "match_record", "price_cards", "research_brief", "select_targets",
                 "validate_changeset", "validate_document", "validate_finding",
             },
             tools.EnumerateArray().Select(t => t.GetProperty("name").GetString()!).ToHashSet());

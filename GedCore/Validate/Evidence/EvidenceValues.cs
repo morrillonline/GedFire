@@ -33,24 +33,10 @@ internal static class EvidenceValues
     public static bool SamePlace(string? a, string? b) => a is not null && b is not null && Specificity.SamePlace(a, b);
 
     /// <summary>The latest year a date allows; null when it has no upper end.</summary>
-    public static int? LatestYear(string? date) => GedDate.ParseValue(date) switch
-    {
-        null => null,
-        { Kind: GedDateKind.After } => null,
-        { Kind: GedDateKind.Between or GedDateKind.Period, ToYear: not 0 and var to } => to,
-        { Kind: GedDateKind.Between or GedDateKind.Period } => null,
-        { FromYear: not 0 and var from } => from,
-        _ => null,
-    };
+    public static int? LatestYear(string? date) => DateRange.LatestYear(date);
 
     /// <summary>The earliest year a date allows; null when it has no lower end.</summary>
-    public static int? EarliestYear(string? date) => GedDate.ParseValue(date) switch
-    {
-        null => null,
-        { Kind: GedDateKind.Before } => null,
-        { FromYear: not 0 and var from } => from,
-        _ => null,
-    };
+    public static int? EarliestYear(string? date) => DateRange.EarliestYear(date);
 
     public static bool StartsWithAny(string? date, params string[] qualifiers) =>
         date is not null && qualifiers.Contains(date.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.ToUpperInvariant());

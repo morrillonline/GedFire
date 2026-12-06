@@ -267,17 +267,7 @@ internal static partial class Specificity
     static string Format(Parsed date) => string.Join(' ', new[] { date.Day, date.Month, date.Year }.OfType<string>());
 
     /// <summary>True when the two places are the same, or <paramref name="a"/> names every jurisdiction of <paramref name="b"/>, in the same order, and more: "Oakland, Kennebec, Maine" supersedes "Oakland, Maine" and "Maine".</summary>
-    public static bool PlaceSupersedes(string a, string b)
-    {
-        var pa = PlaceNormalizer.Jurisdictions(a);
-        var pb = PlaceNormalizer.Jurisdictions(b);
-        if (pb.Count > pa.Count) return false;
-
-        int next = 0;
-        foreach (string jurisdiction in pa)
-            if (next < pb.Count && jurisdiction == pb[next]) next++;
-        return next == pb.Count;
-    }
+    public static bool PlaceSupersedes(string a, string b) => PlaceNormalizer.Supersedes(a, b);
 
     /// <summary>The same jurisdictions, ignoring case, hyphens, spacing, trailing periods and a trailing County, Co. or Parish.</summary>
     public static bool SamePlace(string a, string b) => PlaceNormalizer.Jurisdictions(a).SequenceEqual(PlaceNormalizer.Jurisdictions(b));

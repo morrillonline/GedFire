@@ -1,6 +1,7 @@
 using GedCore.Apply;
 using GedCore.Drafting;
 using GedFire.Gen;
+using GedFire.Match;
 
 namespace GedFire.Mcp;
 
@@ -27,6 +28,11 @@ public sealed class ModelDraftLookup(GedModel model) : IDraftLookup
 
     public bool? HasRecord(string xref) =>
         model.Individuals.ContainsKey(xref) || model.Families.ContainsKey(xref) || model.Sources.ContainsKey(xref);
+
+    public bool? IsFamily(string xref) => model.Families.ContainsKey(xref);
+
+    public HeldValue? ContradictionValue(string person, string field) =>
+        model.Individuals.TryGetValue(person, out var individual) ? new HeldValue(RecordContradictions.TreeValue(individual, field)) : null;
 
     public IReadOnlyList<ExistingFact> FactsOn(string record, string tag) =>
         [.. EventsOf(record, tag).Select(e => new ExistingFact(NullIfEmpty(e.Date), NullIfEmpty(e.Place), CitationsOf(e)))];

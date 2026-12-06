@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using GedCore.Drafting;
 using GedCore.Policy;
@@ -26,10 +27,17 @@ public sealed record FindingBinding(string Ref, string At)
 
 public sealed record FindingValidation(
     string? File, string? Id, bool Valid, IReadOnlyList<string> Errors, bool ReadyToDraft,
-    IReadOnlyList<string> DraftGaps, IReadOnlyList<FindingBinding> Bindings, string SchemaVersion);
+    IReadOnlyList<string> DraftGaps, IReadOnlyList<FindingBinding> Bindings, string SchemaVersion)
+{
+    /// <summary>The evidence diagnostics on a finding ready to draft against a document; they never make it invalid.</summary>
+    public IReadOnlyList<FindingWarning> Warnings { get; init; } = [];
+}
 
-/// <summary>Validates findings against <paramref name="model"/> when given, or without a document when null.</summary>
-public sealed class FindingValidator(GedModel? model, ChangesetPolicy? policy, bool requireDraft)
+/// <summary>
+/// Validates findings against <paramref name="model"/> when given, or without a document when null. With
+/// <paramref name="evidence"/>, a finding ready to draft is also given the evidence checks it alone decides.
+/// </summary>
+public sealed class FindingValidator(GedModel? model, ChangesetPolicy? policy, bool requireDraft, FindingEvidence? evidence = null)
 {
     readonly FindingBinder _binder = new(model);
 
@@ -46,19 +54,23 @@ public sealed class FindingValidator(GedModel? model, ChangesetPolicy? policy, b
         var errors = file.Errors.ToList();
         if (requireDraft && file.NotReadyReason is { } reason) errors.Insert(0, reason);
         bool compiles = errors.Count == 0 && file.NotReadyReason is null;
+        Compiled? compiled = null;
         if (file.Draft is { } draft)
         {
             // draft_changeset joins a file's notes before compiling, so the check sees the notes it compiles.
-            var cited = new CitedFindings(DraftNoteJoiner.Join([draft], others)[0], others);
-            var ruleErrors = RuleErrors(cited, compiles, complete: file.Gaps.Count == 0);
-            errors.AddRange(CitedFindings.Relabel(ruleErrors, $"{file.Name} (findings[0])"));
+            compiled = Compile(new CitedFindings(DraftNoteJoiner.Join([draft], others)[0], others), compiles, complete: file.Gaps.Count == 0);
+            errors.AddRange(CitedFindings.Relabel(compiled.Errors, $"{file.Name} (findings[0])"));
         }
         var recordBindings = _binder.Record(file.Record);
         errors.AddRange(recordBindings.Where(b => b.Exists == false).Select(b => $"{file.Name}: {b.At} {b.Ref} is not a person in the document."));
 
+        bool ready = compiles && errors.Count == 0;
         return new FindingValidation(
-            file.Name, file.Id, errors.Count == 0, errors, compiles && errors.Count == 0, file.Gaps,
-            [.. _binder.Draft(file.Draft, "draft."), .. recordBindings], SchemaCatalog.FindingFile.Version);
+            file.Name, file.Id, errors.Count == 0, errors, ready, file.Gaps,
+            [.. _binder.Draft(file.Draft, "draft."), .. recordBindings], SchemaCatalog.FindingFile.Version)
+        {
+            Warnings = ready ? Warnings(compiled) : [],
+        };
     }
 
     /// <summary>Every entry of a findings array, as draft_changeset's findings or inputPath take it; a note may cite another entry.</summary>
@@ -77,13 +89,20 @@ public sealed class FindingValidator(GedModel? model, ChangesetPolicy? policy, b
         string path = $"findings[{index}]";
         var (draft, readErrors) = ReadEntry(entry);
         var errors = readErrors.Select(e => e.Replace("findings[0]", path)).ToList();
+        Compiled? compiled = null;
         if (draft is not null)
-            errors.AddRange(CitedFindings.Relabel(RuleErrors(new CitedFindings(draft, others), compiles: true, complete: true), path));
+        {
+            compiled = Compile(new CitedFindings(draft, others), compiles: true, complete: true);
+            errors.AddRange(CitedFindings.Relabel(compiled.Errors, path));
+        }
 
         string? id = entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("id", out var given)
                      && given.ValueKind == JsonValueKind.String ? given.GetString() : null;
         return new FindingValidation(
-            null, id, errors.Count == 0, errors, errors.Count == 0, [], _binder.Draft(draft, path + "."), SchemaCatalog.Finding.Version);
+            null, id, errors.Count == 0, errors, errors.Count == 0, [], _binder.Draft(draft, path + "."), SchemaCatalog.Finding.Version)
+        {
+            Warnings = errors.Count == 0 ? Warnings(compiled) : [],
+        };
     }
 
     static (DraftFinding? Finding, IReadOnlyList<string> Errors) ReadEntry(JsonElement entry)
@@ -93,13 +112,21 @@ public sealed class FindingValidator(GedModel? model, ChangesetPolicy? policy, b
         return (errors.Count == 0 ? read[0] : null, errors);
     }
 
+    // The finding checked, its drafter errors, and the changeset compiled from it when it compiled without one.
+    sealed record Compiled(CitedFindings Finding, IReadOnlyList<string> Errors, JsonObject? Changeset);
+
     // Without a document, the rules the finding alone decides; with one, the drafter's own refusals, compiling when the finding
     // could be drafted. Only the checked finding is drafted; the findings it cites lend their records.
-    IReadOnlyList<string> RuleErrors(CitedFindings finding, bool compiles, bool complete)
+    Compiled Compile(CitedFindings finding, bool compiles, bool complete)
     {
         IReadOnlyList<DraftFinding> drafted = [finding.Finding];
-        if (model is null) return ChangesetDrafter.CheckWithoutDocument(drafted, complete, finding.Cited);
+        if (model is null) return new(finding, ChangesetDrafter.CheckWithoutDocument(drafted, complete, finding.Cited), null);
         var drafter = new ChangesetDrafter(new ModelDraftLookup(model), policy);
-        return compiles ? drafter.Draft(drafted, finding.Cited).Errors : drafter.Check(drafted, complete, finding.Cited);
+        if (!compiles) return new(finding, drafter.Check(drafted, complete, finding.Cited), null);
+        var draft = drafter.Draft(drafted, finding.Cited);
+        return new(finding, draft.Errors, draft.Success ? draft.Changeset : null);
     }
+
+    IReadOnlyList<FindingWarning> Warnings(Compiled? compiled) =>
+        evidence is not null && compiled is { Changeset: { } changeset } ? evidence.Check(changeset, compiled.Finding) : [];
 }

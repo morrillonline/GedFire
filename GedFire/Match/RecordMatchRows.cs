@@ -10,7 +10,7 @@ namespace GedFire.Match;
 
 public static class RecordMatchRows
 {
-    public static RecordCandidateMatch Candidate(RecordCandidateScore s) => new()
+    public static RecordCandidateMatch Candidate(RecordCandidateScore s, IReadOnlyList<RecordContradiction> contradictions) => new()
     {
         Xref = s.Individual.Xref,
         Name = PersonDisplay.FullName(s.Individual),
@@ -26,26 +26,29 @@ public static class RecordMatchRows
             Place = s.PlaceScore,
         },
         MatchedKin = s.MatchedKin,
+        Contradictions = contradictions,
     };
 
     /// <param name="ranked">The viable candidates, best first.</param>
     /// <param name="reasons">A reason that overrides the computed one, by xref, even for the leader.</param>
+    /// <param name="contradictionsOf">The contradictions of each person surveyed.</param>
     public static IReadOnlyList<RecordSurveyEntry> Survey(
         IReadOnlyList<RecordCandidateScore> ranked, IReadOnlyList<(GedIndividual Individual, string Reason)> excluded, StatedKin kin,
-        IReadOnlyDictionary<string, string> reasons)
+        IReadOnlyDictionary<string, string> reasons, Func<GedIndividual, IReadOnlyList<RecordContradiction>> contradictionsOf)
     {
         var entries = new List<RecordSurveyEntry>(ranked.Count + excluded.Count);
         for (int rank = 0; rank < ranked.Count; rank++)
         {
             var s = ranked[rank];
             entries.Add(Entry(s.Individual, rank == 0 ? "leading" : "candidate",
-                reasons.GetValueOrDefault(s.Individual.Xref) ?? (rank == 0 ? null : NonLeaderReason(s, ranked[0], kin))));
+                reasons.GetValueOrDefault(s.Individual.Xref) ?? (rank == 0 ? null : NonLeaderReason(s, ranked[0], kin)), contradictionsOf));
         }
-        entries.AddRange(excluded.Select(e => Entry(e.Individual, "excluded", e.Reason)));
+        entries.AddRange(excluded.Select(e => Entry(e.Individual, "excluded", e.Reason, contradictionsOf)));
         return entries;
     }
 
-    static RecordSurveyEntry Entry(GedIndividual individual, string outcome, string? reason) => new()
+    static RecordSurveyEntry Entry(
+        GedIndividual individual, string outcome, string? reason, Func<GedIndividual, IReadOnlyList<RecordContradiction>> contradictionsOf) => new()
     {
         Xref = individual.Xref,
         Name = PersonDisplay.FullName(individual),
@@ -53,6 +56,7 @@ public static class RecordMatchRows
         Died = EventDisplay(individual.DeathOrBurial),
         Outcome = outcome,
         Reason = reason,
+        Contradictions = contradictionsOf(individual),
     };
 
     // The most concrete disagreement available; failing one, the honest comparative score.
