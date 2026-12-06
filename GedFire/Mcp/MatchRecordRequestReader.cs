@@ -82,7 +82,7 @@ public static class MatchRecordRequestReader
             return false;
         }
 
-        recordEvent = new RecordEventDescription { Year = year != 0 ? year : null, Place = place, Type = type };
+        recordEvent = new RecordEventDescription { Year = year != 0 ? year : null, Date = date, Place = place, Type = type };
         return true;
     }
 
@@ -178,6 +178,7 @@ public static class MatchRecordRequestReader
             Role = role,
             IsMale = isMale,
             BirthYear = birthYear,
+            Age = age,
             BirthPlace = birthPlace,
             Xref = xref,
         };

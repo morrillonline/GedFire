@@ -40,7 +40,7 @@ public class McpServerInstructionsTests
         foreach (string tool in new[]
         {
             "date_calc", "find_person", "get_document_stats", "get_record",
-            "get_records", "match_record", "research_brief", "select_targets",
+            "get_records", "match_record", "price_cards", "research_brief", "select_targets",
             "describe_changeset_ops", "describe_schemas", "draft_changeset", "draft_package", "validate_changeset", "validate_document",
             "validate_finding", "check_plausibility",
         })

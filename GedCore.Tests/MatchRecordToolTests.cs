@@ -120,6 +120,32 @@ public class MatchRecordToolTests : IDisposable
     }
 
     [Fact]
+    public async Task MatchRecord_AnchorsAFocusedCandidateOnARelativeMatchedToItsOwn()
+    {
+        var result = await Call(Tool(), HouseholdPersons, HouseholdRelationships, HouseholdEvent, focus: "0");
+
+        var winner = result.StructuredContent!.Value.GetProperty("persons")[0].GetProperty("candidates")[0];
+        var anchor = Assert.Single(winner.GetProperty("anchors").EnumerateArray());
+        Assert.Equal("A1", anchor.GetProperty("class").GetString());
+        Assert.Equal("The record names Mary Ashworth as spouse; Mary Ashworth is Mary Ashworth (@I2@), the candidate's spouse in the tree.",
+            anchor.GetProperty("text").GetString());
+        Assert.Equal(0, winner.GetProperty("contradictions").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task MatchRecord_GivesAnExcludedRivalTheContradictionThatExcludedIt()
+    {
+        var result = await Call(Tool(), """[{ "name": "John Ashworth", "birthYear": 1870 }]""");
+
+        var survey = result.StructuredContent!.Value.GetProperty("persons")[0].GetProperty("sameNameSurvey");
+        var rival = survey.EnumerateArray().Single(e => e.GetProperty("xref").GetString() == "@I10@");
+        Assert.Equal("excluded", rival.GetProperty("outcome").GetString());
+        var contradiction = Assert.Single(rival.GetProperty("contradictions").EnumerateArray());
+        Assert.Equal(("birthYear", "1870", "1846"),
+            (contradiction.GetProperty("field").GetString(), contradiction.GetProperty("record").GetString(), contradiction.GetProperty("tree").GetString()));
+    }
+
+    [Fact]
     public async Task MatchRecord_UnknownPerson_IsAPotentialNewPerson()
     {
         var result = await Call(Tool(), """[{ "name": "Zebulon Moxley" }]""");

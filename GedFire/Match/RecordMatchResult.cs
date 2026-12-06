@@ -27,6 +27,9 @@ public sealed record RecordPersonMatch
     public string? ConfidentMatchXref { get; init; }
     public double? ConfidentMatchScore { get; init; }
 
+    /// <summary>The tree person this record person is bound or confidently matched to; null when none.</summary>
+    [JsonIgnore] public string? ChosenXref => Verdict == RecordVerdict.Single ? ConfidentMatchXref : null;
+
     /// <summary>The second-ranked candidate, kept even when the candidate cap drops it.</summary>
     public string? RunnerUpXref { get; init; }
     public double? RunnerUpScore { get; init; }
@@ -62,6 +65,12 @@ public sealed record RecordCandidateMatch
 
     /// <summary>Each stated kin found in this candidate's own family records.</summary>
     public required IReadOnlyList<RecordKinMatch> MatchedKin { get; init; }
+
+    /// <summary>Each fact of this candidate's tree record that conflicts with what the record states.</summary>
+    public IReadOnlyList<RecordContradiction> Contradictions { get; init; } = [];
+
+    /// <summary>What the record states that ties this candidate to people already identified.</summary>
+    public IReadOnlyList<RecordAnchor> Anchors { get; init; } = [];
 }
 
 /// <summary>Each 0–100; null when the record supplies no evidence for that dimension.</summary>
@@ -73,7 +82,11 @@ public sealed record RecordSubscores
     public double? Place { get; init; }
 }
 
-public sealed record RecordKinMatch(string Relation, string RecordName, string TreeXref, string TreeName);
+public sealed record RecordKinMatch(string Relation, string RecordName, string TreeXref, string TreeName)
+{
+    /// <summary>The index in the record's persons of the stated kin this entry matched; null when not known.</summary>
+    [JsonIgnore] public int? RecordIndex { get; init; }
+}
 
 public sealed record RecordSurveyEntry
 {
@@ -87,6 +100,9 @@ public sealed record RecordSurveyEntry
 
     /// <summary>Why this person is not the match; null for the leader unless it is not a known person's relative of the stated kind.</summary>
     public string? Reason { get; init; }
+
+    /// <summary>Each fact of this person's tree record that conflicts with what the record states.</summary>
+    public IReadOnlyList<RecordContradiction> Contradictions { get; init; } = [];
 }
 
 public sealed record RecordPossibleDuplicate(string Xref, string Name, string Reason, double Score);

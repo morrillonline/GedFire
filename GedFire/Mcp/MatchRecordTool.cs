@@ -38,14 +38,21 @@ public sealed class MatchRecordTool
         "person matching no tree person comes back with potentialNewPerson true and any near-miss " +
         "possibleDuplicates, never force-matched to the nearest name. Deterministic: the same input always " +
         "returns the same result. maxCandidates (default 5) caps candidates per person and candidatesOmitted counts " +
-        "the rest; compact returns candidates as {xref, name, lifespan, score, matchedKin} and survey rows as " +
-        "{xref, name, reason}. The verdict and runner-up are decided before either applies, and the survey is never capped. " +
+        "the rest; compact returns candidates as {xref, name, lifespan, score, matchedKin, contradictions, anchors} and survey rows as " +
+                "{xref, name, reason, contradictions}. The verdict and runner-up are decided before either applies, and the survey is never capped. " +
         "Instead of giving persons, relationships and event, findingPath reads them from a finding file's record slot; " +
         "the file must be a valid finding file. A record person with an xref is already bound to that tree person: it is " +
         "reported as single on that xref with bound true, its same-name survey still lists the others, and the binding " +
         "anchors the kin scoring of the record's other people. A person the record relates to a bound person is " +
         "resolved to that person's only tree relative of the stated kind whose given name agrees, whatever surname the " +
-        "record uses (a wife under her married name), and reported as single with anchoredBy naming the bound person.";
+        "record uses (a wife under her married name), and reported as single with anchoredBy naming the bound person. " +
+        "Every candidate and survey row carries contradictions: each fact of its tree record that conflicts with what the record " +
+        "states (sex; a birth year more than 2 years from the stated or age-computed one; a death before the event; a birth " +
+        "after the event or over 120 years before it; a birth place neither containing the other; a recorded spouse or parent " +
+        "none of whom matches the stated one), each as {field, record, tree}, so an exclusion can be copied as it stands. " +
+        "Every candidate also carries anchors {class, text}: A1 for each stated relative matched to the very tree relative " +
+        "the candidate has, A2 when two or more are, and A3 for a stated spouse who agrees in name with the candidate's " +
+        "spouse but was matched to no one. Neither field decides the match; the caller does.";
 
     public static readonly string InputSchemaJson = SchemaComposer.Compose("""
         {
@@ -71,7 +78,7 @@ public sealed class MatchRecordTool
             },
             "compact": {
               "type": "boolean",
-              "description": "Return candidates as {xref, name, lifespan, score, matchedKin} without subscores, and sameNameSurvey rows as {xref, name, reason}."
+              "description": "Return candidates as {xref, name, lifespan, score, matchedKin, contradictions, anchors} without subscores, and sameNameSurvey rows as {xref, name, reason, contradictions}."
             }
           }
         }
@@ -81,6 +88,22 @@ public sealed class MatchRecordTool
         {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
+          "$defs": {
+            "contradictions": {
+              "type": "array",
+              "description": "Each fact of this person's tree record that conflicts with what the record states, at most one per field, in the order sex, birthYear, deathYear, eventYear, birthPlace, spouse, parent. A field is compared only when the record and the tree both hold it. Empty when nothing conflicts. Kept under compact.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "field": { "type": "string", "enum": ["sex", "birthYear", "deathYear", "eventYear", "birthPlace", "spouse", "parent"] },
+                  "record": { "type": "string", "description": "The record's side: M or F; a year range as text (1850, 1849-1851, -1850, 1850-), the event's for deathYear and eventYear; the stated birth place; or the stated spouse's or parent's name." },
+                  "tree": { "type": "string", "description": "The tree's side in the same form: SEX; the BIRT year range (the DEAT, else BURI, range for deathYear); the BIRT place; or every recorded spouse, or parent father first, by display name, joined with \"; \"." }
+                },
+                "required": ["field", "record", "tree"]
+              }
+            }
+          },
           "properties": {
             "persons": {
               "type": "array",
@@ -132,9 +155,23 @@ public sealed class MatchRecordTool
                             },
                             "required": ["relation", "recordName", "treeXref", "treeName"]
                           }
+                        },
+                        "contradictions": { "$ref": "#/$defs/contradictions" },
+                        "anchors": {
+                          "type": "array",
+                          "description": "What the record states that ties this candidate to people already identified, read from matchedKin: A1 for each stated relative matched to the very tree relative the candidate has, then one A2 when there are two or more, then A3 for each stated spouse who agrees in name with the candidate's spouse but was matched to no one. Never A4. Kept under compact.",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "class": { "type": "string", "enum": ["A1", "A2", "A3"] },
+                              "text": { "type": "string" }
+                            },
+                            "required": ["class", "text"]
+                          }
                         }
                       },
-                      "required": ["xref", "name", "score", "matchedKin"]
+                      "required": ["xref", "name", "score", "matchedKin", "contradictions", "anchors"]
                     }
                   },
                   "sameNameSurvey": {
@@ -148,9 +185,10 @@ public sealed class MatchRecordTool
                         "born": { "type": ["string", "null"] },
                         "died": { "type": ["string", "null"] },
                         "outcome": { "type": "string", "enum": ["leading", "candidate", "excluded"] },
-                        "reason": { "type": ["string", "null"], "description": "Why this person is not the match. Null for the leading candidate unless the tree does not hold it as a bound or anchored person's relative of the stated kind." }
+                        "reason": { "type": ["string", "null"], "description": "Why this person is not the match. Null for the leading candidate unless the tree does not hold it as a bound or anchored person's relative of the stated kind." },
+                        "contradictions": { "$ref": "#/$defs/contradictions" }
                       },
-                      "required": ["xref", "name", "reason"]
+                      "required": ["xref", "name", "reason", "contradictions"]
                     }
                   },
                   "potentialNewPerson": { "type": "boolean", "description": "True when no tree person remains viable." },

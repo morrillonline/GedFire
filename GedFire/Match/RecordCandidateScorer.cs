@@ -113,6 +113,14 @@ public sealed class RecordCandidateScorer
         return Math.Abs(born - stated) switch { 0 => 100.0, 1 => 100.0 * 2 / 3, 2 => 100.0 / 3, _ => 0.0 };
     }
 
+    /// <summary>Each stated kin found among <paramref name="indi"/>'s own tree relatives, as <see cref="Score"/> reports them.</summary>
+    public IReadOnlyList<RecordKinMatch> MatchKin(GedIndividual indi, StatedKin kin)
+    {
+        var matchedKin = new List<RecordKinMatch>();
+        if (kin.Any) KinOverlapScore(indi, kin, matchedKin);
+        return matchedKin;
+    }
+
     double KinOverlapScore(GedIndividual indi, StatedKin kin, List<RecordKinMatch> matchedKin)
     {
         var categories = new (string Relation, IReadOnlyList<RecordPersonDescription> Stated, List<GedIndividual> Tree)[]
@@ -132,7 +140,10 @@ public sealed class RecordCandidateScorer
                 stated++;
                 if (BestKinMatch(recordKin, treeKin) is not var (treePerson, similarity)) continue;
                 total += similarity * 100.0;
-                matchedKin.Add(new RecordKinMatch(relation, recordKin.Name, treePerson.Xref, PersonDisplay.FullName(treePerson)));
+                matchedKin.Add(new RecordKinMatch(relation, recordKin.Name, treePerson.Xref, PersonDisplay.FullName(treePerson))
+                {
+                    RecordIndex = kin.IndexOf(recordKin),
+                });
             }
         }
         return stated == 0 ? 0 : total / stated;

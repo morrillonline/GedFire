@@ -41,10 +41,5 @@ public sealed class DealComparison : ICardDeal
         && !(_before.Value.Individuals.TryGetValue(xref, out var was) && NeverMarriedAnswer.IsRecorded(was));
 
     // The scope is judged on the tree the card was dealt from; a person or family the changeset creates held no card.
-    public string? WithheldReason(PointsCard card, string? family)
-    {
-        if (_scope is null || CardTypeExtensions.Parse(card.Class) is not { } cardType) return null;
-        if (!_before.Value.Individuals.TryGetValue(card.Xref, out var person)) return null;
-        return _scope.WithheldReason(person, cardType, family is null ? null : _before.Value.Families.GetValueOrDefault(family));
-    }
+    public string? WithheldReason(PointsCard card, string? family) => _scope?.WithheldReason(_before.Value, card, family);
 }

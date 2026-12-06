@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using GedCore.Policy;
+using GedCore.Validate.Evidence;
+using GedFire.Gen;
 using GedFire.Schemas;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -36,7 +38,12 @@ public sealed class ValidateFindingTool
         "server's document a finding that is ready is also compiled, citing the findings its notes and facts cite, by draft_changeset's own checks, so the " +
         "errors are the ones draft_changeset gives for the same fault and readyToDraft is true exactly when " +
         "draft_changeset compiles that file without error; each record person's xref must name a person. A file with no " +
-        "draft or with draftGaps is not ready, and is an error only with requireDraft. Writes nothing.";
+        "draft or with draftGaps is not ready, and is an error only with requireDraft. Against a document, each finding that is " +
+        "ready also carries warnings: the evidence checks check_plausibility would report on the changeset compiled from that " +
+        "finding alone that need only its own draft and record (GEN511 a birth graded above QUAY 1 from a later record, GEN521 " +
+        "QUAY 0 alone, GEN531-GEN533 a date, place or name no cited text states, GEN571-GEN573 a derived date), with the same " +
+        "codes, severities and commentary clearance, the findings it cites supplied (with findings or inputPath, only the other " +
+        "entries, which carry no record). A finding not ready gets none. Warnings never make a finding invalid. Writes nothing.";
 
     public static readonly string InputSchemaJson = SchemaComposer.Compose("""
         {
@@ -105,9 +112,23 @@ public sealed class ValidateFindingTool
                       "required": ["ref", "at"]
                     }
                   },
-                  "schemaVersion": { "type": "string", "description": "The finding-file (or, for an entry, finding) schema version checked against." }
+                  "schemaVersion": { "type": "string", "description": "The finding-file (or, for an entry, finding) schema version checked against." },
+                  "warnings": {
+                    "type": "array",
+                    "description": "Evidence checks check_plausibility runs that this finding's own draft and record decide (GEN511, GEN521, GEN531-GEN533, GEN571-GEN573), run on the finding alone: only with a document and only when readyToDraft; otherwise empty. Never make the finding invalid.",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": { "type": "string" },
+                        "severity": { "type": "string", "enum": ["Warning", "Info"], "description": "As check_plausibility grades it: Info where commentary on the write explains it." },
+                        "message": { "type": "string", "description": "check_plausibility's message for the same diagnostic, labelled with the finding's own item." }
+                      },
+                      "required": ["code", "severity", "message"]
+                    }
+                  }
                 },
-                "required": ["file", "id", "valid", "errors", "readyToDraft", "draftGaps", "bindings", "schemaVersion"]
+                "required": ["file", "id", "valid", "errors", "readyToDraft", "draftGaps", "bindings", "schemaVersion", "warnings"]
               }
             }
           },
@@ -149,7 +170,6 @@ public sealed class ValidateFindingTool
             return CallToolResults.Error("give findingPaths, or findings or inputPath, not both.");
 
         var model = _session is null ? null : (await _session.GetSnapshotAsync(cancellationToken).ConfigureAwait(false)).Model;
-        var validator = new FindingValidator(model, _policy, requireDraft);
         IReadOnlyList<FindingValidation> results;
         if (hasPaths)
         {
@@ -157,6 +177,7 @@ public sealed class ValidateFindingTool
                 return CallToolResults.Error(error!);
             if (names.Count == 0) return CallToolResults.Error("findingPaths must name at least one finding file.");
             var batch = FindingBatch.Read(names);
+            var validator = Validator(model, requireDraft, batch.Records);
             results = [.. batch.Files.Select(file => validator.Validate(file, batch.Citable))];
         }
         else
@@ -165,12 +186,17 @@ public sealed class ValidateFindingTool
                 return CallToolResults.Error(error!);
             if (entries.ValueKind != JsonValueKind.Array || entries.GetArrayLength() == 0)
                 return CallToolResults.Error("give findingPaths, findings or inputPath: a non-empty array of finding entries or files.");
-            results = validator.ValidateEntries(entries);
+            results = Validator(model, requireDraft, new Dictionary<string, JsonElement>()).ValidateEntries(entries);
         }
 
         return CallToolResults.Success(
             new ValidateFindingResult(results.All(r => r.Valid), model is not null, results), CallToolResults.JsonOptions);
     }
+
+    // The evidence checks need the document itself, so they run only with one.
+    FindingValidator Validator(GedModel? model, bool requireDraft, IReadOnlyDictionary<string, JsonElement> records) =>
+        new(model, _policy, requireDraft,
+            model is null || _session is null ? null : new FindingEvidence(_session.DocumentPath, _policy?.EvidenceOptions ?? EvidenceOptions.None, records));
 
     static bool IsAbsent(JsonElement element) => element.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null;
 }

@@ -6,6 +6,6 @@
     "target": { "xref": "@I1@", "card": "enrich-death" },
     "facts": [ { "record": "@I1@", "fact": "BURI", "date": "2 MAR 1877", "place": "Larkspur, Fictional County", "quay": 3 } ]
   },
-  "argument": { "anchors": ["The register's only Ezra Quillfeather."], "difficulty": "low" },
+  "argument": { "anchors": ["The register's only Ezra Quillfeather."], "identity": "find_person found one Ezra Quillfeather.", "difficulty": "low" },
   "meta": { "status": "new", "anything": [1, 2] }
 }

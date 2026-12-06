@@ -1,7 +1,8 @@
 namespace GedCore.Contract;
 
 /// <summary>The JSON type of one changeset field.</summary>
-public enum DialectType { String, Integer, Boolean, Object, StringArray, ObjectArray }
+/// <summary>A field's JSON type. <see cref="StringOrObjectArray"/> is an array whose each entry is a string or an object of the field's shape.</summary>
+public enum DialectType { String, Integer, Boolean, Object, StringArray, ObjectArray, StringOrObjectArray }
 
 /// <summary>One field of a changeset object. An object or object array names the shape it holds.</summary>
 public sealed record DialectField(string Name, DialectType Type, string Description)
@@ -34,7 +35,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "4.1";
+    public const string SchemaVersion = "4.2";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -322,18 +323,37 @@ public static class ChangesetDialect
         ]),
         new("argument", "A finding's identity argument.",
         [
-            Strs("anchors", "Why him: the anchoring facts."),
+            new("anchors", DialectType.StringOrObjectArray, "Why him: the anchoring facts, each a sentence or a classed anchor.") { Shape = "anchor" },
             Str("identity", "How the identity was resolved."),
             Objs("exclusions", "exclusion", "One entry per excluded rival."),
             Str("cautions", "Conflicts weighed."),
             Enum("difficulty", "How hard the identity was.", "low", "medium", "high"),
         ]),
+        new("anchor", "One classed anchor.",
+        [
+            new("class", DialectType.String, "A1 a stated relationship to a matched person; A2 the household maps onto a known family; A3 a spouse's name matches, with one party known; A4 name, place and date alone.")
+            {
+                Required = true, Values = ["A1", "A2", "A3", "A4"],
+            },
+            Str("text", "The anchor sentence.", required: true),
+            Str("finding", "The finding whose record states the anchor, when it is not this finding."),
+        ]),
         new("exclusion", "One excluded rival.",
         [
             Str("name", "The rival's name."),
             Str("xref", "The rival's xref."),
+            Obj("contradiction", "contradiction", "The fact that excludes the rival, as match_record reports it."),
             Str("fact", "The fact that excludes the rival."),
             Str("finding", "The finding that shows it."),
+        ]),
+        new("contradiction", "A fact of the rival's tree record that conflicts with what the record states.",
+        [
+            new("field", DialectType.String, "The fact compared.")
+            {
+                Required = true, Values = ["sex", "birthYear", "deathYear", "eventYear", "birthPlace", "spouse", "parent"],
+            },
+            Str("record", "The record's side.", required: true),
+            Str("tree", "The tree's side.", required: true),
         ]),
     ];
 

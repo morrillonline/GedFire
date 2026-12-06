@@ -236,6 +236,7 @@ public static class ChangesetOpsCatalog
             DialectType.Integer => "integer",
             DialectType.Boolean => "boolean",
             DialectType.StringArray => "array of string",
+            DialectType.StringOrObjectArray => $"array of string or {field.Shape}",
             DialectType.Object => $"object ({field.Shape})",
             _ => field.Shape == ChangesetDialect.Op ? "array of op" : $"array of {field.Shape}",
         };

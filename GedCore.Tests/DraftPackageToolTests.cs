@@ -38,6 +38,9 @@ public class DraftPackageToolTests : IDisposable
         0 @I2@ INDI
         1 NAME Hiram /Giedd/
         1 SEX M
+        0 @I3@ INDI
+        1 NAME Gladys /Giedd/
+        1 SEX F
         0 TRLR
         """;
 
@@ -108,14 +111,15 @@ public class DraftPackageToolTests : IDisposable
     {
         string findings = Finding("F-1", "@I1@", "DEAT", "26 Mar 2013").Replace(
             "\"id\": \"F-1\",",
-            "\"id\": \"F-1\", \"argument\": { \"anchors\": [\"Wife of Hiram.\"], \"exclusions\": [ { \"name\": \"Gladys Giedd\", \"xref\": \"@I9@\", \"fact\": \"a death in 1801\", \"finding\": \"F-7\" } ], \"cautions\": \"Spelling varies.\", \"difficulty\": \"high\" },");
+            "\"id\": \"F-1\", \"argument\": { \"anchors\": [\"Wife of Hiram.\", { \"class\": \"A1\", \"text\": \"The record names Hiram as spouse.\" }], \"identity\": \"Two Gladys in the tree.\", \"exclusions\": [ { \"name\": \"Gladys Giedd\", \"xref\": \"@I3@\", \"fact\": \"a death in 1801\", \"finding\": \"F-7\" }, { \"xref\": \"@I3@\", \"contradiction\": { \"field\": \"sex\", \"record\": \"M\", \"tree\": \"F\" } } ], \"cautions\": \"Spelling varies.\", \"difficulty\": \"high\" },");
         string changeset = await Drafted("a.changes.json", findings);
 
         string proposal = Structured(await Call([changeset])).GetProperty("proposalPath").GetString()!;
 
         string markdown = File.ReadAllText(proposal).ReplaceLineEndings("\n");
-        Assert.Contains("#### Why him\n\n- Wife of Hiram.\n", markdown);
-        Assert.Contains("- Gladys Giedd (@I9@) is excluded by a death in 1801 (finding F-7).", markdown);
+        Assert.Contains("#### Why him\n\n- Wife of Hiram.\n- A1 The record names Hiram as spouse.\n", markdown);
+        Assert.Contains("- Gladys Giedd (@I3@) is excluded by a death in 1801 (finding F-7).", markdown);
+        Assert.Contains("- @I3@ is excluded by sex: record M, tree F.", markdown);
         Assert.Contains("#### Conflicts and cautions\n\n- Spelling varies.\n", markdown);
         Assert.Contains("#### Difficulty\n\nhigh\n", markdown);
     }
@@ -124,7 +128,7 @@ public class DraftPackageToolTests : IDisposable
     public async Task AChangesetThatCarriesArguments_StillValidatesAgainstTheDocument()
     {
         string findings = Finding("F-1", "@I1@", "DEAT", "26 Mar 2013").Replace(
-            "\"id\": \"F-1\",", "\"id\": \"F-1\", \"argument\": { \"anchors\": [\"Wife of Hiram.\"] },");
+            "\"id\": \"F-1\",", "\"id\": \"F-1\", \"argument\": { \"anchors\": [\"Wife of Hiram.\"], \"identity\": \"One Gladys in the tree.\" },");
         string changeset = await Drafted("a.changes.json", findings);
 
         var result = Structured(await Call([changeset]));

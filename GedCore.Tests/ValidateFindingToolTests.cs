@@ -164,6 +164,141 @@ public class ValidateFindingToolTests : IDisposable
         Assert.EndsWith(error, Assert.Single(drafted.GetProperty("errors").EnumerateArray()).GetString());
     }
 
+    // A census taken thirty years after the birth it implies, graded as if it recorded the birth.
+    const string LaterRecordBirth = """
+        {
+          "draft": {
+            "id": "F-200",
+            "extract": "Ezra Quillfeather, 30, farmer, born about 1850.",
+            "source": { "name": "Fictional County Register", "locator": "Census 1880, p. 3", "class": "original", "information": "primary" },
+            "target": { "xref": "@I1@", "card": "enrich-birth" },
+            "facts": [ { "record": "@I1@", "fact": "BIRT", "date": "ABT 1850", "quay": 2 } ]
+          },
+          "record": {
+            "persons": [ { "name": "Ezra Quillfeather", "xref": "@I1@", "age": 30 } ],
+            "event": { "date": "1880", "type": "census" }
+          }
+        }
+        """;
+
+    [Fact]
+    public async Task AFindingReadyToDraft_CarriesTheEvidenceWarningsCheckPlausibilityGivesItsChangeset()
+    {
+        var session = _sessions.Open(Ged, out string gedPath);
+        string path = Path.Combine(_dir, "F-200.json");
+        File.WriteAllText(path, LaterRecordBirth);
+
+        var validated = Structured(await new ValidateFindingTool(session, new ToolGate()).HandleAsync(Paths(false, path), CancellationToken.None));
+        var finding = validated.GetProperty("findings")[0];
+        Assert.True(finding.GetProperty("valid").GetBoolean(), finding.ToString());
+        var warning = Assert.Single(finding.GetProperty("warnings").EnumerateArray(), w => w.GetProperty("code").GetString() == "GEN511");
+        Assert.Equal("Warning", warning.GetProperty("severity").GetString());
+
+        string changeset = Path.Combine(_dir, "changeset.json");
+        var drafted = Structured(await new DraftChangesetTool(session, new ToolGate()).HandleAsync(
+            new DraftChangesetArguments(default, default, Arg(JsonSerializer.Serialize(new[] { path })), Arg(JsonSerializer.Serialize(changeset)), default),
+            CancellationToken.None));
+        Assert.True(drafted.GetProperty("success").GetBoolean(), drafted.ToString());
+        var checkedChangeset = Structured(await new CheckPlausibilityTool(gedPath, new ToolGate()).HandleAsync(
+            changeset, "all", default, Arg(JsonSerializer.Serialize(new[] { path })), CancellationToken.None));
+        var plausibility = Assert.Single(checkedChangeset.GetProperty("diagnostics").EnumerateArray(), d => d.GetProperty("code").GetString() == "GEN511");
+        Assert.Equal(plausibility.GetProperty("message").GetString(), warning.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task AFindingNotReady_OrWithoutADocument_CarriesNoWarnings()
+    {
+        string path = Path.Combine(_dir, "F-200.json");
+        File.WriteAllText(path, LaterRecordBirth.Replace("\"draft\": {", "\"draftGaps\": [\"the birth place\"],\n  \"draft\": {"));
+
+        var notReady = Structured(await new ValidateFindingTool(_sessions.Open(Ged), new ToolGate()).HandleAsync(Paths(false, path), CancellationToken.None));
+        File.WriteAllText(path, LaterRecordBirth);
+        var noDocument = Structured(await new ValidateFindingTool(null, new ToolGate()).HandleAsync(Paths(false, path), CancellationToken.None));
+
+        Assert.False(notReady.GetProperty("findings")[0].GetProperty("readyToDraft").GetBoolean());
+        Assert.Empty(notReady.GetProperty("findings")[0].GetProperty("warnings").EnumerateArray());
+        Assert.Empty(noDocument.GetProperty("findings")[0].GetProperty("warnings").EnumerateArray());
+    }
+
+    // An Ezra who married Mary, and a younger Ezra, unmarried, whom an 1880 household with a wife rules out by age.
+    const string RivalGed = """
+        0 HEAD
+        1 GEDC
+        2 VERS 7.0
+        0 @I1@ INDI
+        1 NAME Ezra /Quillfeather/
+        1 SEX M
+        1 BIRT
+        2 DATE 1850
+        1 FAMS @F1@
+        0 @I2@ INDI
+        1 NAME Mary /Quillfeather/
+        1 SEX F
+        1 FAMS @F1@
+        0 @I3@ INDI
+        1 NAME Ezra /Quillfeather/
+        1 SEX M
+        1 BIRT
+        2 DATE 1867
+        0 @F1@ FAM
+        1 HUSB @I1@
+        1 WIFE @I2@
+        0 @S1@ SOUR
+        1 TITL Fictional County Register
+        0 TRLR
+        """;
+
+    static string HouseholdFinding(string argument) => $$"""
+        {
+          "draft": {
+            "id": "F-300",
+            "extract": "Ezra Quillfeather, 30, farmer; Mary, wife.",
+            "source": { "name": "Fictional County Register", "locator": "Census 1880, p. 4", "class": "original", "information": "primary" },
+            "target": { "xref": "@I1@", "card": "biography" },
+            "facts": [ { "record": "@I1@", "fact": "OCCU", "value": "farmer", "quay": 2 } ]
+          },
+          {{argument}}
+          "record": {
+            "persons": [ { "name": "Ezra Quillfeather", "sex": "M", "age": 30 }, { "name": "Mary Quillfeather", "sex": "F" } ],
+            "relationships": [ { "type": "spouse-of", "from": 1, "to": 0 } ],
+            "event": { "date": "1880", "type": "census" }
+          }
+        }
+        """;
+
+    [Fact]
+    public async Task AnArgumentCopiedUnchangedFromMatchRecord_IsValid_AndAStaleContradictionIsNot()
+    {
+        var session = _sessions.Open(RivalGed);
+        string path = Path.Combine(_dir, "F-300.json");
+        File.WriteAllText(path, HouseholdFinding(""));
+        var matched = Structured(await new MatchRecordTool(session, new ToolGate(), GedCore.Matching.NicknameDirectory.LoadEmbedded()).HandleAsync(
+            new MatchRecordArguments(default, default, default, Arg("0")) { FindingPath = Arg(JsonSerializer.Serialize(path)) }, CancellationToken.None));
+        var ezra = matched.GetProperty("persons")[0];
+        var anchors = ezra.GetProperty("candidates")[0].GetProperty("anchors");
+        var rival = ezra.GetProperty("sameNameSurvey").EnumerateArray().Single(s => s.GetProperty("xref").GetString() == "@I3@");
+        var contradiction = rival.GetProperty("contradictions")[0];
+        Assert.Equal("A1", anchors[0].GetProperty("class").GetString());
+        Assert.Equal("birthYear", contradiction.GetProperty("field").GetString());
+
+        string Argument(string tree) => $$"""
+            "argument": {
+              "anchors": {{anchors.GetRawText()}},
+              "identity": "match_record: one Ezra married to Mary.",
+              "exclusions": [ { "xref": "@I3@", "contradiction": {{contradiction.GetRawText().Replace("\"1867\"", tree)}} } ]
+            },
+            """;
+        File.WriteAllText(path, HouseholdFinding(Argument("\"1867\"")));
+        var copied = Structured(await new ValidateFindingTool(session, new ToolGate()).HandleAsync(Paths(true, path), CancellationToken.None));
+        File.WriteAllText(path, HouseholdFinding(Argument("\"1866\"")));
+        var stale = Structured(await new ValidateFindingTool(session, new ToolGate()).HandleAsync(Paths(true, path), CancellationToken.None));
+
+        Assert.True(copied.GetProperty("success").GetBoolean(), copied.ToString());
+        Assert.EndsWith(
+            "argument.exclusions[0].contradiction.tree \"1866\" does not match the tree, which holds \"1867\" for @I3@ birthYear; copy the contradiction from match_record again.",
+            Assert.Single(stale.GetProperty("findings")[0].GetProperty("errors").EnumerateArray()).GetString());
+    }
+
     [Fact]
     public async Task FindingsEntriesMayCiteEachOther()
     {

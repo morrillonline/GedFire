@@ -178,6 +178,16 @@ public static class ChangesetContract
                         if (field.Shape == ChangesetDialect.Op) Op(element, $"{path}[{i}]");
                         else Shape(element, ChangesetDialect.Shape(field.Shape!), $"{path}[{i}]");
                     break;
+                case DialectType.StringOrObjectArray:
+                    if (value.ValueKind != JsonValueKind.Array)
+                    {
+                        Errors.Add($"{path}: must be an array");
+                        break;
+                    }
+                    foreach (var (element, i) in value.EnumerateArray().Select((e, i) => (e, i)))
+                        if (element.ValueKind == JsonValueKind.Object) Shape(element, ChangesetDialect.Shape(field.Shape!), $"{path}[{i}]");
+                        else if (element.ValueKind != JsonValueKind.String) Errors.Add($"{path}[{i}]: must be a string or an object");
+                    break;
             }
         }
 

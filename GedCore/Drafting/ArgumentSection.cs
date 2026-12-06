@@ -18,7 +18,7 @@ internal static class ArgumentSection
         var arguments = findings.Select(f => f.TryGetProperty("argument", out var a) && a.ValueKind == JsonValueKind.Object ? a : (JsonElement?)null)
             .OfType<JsonElement>().ToList();
 
-        Section(markdown, "Why him", arguments.SelectMany(a => Strings(a, "anchors")));
+        Section(markdown, "Why him", arguments.SelectMany(Anchors));
         Section(markdown, "Why not others", arguments.SelectMany(Rivals));
         Section(markdown, "Conflicts and cautions", arguments.SelectMany(a => Strings(a, "cautions")));
         markdown.AppendLine("#### Difficulty").AppendLine().AppendLine(HardestOf(arguments)).AppendLine();
@@ -37,6 +37,17 @@ internal static class ArgumentSection
     static string HardestOf(List<JsonElement> arguments) =>
         Difficulties[arguments.Select(a => Array.IndexOf(Difficulties, Text(a, "difficulty")?.ToLowerInvariant())).DefaultIfEmpty(0).Max(rank => Math.Max(0, rank))];
 
+    // A string anchor prints as written; an object anchor as its class, then its sentence.
+    static IEnumerable<string> Anchors(JsonElement argument)
+    {
+        if (!argument.TryGetProperty("anchors", out var anchors) || anchors.ValueKind != JsonValueKind.Array) yield break;
+        foreach (var anchor in anchors.EnumerateArray())
+        {
+            if (anchor.ValueKind == JsonValueKind.String) yield return anchor.GetString()!;
+            else if (Text(anchor, "class") is { } cls && Text(anchor, "text") is { } text) yield return $"{cls} {text}";
+        }
+    }
+
     static IEnumerable<string> Rivals(JsonElement argument)
     {
         foreach (string identity in Strings(argument, "identity")) yield return identity;
@@ -46,10 +57,15 @@ internal static class ArgumentSection
 
     static string Exclusion(JsonElement exclusion)
     {
-        string by = Text(exclusion, "fact") is { } fact ? $" by {fact}" : "";
+        string by = (Text(exclusion, "fact") ?? Contradiction(exclusion)) is { } fact ? $" by {fact}" : "";
         string finding = Text(exclusion, "finding") is { } id ? $" (finding {id})" : "";
         return $"{Who(exclusion) ?? "A rival"} is excluded{by}{finding}.";
     }
+
+    static string? Contradiction(JsonElement exclusion) =>
+        exclusion.TryGetProperty("contradiction", out var c) && c.ValueKind == JsonValueKind.Object
+            ? $"{Text(c, "field")}: record {Text(c, "record")}, tree {Text(c, "tree")}"
+            : null;
 
     static string? Who(JsonElement node) => (Text(node, "name"), Text(node, "xref")) switch
     {

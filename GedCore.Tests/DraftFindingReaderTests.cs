@@ -91,10 +91,10 @@ public class DraftFindingReaderTests
     [Fact]
     public void AnArgument_IsCarriedOnTheFindingAsGiven()
     {
-        var (findings, errors) = Read($$"""[{{Valid.Replace("\"id\": \"F-1\",", "\"id\": \"F-1\", \"argument\": { \"anchors\": [\"Born in Salem.\"], \"difficulty\": \"low\" },")}}]""");
+        var (findings, errors) = Read($$"""[{{Valid.Replace("\"id\": \"F-1\",", "\"id\": \"F-1\", \"argument\": { \"anchors\": [\"Born in Salem.\"], \"identity\": \"One match.\", \"difficulty\": \"low\" },")}}]""");
 
         Assert.Empty(errors);
-        Assert.Equal("""{"anchors":["Born in Salem."],"difficulty":"low"}""", Assert.Single(findings).Argument!.ToJsonString());
+        Assert.Equal("""{"anchors":["Born in Salem."],"identity":"One match.","difficulty":"low"}""", Assert.Single(findings).Argument!.ToJsonString());
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class DraftFindingReaderTests
     [Fact]
     public void AnInvalidArgument_IsRejectedByItsPath()
     {
-        var (findings, errors) = Read($$"""[{{Valid.Replace("\"id\": \"F-1\",", "\"id\": \"F-1\", \"argument\": { \"difficulty\": \"easy\" },")}}]""");
+        var (findings, errors) = Read($$"""[{{Valid.Replace("\"id\": \"F-1\",", "\"id\": \"F-1\", \"argument\": { \"anchors\": [\"Born in Salem.\"], \"identity\": \"One match.\", \"difficulty\": \"easy\" },")}}]""");
 
         Assert.Empty(findings);
         Assert.Contains("findings[0].argument.difficulty must be one of low, medium, high.", Assert.Single(errors));

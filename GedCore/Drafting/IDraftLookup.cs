@@ -45,8 +45,24 @@ public interface IFamilyRecords
     IReadOnlyList<string> FamiliesOfCouple(string partner, string otherPartner) => [];
 }
 
+/// <summary>What the document holds that an identity argument is checked against.</summary>
+public interface IIdentityEvidence
+{
+    /// <summary>Whether the xref is a family record; null when the lookup cannot say.</summary>
+    bool? IsFamily(string xref) => null;
+
+    /// <summary>
+    /// The tree's side of a contradiction on <paramref name="field"/> for the person, written as match_record writes it, as
+    /// <see cref="HeldValue.Value"/> (null when the tree holds none); null when the lookup cannot say.
+    /// </summary>
+    HeldValue? ContradictionValue(string person, string field) => null;
+}
+
+/// <summary>A value the document holds; <see cref="Value"/> is null when it holds none.</summary>
+public sealed record HeldValue(string? Value);
+
 /// <summary>Everything a draft needs to know about the document it will be applied to.</summary>
-public interface IDraftLookup : ISourceCatalog, IPersonNames, IRecordHistory, IFamilyRecords, GedCore.Apply.IExistingRelatives
+public interface IDraftLookup : ISourceCatalog, IPersonNames, IRecordHistory, IFamilyRecords, IIdentityEvidence, GedCore.Apply.IExistingRelatives
 {
     /// <summary>Whether the document holds a record with this xref; null when the lookup cannot say.</summary>
     bool? HasRecord(string xref) => null;

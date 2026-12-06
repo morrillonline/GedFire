@@ -32,6 +32,7 @@ internal static class DraftChecks
             RepeatableFacts.Errors(findings, lookup),
             SpouseFamilies.Errors(findings, lookup),
             FamilyEventPlacement.Errors(findings, lookup),
+            ArgumentRules.Errors(findings, lookup),
         ];
         return rules.SelectMany(rule => rule);
     }
