@@ -21,6 +21,7 @@ internal sealed class CitationBuilder(SourcePlan sources, CitableFindings citabl
             if (byKey.Key.ReplacesPage is not null) citation["replacesPage"] = byKey.Key.ReplacesPage;
             citation["dataText"] = string.Join(" … ", extracts);
             citation["quay"] = byKey.Key.Quay;
+            citation["findings"] = new JsonArray([.. byKey.Select(c => c.Finding.Id).Distinct().Select(id => (JsonNode)id)]);
             result[byKey.Key] = citation;
         }
 

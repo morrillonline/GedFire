@@ -31,6 +31,15 @@ public static class NameAgreement
     public static string Display(string? name) =>
         string.Join(' ', (name ?? "").Replace("/", " ").Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
+    /// <summary>Whether two given-name words are the same name once abbreviations are expanded: Wm and William.</summary>
+    public static bool SameGivenName(string word, string other) => Expand(word) == Expand(other);
+
+    static string Expand(string word)
+    {
+        string normalized = PersonNameNormalizer.Normalize(word);
+        return Abbreviations.GetValueOrDefault(normalized, normalized);
+    }
+
     static bool IsWord(string given) => given.Length > 1 && !UnknownName.IsPlaceholder(given);
 
     // A name with no slashes takes its last word as the surname.

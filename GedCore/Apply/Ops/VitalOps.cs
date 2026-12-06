@@ -147,6 +147,10 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
         NodeBuilder.InsertFact(target, fact);
         state.Mutated();
         state.Touch(target);
+        state.FactWritten(new JournaledFact(state.CurrentItem, state.CurrentOp ?? this, target.Xref!, Fact, fact, citations)
+        {
+            WrittenDate = Value.Date, WrittenPlace = Value.Place, WrittenValue = Value.Text,
+        });
         log.Add($"{LogContext}: created" + string.Concat(citations.Select(c => $"; {NodeBuilder.DescribeCitation(c)}")));
     }
 
@@ -189,6 +193,7 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
                             IReadOnlyList<Citation> citations, List<string> log, FactUpdate style)
     {
         var updates = PendingValueUpdates(existingFact);
+        var removed = updates.Count > 0 && ReplacedCitations == "drop" ? HeldCitations(existingFact) : [];
         string? disposition = updates.Count > 0
             ? NodeBuilder.DisposeCitations(state, target, existingFact, ReplacedCitations)
             : null;
@@ -201,6 +206,7 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
                 state.Advisories.Add(new GedDiagnostic(GedDiagnosticSeverity.Warning, SpecificityLoss.Code,
                     $"{update.LessSpecific}; {SpecificityLoss.Advice}", target.Xref, Fact));
         }
+        state.FactWritten(Updated(state, target, existingFact, citations, updates, removed));
 
         var changes = updates.Select(u => u.Description).ToList();
         if (disposition is not null) changes.Add(disposition);
@@ -213,7 +219,24 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
             : $"{LogContext}: no-op (already matches)");
     }
 
-    private sealed record ValueUpdate(string Description, bool Replaces, Action Write, string? LessSpecific = null);
+    // The journal entry of an update: only the fields it wrote, and the citations it removed.
+    private JournaledFact Updated(ApplyState state, GedRecord target, GedRecord fact, IReadOnlyList<Citation> citations,
+                                  List<ValueUpdate> updates, List<RemovedCitation> removed) =>
+        new(state.CurrentItem, state.CurrentOp ?? this, target.Xref!, Fact, fact, citations)
+        {
+            WrittenDate = updates.Any(u => u.Field == "DATE") ? Value.Date : null,
+            WrittenPlace = updates.Any(u => u.Field == "PLAC") ? Value.Place : null,
+            WrittenValue = updates.Any(u => u.Field == "VALUE") ? Value.Text : null,
+            Removed = removed,
+            Replaced = updates.Any(u => u.Replaces) ? string.Join("; ", updates.Where(u => u.Replaces).Select(u => u.Description)) : null,
+            LessSpecific = updates.Any(u => u.LessSpecific is not null),
+        };
+
+    private sealed record ValueUpdate(string Field, string Description, bool Replaces, Action Write, string? LessSpecific = null);
+
+    private static List<RemovedCitation> HeldCitations(GedRecord fact) =>
+        [.. fact.ChildrenByTag("SOUR").Select(c => new RemovedCitation(
+            c.Value, c.FirstChild("PAGE")?.Value, int.TryParse(c.FirstChild("QUAY")?.Value, out int quay) ? quay : null))];
 
     /// <summary>
     /// Compare each requested value field against the fact and return the
@@ -228,7 +251,7 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
     {
         var updates = new List<ValueUpdate>();
         if (Value.Text is not null && fact.Value != GedRecord.EscapeAtSign(Value.Text))
-            updates.Add(new($"value '{fact.PayloadValue}' → '{Value.Text}'",
+            updates.Add(new("VALUE", $"value '{fact.PayloadValue}' → '{Value.Text}'",
                             !string.IsNullOrEmpty(fact.Value),
                             () => fact.SetValue(GedRecord.EscapeAtSign(Value.Text))));
         if (Value.Date is not null &&
@@ -251,10 +274,10 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
     {
         var node = fact.FirstChild(tag);
         if (node is null)
-            return new($"{tag} added '{requested}'", false,
+            return new(tag, $"{tag} added '{requested}'", false,
                 () => NodeBuilder.InsertEventDetail(fact, NodeBuilder.NewNode(fact.Level + 1, tag, requested)));
         if (node.Value == requested) return null;
-        return new($"{tag} '{node.Value}' → '{requested}'", true, () => node.SetValue(requested),
+        return new(tag, $"{tag} '{node.Value}' → '{requested}'", true, () => node.SetValue(requested),
             isLessSpecific(node.Value, requested)
                 ? $"{Fact} {tag} '{node.Value}' replaced with less specific '{requested}'"
                 : null);

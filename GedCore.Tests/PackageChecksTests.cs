@@ -28,6 +28,31 @@ public class PackageChecksTests
 
     static string People(string xref, string name) => $$"""[ { "xref": "{{xref}}", "name": "{{name}}" } ]""";
 
+    // ---- one value per fact (GEN543, a warning) ----
+
+    static IReadOnlyList<string> Warnings(params string[] changesets) =>
+        PackageChecks.Warnings([.. changesets.Select((json, i) => new PackageChangeset(i + 1, json))], new FakeSources());
+
+    static string Born(string record, string date) =>
+        $$"""{ "op": "createOrUpdateVital", "record": "{{record}}", "fact": "BIRT", "date": "{{date}}" }""";
+
+    [Fact]
+    public void TwoItemsWritingContradictingBirthDates_AreWarnedNamingBoth()
+    {
+        string warning = Assert.Single(Warnings(Changeset(Born("@I1@", "12 JUL 1880")), Changeset(Born("@I1@", "24 JUL 1880"))));
+
+        Assert.StartsWith("GEN543: changeset 1 item 1 and changeset 2 item 1 write BIRT 12 JUL 1880 and BIRT 24 JUL 1880 on @I1@", warning);
+        Assert.Empty(Check([Changeset(Born("@I1@", "12 JUL 1880")), Changeset(Born("@I1@", "24 JUL 1880"))]));
+    }
+
+    [Fact]
+    public void TwoItemsWritingConsistentBirthDates_AreNotWarned() =>
+        Assert.Empty(Warnings(Changeset(Born("@I1@", "1880")), Changeset(Born("@I1@", "12 JUL 1880"))));
+
+    [Fact]
+    public void OnePlaceholderInTwoChangesets_IsTwoRecords() =>
+        Assert.Empty(Warnings(Changeset(Born("@NewI1@", "12 JUL 1880")), Changeset(Born("@NewI1@", "24 JUL 1880"))));
+
     // ---- one grade per extract ----
 
     [Fact]

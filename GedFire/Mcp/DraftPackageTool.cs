@@ -37,7 +37,9 @@ public sealed class DraftPackageTool
         "against this server's document, or that carries no findings, fails the call with its errors named, and " +
         "nothing is written; fix the findings and draft the changeset again. The changesets are also checked together, " +
         "and the call fails naming both items when two items grade one source, page and extract at different QUAYs, " +
-        "when two new people share a first given name and surname (declare a truly distinct pair in sameNamePeople). The result reports the proposal's " +
+        "when two new people share a first given name and surname (declare a truly distinct pair in sameNamePeople). Two items that write " +
+        "contradicting dates or places on one birth, christening, death, burial, cremation or marriage are listed in warnings (GEN543), " +
+        "which never refuse the package. The result reports the proposal's " +
         "path and each changeset it presents, with the sha256 of the exact bytes presented. An existing proposal " +
         "file is replaced only when overwrite is true. Reads the document, writes nothing to it.";
 
@@ -107,9 +109,10 @@ public sealed class DraftPackageTool
                 "required": ["number", "path", "sha256", "success", "errors"]
               }
             },
-            "errors": { "type": "array", "items": { "type": "string" }, "description": "Problems not tied to one changeset's validation: a rule that spans the package's items (one QUAY per source, page and extract; one name per new person), each naming both items and the cure; a changeset that carries no findings; or the proposal file that could not be written." }
+            "errors": { "type": "array", "items": { "type": "string" }, "description": "Problems not tied to one changeset's validation: a rule that spans the package's items (one QUAY per source, page and extract; one name per new person), each naming both items and the cure; a changeset that carries no findings; or the proposal file that could not be written." },
+            "warnings": { "type": "array", "items": { "type": "string" }, "description": "What the reviewer should see across the package's items, never a reason to refuse it: GEN543, two items that write contradicting dates or places on one single-valued fact (BIRT, CHR, DEAT, BURI, CREM or MARR) of one record, naming both items." }
           },
-          "required": ["success", "proposalPath", "proposalSha256", "changesets", "errors"]
+          "required": ["success", "proposalPath", "proposalSha256", "changesets", "errors", "warnings"]
         }
         """;
 
@@ -159,8 +162,9 @@ public sealed class DraftPackageTool
             changesets.Add(Check(index, path, ready, read, cancellationToken));
         }
 
-        var errors = new List<string>(PackageChecks.Check(
-            read, new DocumentSources(() => GedReader.ReadFile(_documentPath)), new PackageOptions(request.SameNamePeople)));
+        var sources = new DocumentSources(() => GedReader.ReadFile(_documentPath));
+        var errors = new List<string>(PackageChecks.Check(read, sources, new PackageOptions(request.SameNamePeople)));
+        var warnings = PackageChecks.Warnings(read, sources);
         string? proposalPath = null;
         string? proposalSha = null;
         if (changesets.All(c => c.Success) && errors.Count == 0)
@@ -171,7 +175,7 @@ public sealed class DraftPackageTool
         }
 
         return CallToolResults.Success(
-            new DraftPackageResult(proposalPath is not null && errors.Count == 0, proposalPath, proposalSha, changesets, errors),
+            new DraftPackageResult(proposalPath is not null && errors.Count == 0, proposalPath, proposalSha, changesets, errors) { Warnings = warnings },
             CallToolResults.JsonOptions);
     }
 
@@ -317,4 +321,8 @@ public sealed record DraftPackageArguments(JsonElement ChangesetPaths, JsonEleme
 public sealed record PackageChangesetResult(int Number, string Path, string? Sha256, bool Success, IReadOnlyList<string> Errors);
 
 public sealed record DraftPackageResult(
-    bool Success, string? ProposalPath, string? ProposalSha256, IReadOnlyList<PackageChangesetResult> Changesets, IReadOnlyList<string> Errors);
+    bool Success, string? ProposalPath, string? ProposalSha256, IReadOnlyList<PackageChangesetResult> Changesets, IReadOnlyList<string> Errors)
+{
+    /// <summary>What the reviewer should see across the package's items; never a reason to refuse it.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+}

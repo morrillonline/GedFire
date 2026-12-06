@@ -155,13 +155,17 @@ public static class ChangesetApplier
             }
             foreach (var item in selectedItems)
             {
-                state.BeginItem();
+                state.BeginItem(item.Number);
+                int mutationsBefore = state.Mutations;
                 SharedSourceCopier.PrepareItem(state, item, result.Log);
                 foreach (var op in item.Ops)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    state.CurrentOp = op;
                     op.Apply(state, result.Log);
                 }
+                state.CurrentOp = null;
+                if (state.Mutations == mutationsBefore) state.Journal.UnchangedItems.Add(item.Number);
                 result.Log.Add($"item {item.Number}: applied ({item.Target})");
             }
             ApplyFamsBackLinks(state, result.Log);
@@ -176,6 +180,10 @@ public static class ChangesetApplier
             result.Errors.Add($"apply-time invariant violated: {ex.Message}");
             return result;
         }
+
+        result.Journal = state.Journal;
+        state.Journal.Minted = state.MintedXrefs;
+        result.Applied = doc;
 
         if (state.Mutations == 0)
         {
@@ -495,4 +503,10 @@ public sealed class ApplyResult
 
     /// <summary>The document as the run left it in memory, written or not; null when <see cref="Changes"/> is <see cref="TreeChanges.None"/>.</summary>
     public GedDocument? After { get; internal set; }
+
+    /// <summary>What each item wrote; null when validation failed before the in-memory apply ran.</summary>
+    internal ApplyJournal? Journal { get; set; }
+
+    /// <summary>The document the in-memory apply left, also when it changed nothing; null when it never ran.</summary>
+    internal GedDocument? Applied { get; set; }
 }

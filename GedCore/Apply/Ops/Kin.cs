@@ -23,7 +23,14 @@ internal static class Kin
         NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "NAME", p.Name!));
         if (p.Sex is not null) NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "SEX", p.Sex));
         foreach (var f in p.Facts)
-            NodeBuilder.Attach(rec, NodeBuilder.EventNode(1, f.Fact, f.Value, f.Citations, f.Substructures));
+        {
+            var fact = NodeBuilder.EventNode(1, f.Fact, f.Value, f.Citations, f.Substructures);
+            NodeBuilder.Attach(rec, fact);
+            state.FactWritten(new JournaledFact(state.CurrentItem, state.CurrentOp!, realXref, f.Fact, fact, f.Citations)
+            {
+                WrittenDate = f.Value?.Date, WrittenPlace = f.Value?.Place, WrittenValue = f.Value?.Text, NewPerson = p.Xref,
+            });
+        }
         NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "UID", Guid.NewGuid().ToString()));
         state.AddRecord("INDI", rec);
         log.Add($"created person {realXref} ({p.Name})");
@@ -136,6 +143,7 @@ internal static class Kin
             NodeBuilder.Attach(fam, NodeBuilder.NewNode(1, tag, xref), at);
             state.Mutated();
             state.Touch(fam);
+            state.LinkAdded(fam, tag, xref);
             return $"{tag} {xref} added";
         }
 
@@ -143,6 +151,7 @@ internal static class Kin
         slot.SetValue(xref);
         state.Mutated();
         state.Touch(fam);
+        state.LinkAdded(fam, tag, xref);
         RemoveFamsBackLink(state, replaced, fam.Xref!);
         return $"{tag} {replaced} → {xref} (replaced; {replaced} FAMS removed)";
     }
@@ -161,6 +170,7 @@ internal static class Kin
                            at: anchor < 0 ? null : anchor);
         state.Mutated();
         state.Touch(fam);
+        state.LinkAdded(fam, "CHIL", childXref);
         return $"CHIL {childXref} added";
     }
 

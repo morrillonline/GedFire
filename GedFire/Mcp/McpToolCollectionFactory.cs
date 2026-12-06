@@ -36,7 +36,7 @@ public static class McpToolCollectionFactory
             s => new ApplyChangesetTool(s.DocumentPath, s.Gate, s.ReadOnly, s.Policy).ToMcpServerTool()),
         new(new(CheckPlausibilityTool.ToolName, CheckPlausibilityTool.Description,
                 CheckPlausibilityTool.InputSchemaJson, CheckPlausibilityTool.OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent),
-            s => new CheckPlausibilityTool(s.DocumentPath, s.Gate).ToMcpServerTool()),
+            s => new CheckPlausibilityTool(s.DocumentPath, s.Gate, s.Policy).ToMcpServerTool()),
         new(new(DateCalcTool.ToolName, DateCalcTool.Description,
                 DateCalcTool.InputSchemaJson, DateCalcTool.OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent),
             Standalone: gate => new DateCalcTool(gate).ToMcpServerTool()),

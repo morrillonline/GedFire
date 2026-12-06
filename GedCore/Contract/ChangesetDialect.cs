@@ -34,7 +34,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "4.0";
+    public const string SchemaVersion = "4.1";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -242,6 +242,7 @@ public static class ChangesetDialect
             Str("dataText", "The verbatim extract."),
             new("quay", DialectType.Integer, "The GEDCOM QUAY assessment, 0 to 3.") { Minimum = 0, Maximum = 3 },
             Str("commentary", "A sentence or two of the author's own comment on what this source says, written as the citation's NOTE and printed after the source in the footnote. Required, and the only field, when source is @VOID@."),
+            Strs("findings", "The ids of the findings this citation was drafted from, each an entry of the changeset's findings table; draft_changeset writes it on every citation it drafts from a finding. check_plausibility reads each finding's extract and record through it. Read from the changeset only; nothing extra is written to the file.") with { MinItems = 1 },
         ]),
         new("marriage", "The MARR fact a createOrUpdateSpouse writes on the family.",
         [

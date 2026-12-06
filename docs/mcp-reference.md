@@ -485,7 +485,8 @@ a biography note; 2.0
 tightened date, tag, excerpt, grade and sex rules), `finding-file` 4.4 (embeds
 `finding` 4.4; 2.0 refused unknown keys and a mismatched `draft.id`),
 `record` 1.2 (documents `match_record`'s `weak` verdict; 1.1 added optional
-`persons[].xref`), `argument` 1.0, `changeset` 4.0 (breaking: `note` always names an
+`persons[].xref`), `argument` 1.0, `changeset` 4.1 (a citation takes `findings`, the ids
+of the findings-table entries it was drafted from; 4.0, breaking: `note` always names an
 existing note by its exact text and `text` is always new text, so `createOrUpdateNote`
 takes `note` where it took `match`, `deleteNote` takes `note` where it took `text`,
 `createOrUpdateSpouse` takes `familyNote` where it took `note`, and `mergePerson` takes
@@ -507,7 +508,7 @@ legacy shape, including the `schemaVersion` key; 1.1 let `createOrUpdateParent` 
 `notDuplicateOf`), `cards` 1.1 (a new-child card takes `family`),
 `changeset-report` 2.1 (a `closed` or `notClosed` entry of `pointsPreview`
 repeats the card's `family`; 2.0 dropped `warnings`) and
-`draft-report` 4.0 (embeds `changeset` 4.0; 3.0 dropped the `verification-note`
+`draft-report` 4.1 (embeds `changeset` 4.1; 3.0 dropped the `verification-note`
 decision kind). A schema
 document states structure only. `validate_finding` is the full check. In its default
 strict mode, ajv rejects the `x-schemaVersion` annotation. Register it with
@@ -534,7 +535,10 @@ proceeding.
 
 Findings for one target become one item. The compiler reuses existing sources
 or creates one per collection and author. It merges extracts by source, page,
-and grade into citation `dataText`, and copies the locator into `page`.
+and grade into citation `dataText`, and copies the locator into `page`. Each
+citation it drafts from a finding names that finding's id in `findings` (several
+ids when it joins findings of one source and page), so `check_plausibility` can
+read the citation against the finding's extract and record.
 
 Source-title matching ignores case and punctuation. It also drops a trailing
 ` - <person name>` segment without digits. Keep record-specific details in
@@ -878,6 +882,12 @@ cure, and no proposal is written while one stands:
   refused as one person named two ways, unless declared in `sameNamePeople`.
   A placeholder names a person only within its own changeset.
 
+One cross-item check only warns: two items that write contradicting dates or
+places on one single-valued fact (BIRT, CHR, DEAT, BURI, CREM or MARR) of one
+record are listed in `warnings` as GEN543, naming both items. The proposal is
+still written; keep one value, cite both records on it, and explain the choice
+in commentary.
+
 Each numbered item presents its cited findings, extracts, source and
 information classes, grades, and supplied identity arguments:
 *Why him*, *Why not others*, *Conflicts and cautions*, and *Difficulty*.
@@ -895,6 +905,13 @@ unknown keys stop startup. See the [complete example](policy.example.json).
 | `bannedPhrases` | Reject case-insensitive phrases in note text or citation pages. |
 | `bannedPatterns` | Reject regular-expression matches in note text or citation pages. |
 | `deathPlaceEvidence` | Require a death-place citation whose page or `dataText` matches this regular expression. |
+| `sourceTitleScope` | `"collection"`: `check_plausibility` warns (GEN583) when a new source's title names a person the citing item writes, or a single year, so the record belongs in the citation's page. |
+| `noteEventWords` | An object from a GEDCOM tag to a regular expression, such as `{"BIRT": "\\b(born\|birth)\\b"}`: `check_plausibility` warns (GEN593) when a note matches the words of a tag its record does not hold. |
+| `requireDate` | GEDCOM tags, such as `["BURI"]`, that `check_plausibility` expects every written fact to date (GEN601), beyond CENS and RESI. |
+
+Any other value of `sourceTitleScope`, a `noteEventWords` entry that is not a
+valid regular expression, and a `requireDate` or `noteEventWords` key that is
+not a GEDCOM tag stop startup as an unknown key does.
 
 A policy file that still holds the retired `verificationNote` key stops
 startup with a message to delete it: GedFire no longer writes or requires
@@ -1028,7 +1045,7 @@ both are generated from the table the validator reads, so they cannot drift.
 `draft_changeset` writes only this form.
 
 - A changeset carries no version. The published schema is versioned instead
-  (`x-schemaVersion`, now 4.0). A `schemaVersion` key left by an earlier
+  (`x-schemaVersion`, now 4.1). A `schemaVersion` key left by an earlier
   release is refused as an unknown field; draft such a changeset again with
   `draft_changeset`.
 - Every object takes only the fields the contract defines: the envelope,
@@ -1070,7 +1087,11 @@ full path and the fix; nothing is read leniently and results carry no warnings:
   very value the op corrects;
 - a value outside the limits the contract declares for its field: an
   enumerated field such as `sex`, `mode`, `keep` or `role`, a `quay` outside
-  0 to 3, a malformed xref, and an empty `files` or required `citations` array;
+  0 to 3, a malformed xref, and an empty `files`, required `citations` or
+  citation `findings` array;
+- a citation `findings` id that names no entry of the changeset's findings
+  table (`items[0].ops[0].citations[0].findings[0]: "F-9" names no entry of the
+  changeset's findings table`);
 - a field of the wrong type, a missing required field, and an unknown op.
 
 ## Changeset application
@@ -1084,6 +1105,7 @@ file holds (a place that is a suffix of the held hierarchy; a year, or a month
 and year, for a fuller date inside it) — a warning only, since losing
 specificity is not recommended except when correcting an error. A conflicting
 or more detailed replacement is not flagged, and nothing is blocked.
+`check_plausibility` also runs the [evidence checks](#evidence-checks).
 `validate_document` checks whole-file
 GEDCOM 7 conformance separately; `warningsAsErrors` promotes warnings. It
 reports every `DATE` or `SDATE` that is not a GEDCOM 7 date as an error
@@ -1147,6 +1169,56 @@ See the [synthetic changeset fixtures](../GedCore.Tests/TestData/Changesets)
 for examples of relationships, notes, media, deletion, and merges.
 Calling apply does not prove that anyone approved the selected items; see
 [review permissions](../README.md#what-you-and-your-client-control).
+
+### Evidence checks
+
+`check_plausibility` compares each write of the selected items with the text
+and records it cites, so the reviewer can spend the review on identity and on
+what the commentary says. Pass `findingPaths`, the finding files the changeset
+was drafted from: each citation's `findings` then names the extracts and
+records it is read against. Without them the checks read only each citation's
+`page` and `dataText`, and report GEN500 (Info) once; a finding a citation
+names that no file holds is GEN501.
+
+None of these blocks a changeset or changes `success`. Each is a Warning. A
+check marked *commentary* reports Info instead when a citation of the write
+carries `commentary`: GedFire checks only that the explanation is there, and
+the reviewer judges it. Text comparisons ignore case and diacritics; a word is a
+run of letters or digits.
+
+| Code | Reported when | Commentary |
+|---|---|---|
+| GEN511 | A BIRT cites, at QUAY 2 or 3, a record whose own event is more than a year after the birth. | |
+| GEN521 | A written value, or a new partner or child link, has no citation graded QUAY 1 or better. | |
+| GEN531 | A plain date's year, month or day is stated in no cited text, as a word or in a numeric date such as `6/26-'45`. | yes |
+| GEN532 | A word of three or more letters in a place's first level (a trailing County, Co., Parish, Township or Twp. aside) is in no cited text. | yes |
+| GEN533 | A surname word, a given name (or its abbreviation, Wm for William) or an initial of a NAME or new person is in no cited text. | yes |
+| GEN541 | A write replaces a value and removes the citations it held. | yes |
+| GEN542 | A finding in the changeset claims a contradicting date or place for a single-valued fact. Warned without commentary when the fact does not cite that finding. | once cited |
+| GEN551 | A write removes citations graded higher than any of its own. | |
+| GEN561 | A death place is the burial place (or its town), or a residence or census place cited to the same page. | yes |
+| GEN571 | A CAL or EST date is graded above QUAY 1, or has no commentary. | |
+| GEN572 | A plain birth year comes from an age a cited record states. | |
+| GEN573 | No year of an ABT, BEF, AFT, BET or FROM date is in any cited text. | yes |
+| GEN581 | A new source repeats a held or new source's title (case, punctuation, `&`, `U.S.` and a leading "The" aside) and author. | |
+| GEN582 | A new source's title contains another's whole title. | |
+| GEN583 | With `sourceTitleScope` `"collection"`: a new source's title names a person the citing item writes, or a single year. | |
+| GEN591 | A note names a year no citation states that is not the year of a cited fact of the person or a close relative. | |
+| GEN592 | A biography note's sentences go back in time. | |
+| GEN593 | With `noteEventWords`: a note speaks of an event its record does not hold. | |
+| GEN601 | A written CENS or RESI (or a `requireDate` tag) has no date. | |
+| GEN602 | A place has a level that is all digits or is a date. | |
+| GEN603 | A new source has a `url` and no `accessed`. | |
+| GEN604 | A new family has neither husband nor wife. | |
+| GEN605 | An item changes nothing. | |
+| GEN606 | A child link cites records, none of which states the child's parentage (`child-of` from the child, or `parent-of` to the child). | yes |
+
+Two plausibility codes are graded the same way here: GEN201 is Info when the
+write that loses specificity has commentary, and GEN405 is a Warning for a wife
+the changeset creates with her husband's surname (or, with no husband, a
+child's), unless a finding drafted into her item gives that surname as
+`maidenName` or commentary explains the marriage; both then report Info.
+`validate_changeset` and `apply_changeset` run none of these checks.
 
 ## Result reports
 

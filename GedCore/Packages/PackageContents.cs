@@ -40,6 +40,9 @@ internal sealed record PackagePerson(PackageLocation Where, string Xref, string 
 /// <summary>A note an op writes on a record.</summary>
 internal sealed record PackageNote(PackageLocation Where, string Record, string Text);
 
+/// <summary>A date or place an op writes on a single-valued fact (BIRT, CHR, DEAT, BURI, CREM or MARR) of a record.</summary>
+internal sealed record PackageFactValue(PackageLocation Where, string Record, string Fact, string? Date, string? Place);
+
 /// <summary>
 /// What a package's changesets hold, read once for every rule: each citation, each new person and each note written,
 /// with where it is. A placeholder names a record only within its changeset, so each is keyed by the changeset too.
@@ -47,10 +50,12 @@ internal sealed record PackageNote(PackageLocation Where, string Record, string 
 internal sealed class PackageContents
 {
     static readonly string[] FactOps = ["createOrUpdateVital", "createOrUpdateCitation"];
+    static readonly string[] SingleValuedFacts = ["BIRT", "CHR", "DEAT", "BURI", "CREM", "MARR"];
 
     public List<PackageCitation> Citations { get; } = [];
     public List<PackagePerson> People { get; } = [];
     public List<PackageNote> Notes { get; } = [];
+    public List<PackageFactValue> FactValues { get; } = [];
 
     /// <summary>The record a changeset names, keyed so that a placeholder in one changeset is not the same record as in another.</summary>
     public static string RecordKey(int changeset, string xref) => Placeholder.IsPlaceholder(xref) ? $"{changeset}:{xref}" : xref;
@@ -90,6 +95,7 @@ internal sealed class PackageContents
                 string? record = Text(op, "record") is { } r ? RecordKey(number, r) : null;
                 if (kind == "createOrUpdateNote" && record is not null && Text(op, "text") is { } text)
                     Notes.Add(new PackageNote(where, record, text));
+                ReadFactValue(where, number, kind, op);
 
                 bool citesAFact = FactOps.Contains(kind) && Text(op, "fact") is not null && Text(op, "note") is null;
                 foreach (var (citation, onOp) in CitationsIn(op, true))
@@ -99,6 +105,21 @@ internal sealed class PackageContents
                         onOp && citesAFact ? record : null, onOp && citesAFact ? Text(op, "fact")!.ToUpperInvariant() : null));
             }
         }
+    }
+
+    // The date and place a vital op, or a spouse op's marriage, writes on a single-valued fact.
+    void ReadFactValue(PackageLocation where, int changeset, string? kind, JsonElement op)
+    {
+        var (record, fact, value) = kind switch
+        {
+            "createOrUpdateVital" => (Text(op, "record"), Text(op, "fact")?.ToUpperInvariant(), op),
+            "createOrUpdateSpouse" when op.TryGetProperty("marriage", out var marriage) => (Text(op, "family"), "MARR", marriage),
+            _ => (null, null, default),
+        };
+        if (record is null || fact is null || !SingleValuedFacts.Contains(fact)) return;
+        string? date = Text(value, "date"), place = Text(value, "place");
+        if (date is not null || place is not null)
+            FactValues.Add(new PackageFactValue(where, RecordKey(changeset, record), fact, date, place));
     }
 
     static Dictionary<string, PackageSource> NewSources(JsonElement root)

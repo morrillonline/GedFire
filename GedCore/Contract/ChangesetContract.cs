@@ -42,6 +42,46 @@ public static class ChangesetContract
                 return;
             }
             Shape(root, ChangesetDialect.Shape(ChangesetDialect.Envelope), "");
+            if (Errors.Count == 0) CitedFindings(root);
+        }
+
+        // A citation names only findings the changeset's findings table holds, so a reader never guesses which was meant.
+        void CitedFindings(JsonElement root)
+        {
+            var table = new HashSet<string>(StringComparer.Ordinal);
+            if (root.TryGetProperty("findings", out var findings))
+                foreach (var finding in findings.EnumerateArray())
+                    if (Text(finding, "id") is { } id) table.Add(id);
+
+            foreach (var (citation, path) in Citations(root, ""))
+                if (citation.TryGetProperty("findings", out var ids))
+                    foreach (var (id, i) in ids.EnumerateArray().Select((e, i) => (e.GetString()!, i)).Where(x => !table.Contains(x.Item1)))
+                        Errors.Add($"{path}.findings[{i}]: \"{id}\" names no entry of the changeset's findings table");
+        }
+
+        // Every citation object in the changeset, wherever an op or person keeps it, with its path.
+        static IEnumerable<(JsonElement Citation, string Path)> Citations(JsonElement node, string path)
+        {
+            switch (node.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    foreach (var property in node.EnumerateObject().Where(p => p.Name != "findings"))
+                    {
+                        string at = Join(path, property.Name);
+                        if (property.Name is "citations" or "familyCitations" && property.Value.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var (citation, i) in property.Value.EnumerateArray().Select((c, i) => (c, i)))
+                                yield return (citation, $"{at}[{i}]");
+                            continue;
+                        }
+                        foreach (var nested in Citations(property.Value, at)) yield return nested;
+                    }
+                    break;
+                case JsonValueKind.Array:
+                    foreach (var (element, i) in node.EnumerateArray().Select((e, i) => (e, i)))
+                        foreach (var nested in Citations(element, $"{path}[{i}]")) yield return nested;
+                    break;
+            }
         }
 
         void Shape(JsonElement node, DialectShape shape, string path)
@@ -115,8 +155,13 @@ public static class ChangesetContract
                     break;
                 case DialectType.StringArray:
                     if (value.ValueKind != JsonValueKind.Array) Errors.Add($"{path}: must be an array of strings");
-                    else foreach (var (element, i) in value.EnumerateArray().Select((e, i) => (e, i)))
+                    else
+                    {
+                        if (value.GetArrayLength() < (field.MinItems ?? 0))
+                            Errors.Add($"{path}: needs at least {field.MinItems} {(field.MinItems == 1 ? "entry" : "entries")}");
+                        foreach (var (element, i) in value.EnumerateArray().Select((e, i) => (e, i)))
                             if (element.ValueKind != JsonValueKind.String) Errors.Add($"{path}[{i}]: must be a string");
+                    }
                     break;
                 case DialectType.Object:
                     Shape(value, ChangesetDialect.Shape(field.Shape!), path);

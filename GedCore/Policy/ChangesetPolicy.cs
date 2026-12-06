@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using GedCore.Drafting;
+using GedCore.Validate.Evidence;
 
 namespace GedCore.Policy;
 
@@ -8,15 +9,20 @@ namespace GedCore.Policy;
 /// The editorial rules a server enforces on every changeset it validates or applies.
 /// Loaded from a JSON file; every key is optional and an absent rule is not enforced:
 /// <c>bannedPhrases</c>, <c>bannedPatterns</c> (regular expressions), and
-/// <c>deathPlaceEvidence</c> (a regular expression).
+/// <c>deathPlaceEvidence</c> (a regular expression). Three keys tune check_plausibility's evidence checks instead:
+/// <c>sourceTitleScope</c> ("collection"), <c>noteEventWords</c> (tag → regular expression) and <c>requireDate</c> (tags).
 /// </summary>
 public sealed class ChangesetPolicy
 {
-    static readonly string[] KnownKeys = ["bannedPhrases", "bannedPatterns", "deathPlaceEvidence"];
+    static readonly string[] KnownKeys =
+        ["bannedPhrases", "bannedPatterns", "deathPlaceEvidence", "sourceTitleScope", "noteEventWords", "requireDate"];
 
     public IReadOnlyList<string> BannedPhrases { get; private init; } = [];
     public IReadOnlyList<string> BannedPatterns { get; private init; } = [];
     public string? DeathPlaceEvidence { get; private init; }
+
+    /// <summary>What the evidence checks read from the policy.</summary>
+    public EvidenceOptions EvidenceOptions { get; private init; } = EvidenceOptions.None;
 
     IReadOnlyList<IPolicyRule> _rules = [];
 
@@ -39,6 +45,12 @@ public sealed class ChangesetPolicy
             BannedPhrases = ReadStrings(root, "bannedPhrases"),
             BannedPatterns = ReadStrings(root, "bannedPatterns"),
             DeathPlaceEvidence = ReadString(root, "deathPlaceEvidence"),
+            EvidenceOptions = new EvidenceOptions
+            {
+                CollectionSourceTitles = ReadSourceTitleScope(root),
+                NoteEventWords = ReadNoteEventWords(root),
+                RequireDate = [.. ReadStrings(root, "requireDate").Select(tag => Tag("requireDate", tag))],
+            },
         };
         policy._rules = policy.BuildRules();
         return policy;
@@ -93,4 +105,30 @@ public sealed class ChangesetPolicy
             throw new FormatException($"policy \"{key}\" must be a non-blank string.");
         return element.GetString();
     }
+
+    static bool ReadSourceTitleScope(JsonElement root) => ReadString(root, "sourceTitleScope") switch
+    {
+        null => false,
+        "collection" => true,
+        var other => throw new FormatException($"policy \"sourceTitleScope\" must be \"collection\", not \"{other}\"."),
+    };
+
+    static Dictionary<string, Regex> ReadNoteEventWords(JsonElement root)
+    {
+        var words = new Dictionary<string, Regex>(StringComparer.Ordinal);
+        if (!root.TryGetProperty("noteEventWords", out var element)) return words;
+        if (element.ValueKind != JsonValueKind.Object)
+            throw new FormatException("policy \"noteEventWords\" must be an object from a GEDCOM tag to a regular expression, such as {\"BIRT\": \"\\\\bborn\\\\b\"}.");
+        foreach (var property in element.EnumerateObject())
+        {
+            if (property.Value.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(property.Value.GetString()))
+                throw new FormatException($"policy \"noteEventWords\".{property.Name} must be a non-blank regular expression.");
+            words[Tag("noteEventWords", property.Name)] = Compile("noteEventWords", property.Value.GetString()!);
+        }
+        return words;
+    }
+
+    // A GEDCOM tag: upper-case letters, digits and underscores.
+    static string Tag(string key, string tag) =>
+        Regex.IsMatch(tag, "^_?[A-Z][A-Z0-9_]*$") ? tag : throw new FormatException($"policy \"{key}\" names \"{tag}\", which is not a GEDCOM tag such as BURI.");
 }
