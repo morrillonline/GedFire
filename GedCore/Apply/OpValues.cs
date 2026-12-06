@@ -19,6 +19,9 @@ public sealed record Citation(string Source, string? Page, string? DataText, int
     /// <summary>The page of this source's existing citation on the structure that this one corrects; without it a new page is added beside.</summary>
     public string? ReplacesPage { get; init; }
 
+    /// <summary>The ids of the findings this citation was drafted from; read from the changeset only, never written to the file.</summary>
+    public IReadOnlyList<string> Findings { get; init; } = [];
+
     /// <summary>A citation of no source (<see cref="GedRecord.VoidPointer"/>): only the author's commentary. It is never evidence.</summary>
     public bool IsCommentaryOnly => Source == GedRecord.VoidPointer;
 
@@ -40,6 +43,7 @@ public sealed record Citation(string Source, string? Page, string? DataText, int
     {
         Commentary = JsonRead.Str(el, "commentary"),
         ReplacesPage = JsonRead.Str(el, "replacesPage"),
+        Findings = JsonRead.StrArray(el, "findings"),
     };
 }
 

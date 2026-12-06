@@ -18,6 +18,35 @@ public class ChangesetContractTests
     const string Cite = """{ "source": "@S1@", "page": "p. 1", "quay": 2 }""";
 
     [Fact]
+    public void ACitationNamingAFindingTheTableHolds_HasNoErrors()
+    {
+        var report = Check("""
+            { "items": [ { "item": 1, "ops": [ { "op": "createOrUpdateSpouse", "person": "@I1@", "spouse": "@I2@",
+                "marriage": { "date": "1899", "citations": [ { "source": "@S1@", "quay": 2, "findings": ["F-1"] } ] } } ] } ],
+              "findings": [ { "id": "F-1" } ] }
+            """);
+
+        Assert.Empty(report.Errors);
+    }
+
+    [Fact]
+    public void ACitationNamingAFindingTheTableLacks_IsRefusedByPath()
+    {
+        var report = Check("""
+            { "items": [ { "item": 1, "ops": [ { "op": "createOrUpdateSpouse", "person": "@I1@", "spouse": "@I2@",
+                "marriage": { "date": "1899", "citations": [ { "source": "@S1@", "quay": 2, "findings": ["F-9"] } ] } } ] } ],
+              "findings": [ { "id": "F-1" } ] }
+            """);
+
+        Assert.Equal(["items[0].ops[0].marriage.citations[0].findings[0]: \"F-9\" names no entry of the changeset's findings table"], report.Errors);
+    }
+
+    [Fact]
+    public void ACitationWithAnEmptyFindingsList_IsRefused() =>
+        Assert.Equal(["items[0].ops[0].citations[0].findings: needs at least 1 entry"],
+            CheckOps("""{ "op": "createOrUpdateNote", "record": "@I1@", "text": "A note.", "citations": [ { "source": "@S1@", "findings": [] } ] }""").Errors);
+
+    [Fact]
     public void TheCanonicalForm_HasNoErrors()
     {
         var report = CheckOps($$"""

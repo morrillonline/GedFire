@@ -56,6 +56,15 @@ public class DraftChangesetToolTests : IDisposable
     }
 
     [Fact]
+    public async Task EachDraftedCitation_NamesTheFindingItWasDraftedFrom()
+    {
+        var result = await Tool().HandleAsync(Arg(Findings), Arg(null), default, CancellationToken.None);
+
+        var citation = Structured(result).GetProperty("changeset").GetProperty("items")[0].GetProperty("ops")[0].GetProperty("citations")[0];
+        Assert.Equal(["F-1"], citation.GetProperty("findings").EnumerateArray().Select(f => f.GetString()));
+    }
+
+    [Fact]
     public async Task ADraft_IsAcceptedByTheDialectsReader()
     {
         var result = await Tool().HandleAsync(Arg(Findings), Arg(null), default, CancellationToken.None);

@@ -28,6 +28,24 @@ public class ChangesetPolicyTests
         Assert.Throws<FormatException>(() => Load("{ not json"));
 
     [Fact]
+    public void Load_ReadsTheEvidenceKeys()
+    {
+        var options = Load("""{ "sourceTitleScope": "collection", "noteEventWords": { "BIRT": "\\bborn\\b" }, "requireDate": ["BURI"] }""").EvidenceOptions;
+
+        Assert.True(options.CollectionSourceTitles);
+        Assert.Matches(options.NoteEventWords["BIRT"], "He was Born at Bath.");
+        Assert.Equal(["BURI"], options.RequireDate);
+    }
+
+    [Theory]
+    [InlineData("""{ "sourceTitleScope": "record" }""", "must be \"collection\"")]
+    [InlineData("""{ "noteEventWords": ["born"] }""", "must be an object")]
+    [InlineData("""{ "noteEventWords": { "BIRT": "(" } }""", "noteEventWords")]
+    [InlineData("""{ "requireDate": ["burial"] }""", "not a GEDCOM tag")]
+    public void Load_RejectsAMalformedEvidenceKey(string json, string expected) =>
+        Assert.Contains(expected, Assert.Throws<FormatException>(() => Load(json)).Message);
+
+    [Fact]
     public void Load_RejectsAnInvalidRegularExpression()
     {
         var ex = Assert.Throws<FormatException>(() => Load("""{ "bannedPatterns": ["("] }"""));

@@ -240,7 +240,9 @@ writes the GEDCOM. The work runs in four steps:
    validation finds a defect, fix the finding and draft again.
 3. **Package it for review.** Run `validate_changeset` and
    `check_plausibility`, both of which accept `after`, the changesets approved
-   ahead of this one. Then `draft_package` writes a numbered proposal with the
+   ahead of this one. Give `check_plausibility` the finding files as
+   `findingPaths` too, so it compares each write with what its records state.
+   Then `draft_package` writes a numbered proposal with the
    evidence, grades, and identity arguments.
 4. **Apply what review accepts.** `apply_changeset` validates and verifies the
    selected items again before writing. `gedfire generate` then publishes
@@ -256,7 +258,7 @@ covers QUAY ceilings, name corrections, and the full contract.
 | `draft_changeset` | Compile findings into cited changesets and report unresolved decisions. |
 | `draft_package` | Write a review proposal from finished changesets. |
 | `validate_changeset` | Preview selected edits, optionally after earlier changesets, and enforce policy. |
-| `check_plausibility` | Report chronological and biological issues the edits would introduce, optionally after earlier changesets. |
+| `check_plausibility` | Report chronological and biological issues the edits would introduce, and check each write against the text and records it cites (pass `findingPaths`), optionally after earlier changesets. |
 | `apply_changeset` | Validate, apply, and verify selected items, then write the GEDCOM. |
 
 ### Tools for keeping score

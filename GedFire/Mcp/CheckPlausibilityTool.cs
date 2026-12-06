@@ -1,6 +1,9 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using GedCore.Apply;
-using GedCore.Validate;
+using GedCore.Policy;
+using GedCore.Validate.Evidence;
+using GedFire.Schemas;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -11,9 +14,10 @@ namespace GedFire.Mcp;
 // in-memory path validate_changeset uses) and returns just the *new*
 // PlausibilityChecker findings the changeset would introduce, structured as
 // {code, severity, message, xref} instead of the "conformance note:" log
-// lines validate_changeset/apply_changeset already carry. Writes nothing and
-// duplicates no rule logic. Like its siblings, it always requires a
-// changeset: there is no whole-document mode.
+// lines validate_changeset/apply_changeset already carry, plus the evidence
+// checks that compare each write with the text and records it cites. Writes
+// nothing. Like its siblings, it always requires a changeset: there is no
+// whole-document mode.
 // ---------------------------------------------------------------------------
 
 public sealed class CheckPlausibilityTool
@@ -34,9 +38,25 @@ public sealed class CheckPlausibilityTool
         "has (a parent in that role, or a spouse or child of an agreeing name) fails the run with an error naming that " +
         "relative, unless the op lists it in notDuplicateOf. Pass after, a list of {changesetPath, items}, to check this " +
         "changeset against the document as it will stand once those earlier changesets are applied, in order, in memory; " +
-        "nothing is written, and an earlier changeset that does not apply fails the run with its own errors.";
+        "nothing is written, and an earlier changeset that does not apply fails the run with its own errors. " +
+        "It also runs the evidence checks a reviewer would otherwise make by hand (GEN5xx, GEN6xx): a birth graded above QUAY 1 " +
+        "from a later record (GEN511), a value or link only QUAY 0 supports (GEN521), a date, place or name no cited text states " +
+        "(GEN531-GEN533), a replaced value or a conflicting finding without commentary (GEN541, GEN542), weaker evidence replacing " +
+        "stronger (GEN551), a death place borrowed from a burial or residence (GEN561), a derived date (GEN571-GEN573), a duplicate or " +
+        "record-specific new source (GEN581-GEN583), note years and order (GEN591-GEN593), and structural slips (GEN601-GEN606). " +
+        "Pass findingPaths, the finding files the changeset was drafted from, so each citation is compared with the extracts and " +
+        "records of the findings it names (citation.findings); without them the checks read only the citations' pages and extracts " +
+        "(GEN500). None of these blocks a changeset: each is a Warning, or Info where commentary on the write explains it, in which " +
+        "case the reviewer judges the commentary. GEN201 and, for a wife the changeset creates, GEN405 are graded the same way.";
 
-    public static readonly string InputSchemaJson = ChangesetToolSchemas.InputSchemaWithAfterJson;
+    public static readonly string InputSchemaJson = SchemaComposer.Compose(ChangesetToolSchemas.InputSchemaWithAfterJson, schema =>
+        schema["properties"]!["findingPaths"] = JsonNode.Parse("""
+            {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
+              "description": "The finding files (gedfire schema finding-file) the changeset was drafted from: the findingPaths of its draft_changeset call. Each is read and checked as draft_changeset reads it, and each citation is compared with the extract and record of the findings its findings names. A finding a citation names that no file holds is GEN501. Omit to check only the citations' own pages and extracts (GEN500)."
+            }
+            """));
 
     public const string OutputSchemaJson = """
         {
@@ -65,13 +85,13 @@ public sealed class CheckPlausibilityTool
                 "additionalProperties": false,
                 "properties": {
                   "code": { "type": "string", "description": "Stable rule code, e.g. \"GEN102\"." },
-                  "severity": { "type": "string", "enum": ["Info", "Warning", "Error"], "description": "Error only for GEN302 (ancestor cycle); Info only for GEN405 (spouses share a surname) and GEN406 (given name Baby or Child); every other rule is Warning." },
+                  "severity": { "type": "string", "enum": ["Info", "Warning", "Error"], "description": "Error only for GEN302 (ancestor cycle) and GEN401 (invalid name characters). Info for GEN406 (given name Baby or Child), GEN500 (evidence checks limited), GEN405 for a wife the tree already holds, and any evidence check that commentary on the write explains. Every other code is Warning." },
                   "message": { "type": "string" },
                   "xref": { "type": ["string", "null"], "description": "The INDI or FAM xref the finding is anchored to." }
                 },
                 "required": ["code", "severity", "message", "xref"]
               },
-              "description": "Plausibility findings this changeset would newly introduce -- pre-existing findings the file already carried are never included. Empty when this changeset introduces none, or when success is false because validation failed before any diagnostics could be computed."
+              "description": "Plausibility findings this changeset would newly introduce -- pre-existing findings the file already carried are never included -- and the evidence checks' findings on its writes. Empty when there are none, or when success is false because validation failed before any diagnostics could be computed."
             }
           },
           "required": ["success", "log", "errors", "diagnostics"]
@@ -80,12 +100,14 @@ public sealed class CheckPlausibilityTool
 
     readonly string _absoluteGedcomPath;
     readonly ToolGate _gate;
+    readonly EvidenceOptions _options;
 
-    public CheckPlausibilityTool(string absoluteGedcomPath, ToolGate gate)
+    public CheckPlausibilityTool(string absoluteGedcomPath, ToolGate gate, ChangesetPolicy? policy = null)
     {
         if (string.IsNullOrEmpty(absoluteGedcomPath)) throw new ArgumentException("Path must not be empty.", nameof(absoluteGedcomPath));
         _absoluteGedcomPath = absoluteGedcomPath;
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
+        _options = policy?.EvidenceOptions ?? EvidenceOptions.None;
     }
 
     public McpServerTool ToMcpServerTool() =>
@@ -93,8 +115,9 @@ public sealed class CheckPlausibilityTool
             .CreateTool(InvokeAsync);
 
     // The delegate McpServerTool.Create binds arguments to and invokes.
-    Task<CallToolResult> InvokeAsync(string changesetPath, string items, JsonElement? after = null, CancellationToken cancellationToken = default)
-        => HandleAsync(changesetPath, items, after ?? default, cancellationToken);
+    Task<CallToolResult> InvokeAsync(
+        string changesetPath, string items, JsonElement? after = null, JsonElement? findingPaths = null, CancellationToken cancellationToken = default)
+        => HandleAsync(changesetPath, items, after ?? default, findingPaths ?? default, cancellationToken);
 
     /// <summary>
     /// The tool's actual behavior, reachable directly without any MCP
@@ -107,30 +130,36 @@ public sealed class CheckPlausibilityTool
 
     /// <param name="after">Changesets, as {changesetPath, items} entries, applied in memory first; default for none.</param>
     public Task<CallToolResult> HandleAsync(string changesetPath, string items, JsonElement after, CancellationToken cancellationToken) =>
+        HandleAsync(changesetPath, items, after, default, cancellationToken);
+
+    /// <param name="findingPaths">The finding files the changeset was drafted from; default for none.</param>
+    public Task<CallToolResult> HandleAsync(
+        string changesetPath, string items, JsonElement after, JsonElement findingPaths, CancellationToken cancellationToken) =>
         GatedToolRunner.RunAsync(_gate,
-                ct => Task.FromResult(Execute(_absoluteGedcomPath, changesetPath, items, after, ct)),
+                ct => Task.FromResult(Execute(changesetPath, items, after, findingPaths, ct)),
                 cancellationToken);
 
-    static CallToolResult Execute(
-        string absoluteGedcomPath, string changesetPath, string items, JsonElement after, CancellationToken cancellationToken)
+    CallToolResult Execute(string changesetPath, string items, JsonElement after, JsonElement findingPaths, CancellationToken cancellationToken)
     {
         if (!ChangesetRequest.TryLoad(changesetPath, items, out var request, out var error))
             return error!;
         if (!PriorChangesets.TryRead(after, out var prior, out string? afterError))
             return CallToolResults.Error(afterError!);
+        if (!EvidenceFindingFiles.TryLoad(findingPaths, out var findings, out string? findingsError))
+            return CallToolResults.Error(findingsError!);
 
         ApplyResult result;
         try
         {
-            result = prior.DryRun(absoluteGedcomPath, request!, cancellationToken);
+            result = prior.DryRun(_absoluteGedcomPath, request!, cancellationToken);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return CallToolResults.Error($"Could not open '{absoluteGedcomPath}': {ex.Message}");
+            return CallToolResults.Error($"Could not open '{_absoluteGedcomPath}': {ex.Message}");
         }
 
-        var diagnostics = result.NewDiagnostics
-            .Where(d => d.Code.StartsWith("GEN", StringComparison.Ordinal))
+        var evidence = new EvidenceRequest(result, request!.Changeset, request.Json, request.ItemNumbers) { Findings = findings, Options = _options };
+        var diagnostics = EvidenceChecker.Check(evidence)
             .Select(d => new PlausibilityFinding(d.Code, d.Severity.ToString(), d.Message, d.Xref))
             .ToList();
 

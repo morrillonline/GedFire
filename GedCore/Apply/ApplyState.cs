@@ -86,9 +86,34 @@ internal sealed class ApplyState(GedDocument doc)
     /// </summary>
     private readonly Dictionary<GedRecord, Dictionary<string, string>> _citationFieldWrites = new();
 
-    public void BeginItem()
+    public void BeginItem(int number = 0)
     {
         ItemSourceRedirects.Clear();
+        CurrentItem = number;
+    }
+
+    /// <summary>The number of the item whose ops are being applied; 0 for the newSources ops.</summary>
+    public int CurrentItem { get; private set; }
+
+    /// <summary>The op being applied, so the journal can name the op behind each write.</summary>
+    public ChangeOp? CurrentOp { get; set; }
+
+    public ApplyJournal Journal { get; } = new();
+
+    public void FactWritten(JournaledFact fact) => Journal.Facts.Add(fact);
+
+    /// <summary>Journals a partner or child link a relationship op added, with the op's citations of the family.</summary>
+    public void LinkAdded(GedRecord family, string tag, string person)
+    {
+        var citations = CurrentOp switch
+        {
+            CreateOrUpdateSpouseOp spouse => spouse.FamilyCitations,
+            CreateOrUpdateChildOp child => child.FamilyCitations,
+            CreateOrUpdateParentOp parent => parent.FamilyCitations,
+            _ => null,
+        };
+        if (citations is not null)
+            Journal.Links.Add(new JournaledLink(CurrentItem, CurrentOp!, family.Xref!, tag, person, ResolveCitations(citations)));
     }
 
     /// <summary>Original source xref → the copy (or exact match) standing in for it during the current item.</summary>

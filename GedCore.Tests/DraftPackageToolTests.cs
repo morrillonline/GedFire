@@ -301,7 +301,7 @@ public class DraftPackageToolTests : IDisposable
         using var schema = JsonDocument.Parse(DraftPackageTool.OutputSchemaJson);
 
         string[] required = [.. schema.RootElement.GetProperty("required").EnumerateArray().Select(r => r.GetString()!)];
-        Assert.Equal(["success", "proposalPath", "proposalSha256", "changesets", "errors"], required);
+        Assert.Equal(["success", "proposalPath", "proposalSha256", "changesets", "errors", "warnings"], required);
         var changeset = schema.RootElement.GetProperty("properties").GetProperty("changesets").GetProperty("items");
         Assert.Contains("sha256", changeset.GetProperty("required").EnumerateArray().Select(r => r.GetString()));
     }
