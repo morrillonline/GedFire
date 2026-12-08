@@ -33,9 +33,10 @@ public sealed record RecordMatchView(int MaxCandidates = RecordMatchView.Default
         ConfidentMatchScore = person.ConfidentMatchScore,
         RunnerUpXref = person.RunnerUpXref,
         RunnerUpScore = person.RunnerUpScore,
-        Candidates = [.. person.Candidates.Select(c => new CompactRecordCandidate(c.Xref, c.Name, c.Lifespan, c.Score, c.MatchedKin, c.Contradictions, c.Anchors))],
+        Candidates = [.. person.Candidates.Select(c => new CompactRecordCandidate(c.Xref, c.Name, c.Lifespan, c.Score, c.MatchedKin, c.Contradictions, c.Anchors, c.GivenName))],
         CandidatesOmitted = person.CandidatesOmitted,
-        SameNameSurvey = [.. person.SameNameSurvey.Select(s => new CompactSurveyRow(s.Xref, s.Name, s.Reason, s.Contradictions))],
+        SameNameSurvey = [.. person.SameNameSurvey.Select(s => new CompactSurveyRow(
+            s.Xref, s.Name, s.Reason, s.Contradictions, s.GivenName, s.KinOfMatch, s.YearsFromEvent, s.Lifespan))],
         PotentialNewPerson = person.PotentialNewPerson,
         PossibleDuplicates = person.PossibleDuplicates,
     };

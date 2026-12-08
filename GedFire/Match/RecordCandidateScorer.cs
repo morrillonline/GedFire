@@ -61,7 +61,8 @@ public sealed class RecordCandidateScorer
             return $"recorded as {(candidate.IsMale ? "male" : "female")}, the record says {(stated ? "male" : "female")}";
         if (eventYear is int ev)
         {
-            if (died > 0 && died < ev) return $"died in {died}, before the record's {ev} event";
+            // A record of a dead person, such as his estate inventory, fits a death before its date.
+            if (!person.IsDeceased && died > 0 && died < ev) return $"died in {died}, before the record's {ev} event";
             if (born > 0 && born > ev) return $"born in {born}, after the record's {ev} event";
             if (born > 0 && ev - born > MaxAgeAtEvent) return $"would be {ev - born} at the record's {ev} event";
         }

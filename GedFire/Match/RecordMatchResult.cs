@@ -71,6 +71,9 @@ public sealed record RecordCandidateMatch
 
     /// <summary>What the record states that ties this candidate to people already identified.</summary>
     public IReadOnlyList<RecordAnchor> Anchors { get; init; } = [];
+
+    /// <summary>"same" when the candidate bears the record person's first given name, else "near".</summary>
+    public required string GivenName { get; init; }
 }
 
 /// <summary>Each 0–100; null when the record supplies no evidence for that dimension.</summary>
@@ -103,6 +106,18 @@ public sealed record RecordSurveyEntry
 
     /// <summary>Each fact of this person's tree record that conflicts with what the record states.</summary>
     public IReadOnlyList<RecordContradiction> Contradictions { get; init; } = [];
+
+    /// <summary>"same" when this person bears the record person's first given name, else "near".</summary>
+    public required string GivenName { get; init; }
+
+    /// <summary>This person's relationship to the record person's chosen match, e.g. "child"; null when none.</summary>
+    public string? KinOfMatch { get; init; }
+
+    /// <summary>The years between the event and this person's death or birth that a deathYear or eventYear entry reports.</summary>
+    public int? YearsFromEvent { get; init; }
+
+    /// <summary>"birth-death" in years, "?" for an unknown end; null when neither is known.</summary>
+    public string? Lifespan { get; init; }
 }
 
 public sealed record RecordPossibleDuplicate(string Xref, string Name, string Reason, double Score);

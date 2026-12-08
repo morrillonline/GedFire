@@ -130,8 +130,8 @@ public static class MatchRecordRequestReader
         }
 
         string? role = null, name = null, birthPlace = null, xref = null;
-        bool? isMale = null;
-        int? birthYear = null, age = null;
+        bool? isMale = null, deceased = null;
+        int? birthYear = null, age = null, deathYear = null, minAge = null;
         foreach (var property in element.EnumerateObject())
         {
             switch (property.Name)
@@ -142,12 +142,14 @@ public static class MatchRecordRequestReader
                 case "sex": if (!ReadSex(property.Value, $"{field}.sex", out isMale, out error)) return false; break;
                 case "birthYear": if (!ReadInt(property.Value, $"{field}.birthYear", 1, 9999, out birthYear, out error)) return false; break;
                 case "age": if (!ReadInt(property.Value, $"{field}.age", 0, 120, out age, out error)) return false; break;
-                // Accepted and checked so a stored record keeps them; not yet scored.
-                case "deathYear": if (!ReadInt(property.Value, $"{field}.deathYear", 1, 9999, out _, out error)) return false; break;
+                case "deathYear": if (!ReadInt(property.Value, $"{field}.deathYear", 1, 9999, out deathYear, out error)) return false; break;
+                case "deceased": if (!ReadBool(property.Value, $"{field}.deceased", out deceased, out error)) return false; break;
+                case "minAge": if (!ReadInt(property.Value, $"{field}.minAge", 1, 120, out minAge, out error)) return false; break;
+                // Accepted and checked so a stored record keeps it; not scored.
                 case "maidenName": if (!ReadString(property.Value, $"{field}.maidenName", out _, out error)) return false; break;
                 case "xref": if (!ReadXref(property.Value, $"{field}.xref", out xref, out error)) return false; break;
                 default:
-                    error = $"{field} has an unrecognized property \"{property.Name}\". Accepted properties: role, name, sex, birthYear, age, birthPlace, deathYear, maidenName, xref.";
+                    error = $"{field} has an unrecognized property \"{property.Name}\". Accepted properties: role, name, sex, birthYear, age, minAge, birthPlace, deathYear, deceased, maidenName, xref.";
                     return false;
             }
         }
@@ -160,6 +162,11 @@ public static class MatchRecordRequestReader
         if (birthYear != null && age != null)
         {
             error = $"{field}: give birthYear or age, not both.";
+            return false;
+        }
+        if (minAge != null && age != null)
+        {
+            error = $"{field}: give age or minAge, not both.";
             return false;
         }
         if (age is int statedAge)
@@ -180,6 +187,9 @@ public static class MatchRecordRequestReader
             BirthYear = birthYear,
             Age = age,
             BirthPlace = birthPlace,
+            DeathYear = deathYear,
+            Deceased = deceased,
+            MinAge = minAge,
             Xref = xref,
         };
         error = null;
@@ -307,6 +317,13 @@ public static class MatchRecordRequestReader
         }
         error = $"{field} must be \"M\" or \"F\", not {(element.ValueKind == JsonValueKind.String ? $"\"{element.GetString()}\"" : ToolArguments.Describe(element))}.";
         return false;
+    }
+
+    static bool ReadBool(JsonElement element, string field, out bool? value, out string? error)
+    {
+        value = element.ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => null };
+        error = value is null ? $"{field} must be true or false, not {ToolArguments.Describe(element)}." : null;
+        return value is not null;
     }
 
     static bool ReadInt(JsonElement element, string field, int min, int max, out int? value, out string? error)

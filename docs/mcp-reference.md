@@ -150,8 +150,13 @@ a missing xref yields a `not_found` record in its slot.
 record against tree family subgraphs. Supply:
 
 - `persons`: roles, names, sex, birth year or age, and birth place. Each
-  person can also carry `deathYear` and `maidenName`. GedFire keeps and checks
-  both but does not score them yet. A person can also carry `xref`, the
+  person can also carry `deathYear`, `deceased`, `minAge` and `maidenName`.
+  `deceased: true` says the record shows the person dead at the event's
+  date, as an inventory, administration, gravestone or obituary does; a
+  `deathYear` says so too. `minAge` is the youngest the person can be at the
+  event, as the caller reads the record (21 for a grantor, 14 for a
+  witness); give `age` or `minAge`, not both. GedFire keeps and checks
+  `maidenName` but does not score it. A person can also carry `xref`, the
   tree person the record is already bound to. That person is reported as
   `single` on the xref with `bound: true`. Its same-name survey still lists
   the others. The binding also anchors the kin scoring of the record's other
@@ -172,8 +177,9 @@ record against tree family subgraphs. Supply:
 - Optional `maxCandidates` (1-20, default 5): candidates returned per person;
   `candidatesOmitted` counts the rest.
 - Optional `compact: true`: candidates become `{xref, name, lifespan, score,
-  matchedKin, contradictions, anchors}` and survey rows `{xref, name, reason,
-  contradictions}`.
+  matchedKin, contradictions, anchors, givenName}` and survey rows `{xref,
+  name, reason, contradictions, givenName, kinOfMatch, yearsFromEvent,
+  lifespan}`.
 
 The verdict, confident match, `runnerUpXref`/`runnerUpScore`,
 `potentialNewPerson`, and `possibleDuplicates` are decided before the cap, and
@@ -182,7 +188,8 @@ the survey is never capped.
 Results rank candidates by name, lifespan, kin overlap, and place. Each
 person's `sameNameSurvey` lists the same-name candidates considered and the
 reason each non-leader lost: incompatible dates, wrong spouse, impossible age,
-or a lower score. The verdict is `single`, `weak`, `candidates`, or `none`:
+or a lower score. A death before the event excludes no one when the record
+shows the person deceased. The verdict is `single`, `weak`, `candidates`, or `none`:
 
 - `single`: a lone viable candidate, or a composite score of at least 90 and
   a lead of at least 10 points, that something besides the name supports: a
@@ -216,15 +223,44 @@ only when the record and the tree both hold it.
 |---|---|---|
 | `sex` | the stated and recorded sex differ | `M` or `F` |
 | `birthYear` | the stated birth year (or, from `age`, the event's years less the age) and the tree's `BIRT` years are more than 2 years apart | year ranges |
-| `deathYear` | the tree's death (`DEAT`, else `BURI`) ends before the event begins | the event's and the death's year ranges |
+| `deathYear` | the tree's death (`DEAT`, else `BURI`) ends before the event begins; never for a deceased record person | the event's and the death's year ranges |
 | `eventYear` | the tree's birth begins after the event ends, or more than 120 years before it | the event's and the birth's year ranges |
 | `birthPlace` | neither the stated nor the tree's birth place contains the other | the two places |
 | `spouse`, `parent` | the candidate has a recorded spouse (parents), and none is in its `matchedKin` for the first stated spouse (parent) | the stated name; every recorded spouse (parent, father first), joined with `; ` |
+| `recordPerson` | another person of the same record is bound or `single` on this tree person; the first in record order is named | that person's name, then its role in brackets (`Ezra Marlow (son)`); the display name |
+| `recordDeathYear` | the stated `deathYear` and the tree's death are more than 2 years apart | the stated year; the death's year range |
+| `aliveAfter` | the record person is deceased, no `recordDeathYear` is reported, and the tree's fact below begins more than a year after the last year the person can have died (the `deathYear`, else the event's latest year). A tree death the record's `deathYear` can be compared with is compared by `recordDeathYear` alone | that year; the fact's tag and year range: the dated death (`DEAT 1788`), else whichever of the person's own events (not `BURI`, `CREM`, `PROB` or attributes such as `RESI`), marriages (`MARR 1728`) and children's births (`child BIRT 1829`) begins latest, the earlier listed winning a tie |
+| `minAge` | no `eventYear` is reported, and the event's latest year less the tree birth's earliest is below the stated `minAge` | the `minAge`; the birth's year range |
+| `estimatedBirth` | the tree has no dated birth, and the birth estimated from the family's dates begins after the event ends or ends more than 120 years before it begins | the event's year range; the estimate and the word `estimated` (`1753-1810 estimated`) |
 
 A year range is written `1850`, `1849-1851`, or with an open end, `-1850` or
-`1850-`; `BEF 1850` ends in 1850 and `AFT 1850` begins in it. A record made
-after a death, such as an obituary, reports a `deathYear` contradiction for
-the right person: the caller decides what a contradiction means.
+`1850-`; `BEF 1850` ends in 1850 and `AFT 1850` begins in it. A record of a
+dead person, such as an estate inventory or an obituary, says so with
+`deceased` or `deathYear`, and its decedent's death before the event is then
+no contradiction. The caller decides what a contradiction means.
+
+The estimated birth is the years every one of these allows, an open end
+staying open: a child's birth, or the earliest marriage, 13 to 70 years
+later; the death (`DEAT`, else `BURI`) at most 120 years later; a parent's
+birth 13 to 70 years earlier; a spouse's birth within 40 years. With no such
+date, or dates that share no year, there is no estimate.
+
+Every candidate and survey row also carries `givenName`: `same` when the tree
+person's first given name and the record person's are equal once case and
+punctuation are folded, one is an initial or a shortened prefix of the other,
+or they are documented nicknames of one another; `near` otherwise. Survey rows
+also carry:
+
+- `kinOfMatch`: the row's relationship to the record person's chosen match
+  (bound, or `single`), read from the shortest chain of parent and child links:
+  `parent`, `child`, `sibling`, `grandparent`, `grandchild`, `uncle or aunt`,
+  `nephew or niece` or `first cousin`. Null with no chosen match, for the
+  match itself, and for a shortest chain of any other shape or length.
+- `yearsFromEvent`: for a row with a `deathYear` or `eventYear`
+  contradiction, the years between its two year ranges, the earliest year of
+  the later less the latest year of the earlier; the smaller when it has both.
+  Null otherwise, or when an end that would measure it is open.
+- `lifespan`: birth-death years, `?` for an unknown end.
 
 Every candidate also carries `anchors`, `{class, text}`, read only from its
 `matchedKin` and who each record person was matched to (bound, or `single`):
@@ -516,7 +552,7 @@ that hold these shapes are built from the same definitions.
   the major version and with it the `$id`.
 - Release notes name every schema version change.
 
-Current versions: `finding` 4.5 (an argument's anchor may be a classed object, an
+Current versions: `finding` 4.6 (an exclusion's `contradiction.field` may also be `recordPerson`, `recordDeathYear`, `aliveAfter`, `minAge` or `estimatedBirth`, request G51; 4.5: an argument's anchor may be a classed object, an
 exclusion takes `contradiction`, and an argument must give an anchor, a survey, and for
 each exclusion its `xref` and a `contradiction` or `fact`, request G50; 4.4 let a fact or relation take `replacesPage`, the
 held page its `source.locator` corrects, request G47; 4.3 let a spouse, child or parent relation take
@@ -528,10 +564,10 @@ let a fact take `cites` and a cite name a
 finding of any target; 3.2 let a parent relation take `notDuplicateOf`;
 3.1 let a note `withdraw` the note its `match` names; 3.0 required `cites` on
 a biography note; 2.0
-tightened date, tag, excerpt, grade and sex rules), `finding-file` 4.5 (embeds
-`finding` 4.5; 2.0 refused unknown keys and a mismatched `draft.id`),
-`record` 1.2 (documents `match_record`'s `weak` verdict; 1.1 added optional
-`persons[].xref`), `argument` 1.1 (as `finding` 4.5), `changeset` 4.2 (a findings-table argument may carry classed
+tightened date, tag, excerpt, grade and sex rules), `finding-file` 4.6 (embeds
+`finding` 4.6 and `record` 1.3; 2.0 refused unknown keys and a mismatched `draft.id`),
+`record` 1.3 (a person takes `deceased` and `minAge`, and `deathYear` is scored, request G51; 1.2 documents `match_record`'s `weak` verdict; 1.1 added optional
+`persons[].xref`), `argument` 1.2 (as `finding` 4.6), `changeset` 4.3 (an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
 anchors and an exclusion's `contradiction`; 4.1: a citation takes `findings`, the ids
 of the findings-table entries it was drafted from; 4.0, breaking: `note` always names an
 existing note by its exact text and `text` is always new text, so `createOrUpdateNote`
@@ -555,7 +591,7 @@ legacy shape, including the `schemaVersion` key; 1.1 let `createOrUpdateParent` 
 `notDuplicateOf`), `cards` 1.1 (a new-child card takes `family`),
 `changeset-report` 2.1 (a `closed` or `notClosed` entry of `pointsPreview`
 repeats the card's `family`; 2.0 dropped `warnings`) and
-`draft-report` 4.2 (embeds `changeset` 4.2; 3.0 dropped the `verification-note`
+`draft-report` 4.3 (embeds `changeset` 4.3; 3.0 dropped the `verification-note`
 decision kind). A schema
 document states structure only. `validate_finding` is the full check. In its default
 strict mode, ajv rejects the `x-schemaVersion` annotation. Register it with

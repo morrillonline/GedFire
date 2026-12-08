@@ -35,7 +35,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "4.2";
+    public const string SchemaVersion = "4.3";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -350,7 +350,7 @@ public static class ChangesetDialect
         [
             new("field", DialectType.String, "The fact compared.")
             {
-                Required = true, Values = ["sex", "birthYear", "deathYear", "eventYear", "birthPlace", "spouse", "parent"],
+                Required = true, Values = ["sex", "birthYear", "deathYear", "eventYear", "birthPlace", "spouse", "parent", "recordPerson", "recordDeathYear", "aliveAfter", "minAge", "estimatedBirth"],
             },
             Str("record", "The record's side.", required: true),
             Str("tree", "The tree's side.", required: true),

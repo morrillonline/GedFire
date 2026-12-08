@@ -228,6 +228,99 @@ public class RecordMatcherTests
         Assert.Equal(first, second);
     }
 
+    [Fact]
+    public void ARecordOfADeadPerson_KeepsACandidateWhoDiedBeforeIt()
+    {
+        var record = new RecordDescription
+        {
+            Persons = [new RecordPersonDescription { Name = "John Ashworth", Deceased = true }],
+            Event = new RecordEventDescription { Year = 1880, Date = "1880" },
+        };
+
+        var person = Matcher().Match(Index(), record).Persons.Single();
+
+        var died = Assert.Single(person.SameNameSurvey, e => e.Xref == "@I20@");
+        Assert.NotEqual("excluded", died.Outcome);
+        Assert.Contains(person.Candidates, c => c.Xref == "@I20@");
+        Assert.DoesNotContain(died.Contradictions, c => c.Field == "deathYear");
+    }
+
+    // A will of Ezra Marlow (@I1@): his son @I2@, his nephew @I4@ and an unrelated @I6@ bear his name.
+    const string WillGed = """
+        0 @I1@ INDI
+        1 NAME Ezra /Marlow/
+        1 SEX M
+        1 FAMC @F1@
+        1 FAMS @F2@
+        0 @I2@ INDI
+        1 NAME Ezra /Marlow/
+        1 SEX M
+        1 FAMC @F2@
+        0 @I3@ INDI
+        1 NAME Seth /Marlow/
+        1 SEX M
+        1 FAMC @F1@
+        1 FAMS @F3@
+        0 @I4@ INDI
+        1 NAME Ezra /Marlow/
+        1 SEX M
+        1 FAMC @F3@
+        0 @I5@ INDI
+        1 NAME Amos /Marlow/
+        1 SEX M
+        1 FAMS @F1@
+        0 @I6@ INDI
+        1 NAME Ezra /Marlow/
+        1 SEX M
+        0 @F1@ FAM
+        1 HUSB @I5@
+        1 CHIL @I1@
+        1 CHIL @I3@
+        0 @F2@ FAM
+        1 HUSB @I1@
+        1 CHIL @I2@
+        0 @F3@ FAM
+        1 HUSB @I3@
+        1 CHIL @I4@
+        """;
+
+    static RecordPersonMatch MatchWill(params RecordPersonDescription[] persons) =>
+        Matcher().Match(new MatchIndex(MatchTestModels.Build(WillGed)), new RecordDescription { Persons = persons, Focus = 0 }).Persons.Single();
+
+    [Fact]
+    public void TheSurvey_NamesEachRowsKinToTheMatch_AndItsGivenName()
+    {
+        var maker = MatchWill(new RecordPersonDescription { Name = "Ezra Marlow", Xref = "@I1@" });
+
+        Assert.Equal(
+            [("@I1@", null), ("@I2@", "child"), ("@I4@", "nephew or niece"), ("@I6@", (string?)null)],
+            maker.SameNameSurvey.Select(s => (s.Xref, s.KinOfMatch)).OrderBy(s => s.Xref));
+        Assert.All(maker.SameNameSurvey, s => Assert.Equal("same", s.GivenName));
+        Assert.All(maker.Candidates, c => Assert.Equal("same", c.GivenName));
+    }
+
+    [Fact]
+    public void ATreePersonTheRecordBindsToAnotherOfItsPeople_IsContradicted()
+    {
+        var maker = MatchWill(
+            new RecordPersonDescription { Name = "Ezra Marlow", Role = "testator" },
+            new RecordPersonDescription { Name = "Ezra Marlow", Role = "son", Xref = "@I2@" });
+
+        var son = Assert.Single(maker.Candidates, c => c.Xref == "@I2@");
+        Assert.Contains(new RecordContradiction("recordPerson", "Ezra Marlow (son)", "Ezra Marlow"), son.Contradictions);
+        Assert.All(maker.Candidates.Where(c => c.Xref != "@I2@"), c => Assert.DoesNotContain(c.Contradictions, x => x.Field == "recordPerson"));
+    }
+
+    [Fact]
+    public void AnotherPersonOfTheRecordWithNoChosenMatch_ContradictsNoOne()
+    {
+        var maker = MatchWill(
+            new RecordPersonDescription { Name = "Ezra Marlow", Role = "testator" },
+            new RecordPersonDescription { Name = "Ezra Marlow", Role = "son" });
+
+        Assert.All(maker.SameNameSurvey, s => Assert.DoesNotContain(s.Contradictions, x => x.Field == "recordPerson"));
+    }
+
     // ---- a name alone never makes a single ----
 
     [Fact]

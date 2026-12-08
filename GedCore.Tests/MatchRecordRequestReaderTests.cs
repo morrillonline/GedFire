@@ -38,17 +38,32 @@ public class MatchRecordRequestReaderTests
     [Fact]
     public void DeathYearAndMaidenName_AreAccepted()
     {
-        var (ok, _, error) = Read(persons: """[{ "name": "Hester Quillfeather", "deathYear": 1880, "maidenName": "Ambrose" }]""");
+        var (ok, record, error) = Read(persons: """[{ "name": "Hester Quillfeather", "deathYear": 1880, "maidenName": "Ambrose" }]""");
 
         Assert.True(ok, error);
+        Assert.Equal(1880, record!.Persons[0].DeathYear);
+        Assert.True(record.Persons[0].IsDeceased);
+    }
+
+    [Fact]
+    public void DeceasedAndMinAge_AreRead()
+    {
+        var (ok, record, error) = Read(persons: """[{ "name": "A", "deceased": true }, { "name": "B", "minAge": 21, "deceased": false }]""");
+
+        Assert.True(ok, error);
+        Assert.Equal((true, (int?)null), (record!.Persons[0].IsDeceased, record.Persons[0].MinAge));
+        Assert.Equal((false, (int?)21), (record.Persons[1].IsDeceased, record.Persons[1].MinAge));
     }
 
     [Theory]
     [InlineData("""{ "name": "A", "deathYear": 0 }""", "persons[0].deathYear must be an integer between 1 and 9999, not a number.")]
     [InlineData("""{ "name": "A", "maidenName": " " }""", "persons[0].maidenName must be a non-blank string, not a blank string.")]
-    public void AMalformedDeathYearOrMaidenName_IsRefusedByField(string person, string expected)
+    [InlineData("""{ "name": "A", "deceased": "yes" }""", "persons[0].deceased must be true or false, not a string.")]
+    [InlineData("""{ "name": "A", "minAge": 0 }""", "persons[0].minAge must be an integer between 1 and 120, not a number.")]
+    [InlineData("""{ "name": "A", "minAge": 21, "age": 30 }""", "persons[0]: give age or minAge, not both.")]
+    public void AMalformedPersonField_IsRefusedByField(string person, string expected)
     {
-        var (ok, _, error) = Read(persons: $"[{person}]");
+        var (ok, _, error) = Read(persons: $"[{person}]", recordEvent: """{ "date": "1880" }""");
 
         Assert.False(ok);
         Assert.Equal(expected, error);
