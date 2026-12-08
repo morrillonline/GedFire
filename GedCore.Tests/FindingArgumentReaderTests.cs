@@ -79,6 +79,15 @@ public class FindingArgumentReaderTests
         Assert.Contains(expected, Assert.Single(Read($$"""{ "anchors": ["x"], "identity": "y", "exclusions": [ { "xref": "@I9@", "contradiction": {{contradiction}} } ] }""").Errors));
 
     [Theory]
+    [InlineData("recordPerson")]
+    [InlineData("recordDeathYear")]
+    [InlineData("aliveAfter")]
+    [InlineData("minAge")]
+    [InlineData("estimatedBirth")]
+    public void EveryFieldMatchRecordReports_IsAccepted(string field) =>
+        Assert.Empty(Read($$"""{ "anchors": ["x"], "identity": "y", "exclusions": [ { "xref": "@I9@", "contradiction": { "field": "{{field}}", "record": "1718", "tree": "DEAT 1788" } } ] }""").Errors);
+
+    [Theory]
     [InlineData("""{ "anchors": "one", "identity": "y" }""", "argument.anchors must be an array.")]
     [InlineData("""{ "anchors": ["x"], "identity": "y", "cautions": ["a"] }""", "argument.cautions must be a string.")]
     [InlineData("""{ "anchors": ["x"], "identity": "y", "exclusions": [ "Ann" ] }""", "argument.exclusions[0] must be an object.")]

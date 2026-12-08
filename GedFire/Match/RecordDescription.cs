@@ -31,6 +31,18 @@ public sealed record RecordPersonDescription
 
     public string? BirthPlace { get; init; }
 
+    /// <summary>The death year the record states.</summary>
+    public int? DeathYear { get; init; }
+
+    /// <summary>True when the record shows this person dead at the event's date.</summary>
+    public bool? Deceased { get; init; }
+
+    /// <summary>The youngest this person can be at the event, as the caller reads the record.</summary>
+    public int? MinAge { get; init; }
+
+    /// <summary>The record shows this person dead: it says so, or it states a death year.</summary>
+    public bool IsDeceased => Deceased == true || DeathYear is not null;
+
     /// <summary>The tree person the record already binds this person to; matching then confirms rather than searches.</summary>
     public string? Xref { get; init; }
 }

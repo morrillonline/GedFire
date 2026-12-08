@@ -20,7 +20,7 @@ public static partial class FindingArgumentReader
     public static readonly IReadOnlyList<string> AnchorClasses = ["A1", "A2", "A3", "A4"];
 
     /// <summary>The fields a contradiction names, as match_record reports them.</summary>
-    public static readonly IReadOnlyList<string> ContradictionFields = ["sex", "birthYear", "deathYear", "eventYear", "birthPlace", "spouse", "parent"];
+    public static readonly IReadOnlyList<string> ContradictionFields = ["sex", "birthYear", "deathYear", "eventYear", "birthPlace", "spouse", "parent", "recordPerson", "recordDeathYear", "aliveAfter", "minAge", "estimatedBirth"];
 
     static readonly Shape Text = (value, path) =>
         value.ValueKind == JsonValueKind.String ? [] : [$"{path} must be a string."];

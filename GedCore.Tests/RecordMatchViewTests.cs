@@ -14,6 +14,7 @@ public class RecordMatchViewTests
         Subscores = new RecordSubscores { Name = 100 },
         MatchedKin = [],
         Anchors = n == 1 ? [new RecordAnchor("A1", "The record names Mary as spouse.")] : [],
+        GivenName = "same",
     };
 
     static RecordPersonMatch Person(int candidates) => new()
@@ -26,12 +27,13 @@ public class RecordMatchViewTests
         Candidates = [.. Enumerable.Range(1, candidates).Select(Candidate)],
         SameNameSurvey =
         [
-            new RecordSurveyEntry { Xref = "@I1@", Name = "John Ashworth", Outcome = "leading" },
-            new RecordSurveyEntry { Xref = "@I2@", Name = "John Ashworth", Outcome = "candidate", Reason = "scored 88 against the leading candidate's 89" },
+            new RecordSurveyEntry { Xref = "@I1@", Name = "John Ashworth", Outcome = "leading", GivenName = "same" },
+            new RecordSurveyEntry { Xref = "@I2@", Name = "John Ashworth", Outcome = "candidate", Reason = "scored 88 against the leading candidate's 89", GivenName = "same" },
             new RecordSurveyEntry
             {
                 Xref = "@I99@", Name = "John Ashworth", Outcome = "excluded", Reason = "died before the event",
                 Contradictions = [new RecordContradiction("deathYear", "1880", "1870")],
+                GivenName = "near", KinOfMatch = "child", YearsFromEvent = 10, Lifespan = "1840-1870",
             },
         ],
         PotentialNewPerson = false,
@@ -86,5 +88,8 @@ public class RecordMatchViewTests
              ("@I99@", "John Ashworth", "died before the event")],
             person.SameNameSurvey.Select(s => (s.Xref, s.Name, s.Reason)));
         Assert.Equal(new RecordContradiction("deathYear", "1880", "1870"), Assert.Single(person.SameNameSurvey[2].Contradictions));
+        var rival = person.SameNameSurvey[2];
+        Assert.Equal(("near", "child", (int?)10, "1840-1870"), (rival.GivenName, rival.KinOfMatch, rival.YearsFromEvent, rival.Lifespan));
+        Assert.Equal("same", first.GivenName);
     }
 }

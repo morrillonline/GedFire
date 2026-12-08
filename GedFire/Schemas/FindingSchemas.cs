@@ -53,7 +53,7 @@ public static class FindingSchemas
                     "additionalProperties": false,
                     "description": "The fact that excludes the rival, copied from match_record's contradictions unchanged. Against a document, tree must be what the tree holds for xref and field.",
                     "properties": {
-                      "field": { "type": "string", "enum": ["sex", "birthYear", "deathYear", "eventYear", "birthPlace", "spouse", "parent"] },
+                      "field": { "type": "string", "enum": ["sex", "birthYear", "deathYear", "eventYear", "birthPlace", "spouse", "parent", "recordPerson", "recordDeathYear", "aliveAfter", "minAge", "estimatedBirth"] },
                       "record": { "type": "string" },
                       "tree": { "type": "string" }
                     },
@@ -291,9 +291,11 @@ public static class FindingSchemas
               "name": { "type": "string", "minLength": 1, "description": "The name as the record spells it." },
               "sex": { "type": "string", "enum": ["M", "F"] },
               "birthYear": { "type": "integer", "minimum": 1, "maximum": 9999 },
-              "age": { "type": "integer", "minimum": 0, "maximum": 120, "description": "Age as the record states it; needs event.date with a year, which gives birthYear = event year minus age. Give birthYear or age, not both." },
+              "age": { "type": "integer", "minimum": 0, "maximum": 120, "description": "Age as the record states it; needs event.date with a year, which gives birthYear = event year minus age. Give birthYear or age, not both, and age or minAge, not both." },
+              "minAge": { "type": "integer", "minimum": 1, "maximum": 120, "description": "The youngest this person can be at the event, as the record shows: e.g. 21 for a grantor, 14 for a witness. The caller states it; a candidate too young on every reading of the dates gets a minAge contradiction." },
               "birthPlace": { "type": "string", "minLength": 1 },
-              "deathYear": { "type": "integer", "minimum": 1, "maximum": 9999, "description": "The death year the record states, e.g. on a death record or obituary. Kept with the record; not yet scored." },
+              "deathYear": { "type": "integer", "minimum": 1, "maximum": 9999, "description": "The death year the record states, e.g. on a death record or obituary. Marks the person deceased: a candidate's death more than 2 years from it is a recordDeathYear contradiction." },
+              "deceased": { "type": "boolean", "description": "True when the record shows this person dead at the event's date, as an inventory, administration, gravestone or obituary does. A candidate who died before the event then fits, and one shown alive more than a year after the death is an aliveAfter contradiction." },
               "maidenName": { "type": "string", "minLength": 1, "description": "The maiden name the record states. Kept with the record; not yet scored." },
               "xref": { "type": "string", "pattern": "^@[^@]+@$", "description": "The tree person this record person is already bound to. match_record reports them as single on this xref and uses the binding to score the record's other people." }
             },

@@ -25,6 +25,8 @@ public sealed record CompactRecordPersonMatch
 /// <summary>A candidate without its subscores; <see cref="Lifespan"/> is "birth-death" in years, "?" for an unknown end.</summary>
 public sealed record CompactRecordCandidate(
     string Xref, string Name, string? Lifespan, double Score, IReadOnlyList<RecordKinMatch> MatchedKin,
-    IReadOnlyList<RecordContradiction> Contradictions, IReadOnlyList<RecordAnchor> Anchors);
+    IReadOnlyList<RecordContradiction> Contradictions, IReadOnlyList<RecordAnchor> Anchors, string GivenName);
 
-public sealed record CompactSurveyRow(string Xref, string Name, string? Reason, IReadOnlyList<RecordContradiction> Contradictions);
+public sealed record CompactSurveyRow(
+    string Xref, string Name, string? Reason, IReadOnlyList<RecordContradiction> Contradictions,
+    string GivenName, string? KinOfMatch, int? YearsFromEvent, string? Lifespan);
