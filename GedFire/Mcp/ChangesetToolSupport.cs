@@ -110,6 +110,6 @@ static class ChangesetToolSupport
     }
 
     static ChangesetResult Map(ApplyResult result, IReadOnlyList<string> violations) =>
-        new(result.Success && violations.Count == 0, result.Log, [.. violations, .. result.Errors],
-            result.Deltas, result.MintedXrefs, result.CopiedSources);
+        new ChangesetResult(result.Success && violations.Count == 0, result.Log, [.. violations, .. result.Errors],
+            result.Deltas, result.MintedXrefs, result.CopiedSources).WithStrip(result.QuotationStrip);
 }

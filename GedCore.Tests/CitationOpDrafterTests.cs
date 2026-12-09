@@ -90,7 +90,7 @@ public class CitationOpDrafterTests
         var cites = note.GetProperty("citations").EnumerateArray().ToList();
         Assert.Equal(["Star obituary", "Register p. 2"], cites.Select(c => c.GetProperty("page").GetString()));
         Assert.Equal([1, 2], cites.Select(c => c.GetProperty("quay").GetInt32()));
-        Assert.Equal("Hiram died 1873.", cites[0].GetProperty("dataText").GetString());
+        Assert.All(cites, c => Assert.False(c.TryGetProperty("dataText", out _)));
         AssertApplies(result);
     }
 
@@ -138,7 +138,9 @@ public class CitationOpDrafterTests
 
         var note = Ops(Draft(finding))[0];
 
-        Assert.Equal("Hiram, narrower.", Assert.Single(note.GetProperty("citations").EnumerateArray()).GetProperty("dataText").GetString());
+        var citation = Assert.Single(note.GetProperty("citations").EnumerateArray());
+        Assert.Equal(2, citation.GetProperty("quay").GetInt32());
+        Assert.False(citation.TryGetProperty("dataText", out _));
         Assert.False(note.TryGetProperty("citation", out _));
     }
 
@@ -169,7 +171,7 @@ public class CitationOpDrafterTests
         Assert.Equal("createOrUpdateNote", note.GetProperty("op").GetString());
         var citation = Assert.Single(note.GetProperty("citations").EnumerateArray());
         Assert.Equal("Return 88", citation.GetProperty("page").GetString());
-        Assert.Equal("Hiram Test married Ada Vale, 1842.", citation.GetProperty("dataText").GetString());
+        Assert.False(citation.TryGetProperty("dataText", out _));
         Assert.Equal(["F-2"], note.GetProperty("findings").EnumerateArray().Select(f => f.GetString()));
         var table = JsonDocument.Parse(result.Changeset!.ToJsonString()).RootElement.GetProperty("findings").EnumerateArray().ToList();
         var cited = Assert.Single(table, f => f.GetProperty("id").GetString() == "F-2");

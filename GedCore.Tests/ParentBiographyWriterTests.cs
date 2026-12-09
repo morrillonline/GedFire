@@ -31,7 +31,7 @@ public class ParentBiographyWriterTests
             + "<section class=\"bio\">\r\n"
             + "<h3>Asa Thorne</h3>\r\n"
             + "<p>Asa was a cooper.</p>\r\n"
-            + "<p>By 1880 he kept bees.<sup><a class=\"fn\" href=\"#s1\">[1]</a></sup></p>\r\n"
+            + "<p>By 1880 he kept bees.<sup><a class=\"fn\" id=\"r1\" href=\"#s1\">[1]</a></sup></p>\r\n"
             + "<h3>Dora Pell</h3>\r\n"
             + "<p>NOTE: Dora kept the accounts.</p>\r\n"
             + "</section>\r\n"
@@ -46,8 +46,8 @@ public class ParentBiographyWriterTests
 
         Assert.Contains(
             "<h3>Asa Thorne</h3>\r\n"
-            + "<p>Asa was a cooper.<sup><a class=\"fn\" href=\"#s1\">[1]</a></sup></p>\r\n"
-            + "<p>He kept bees.<sup><a class=\"fn\" href=\"#s2\">[2]</a></sup></p>\r\n",
+            + "<p>Asa was a cooper.<sup><a class=\"fn\" id=\"r1\" href=\"#s1\">[1]</a></sup></p>\r\n"
+            + "<p>He kept bees.<sup><a class=\"fn\" id=\"r2\" href=\"#s2\">[2]</a></sup></p>\r\n",
             page);
     }
 
@@ -59,12 +59,12 @@ public class ParentBiographyWriterTests
             HusbandName: "2 NOTE He was a Friend.\n3 CONT\n3 CONT Friends kept few records.\n3 SOUR @S1@\n3 SOUR @S2@\n"));
 
         Assert.Contains(
-            "<p>By 1880 he kept bees.<sup><a class=\"fn\" href=\"#s1\">[1]</a></sup></p>\r\n"
+            "<p>By 1880 he kept bees.<sup><a class=\"fn\" id=\"r1\" href=\"#s1\">[1]</a></sup></p>\r\n"
             + "<p>He was a Friend.</p>\r\n"
-            + "<p>Friends kept few records.<sup><a class=\"fn\" href=\"#s2\">[2]</a></sup></p>\r\n"
+            + "<p>Friends kept few records.<sup><a class=\"fn\" id=\"r2\" href=\"#s2\">[2]</a></sup></p>\r\n"
             + "</section>",
             page);
-        Assert.Contains("<li id=\"s2\" value=\"2\">Town book. See also Church book.</li>", page);
+        Assert.Contains("<li id=\"s2\" value=\"2\">Town book. See also Church book. <a class=\"fn-back\" href=\"#r2\" aria-label=\"Back to the text\">&#8617;</a></li>", page);
     }
 
     [Fact]

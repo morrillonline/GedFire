@@ -117,6 +117,7 @@ public static class ChangesetApplier
         var selectedOps = usedSources.SelectMany(g => g.Ops)
             .Concat(selectedItems.SelectMany(i => i.Ops))
             .ToList();
+        result.QuotationStrip = QuotationStrip.Of(selectedOps);
 
         var ctx = new ResolutionContext(doc);
         foreach (var op in selectedOps)
@@ -503,6 +504,9 @@ public sealed class ApplyResult
 
     /// <summary>The document as the run left it in memory, written or not; null when <see cref="Changes"/> is <see cref="TreeChanges.None"/>.</summary>
     public GedDocument? After { get; internal set; }
+
+    /// <summary>What the selected ops remove when every one of them only strips a citation's quoted text; otherwise null.</summary>
+    public QuotationStrip? QuotationStrip { get; internal set; }
 
     /// <summary>What each item wrote; null when validation failed before the in-memory apply ran.</summary>
     internal ApplyJournal? Journal { get; set; }

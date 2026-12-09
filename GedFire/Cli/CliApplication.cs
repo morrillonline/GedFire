@@ -18,6 +18,7 @@ public sealed class CliApplication(IEnumerable<ICliCommand> commands, CommandCon
         new ExportIndexCommand(), new SelectTargetsCommand(), new ApplyCommand(), new ValidateCommand(),
         new PackCommand(), new UnpackCommand(), new McpCommand(), new ToolsCommand(), new DateCalcCommand(),
         new FindPersonCommand(), new GetRecordCommand(), new GetDocumentStatsCommand(), new SchemaCommand(),
+        new CleanupCommand(),
     ], context);
 
     public async Task<int> RunAsync(string[] args)

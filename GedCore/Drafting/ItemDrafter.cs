@@ -6,7 +6,7 @@ namespace GedCore.Drafting;
 
 /// <summary>
 /// Compiles the findings aimed at one target into a changeset item: one citation per
-/// (source, page, grade) with every extract merged into its dataText, the relationship ops that
+/// (source, page, grade), quoting nothing of the record, the relationship ops that
 /// create new people and families, and one vital op per distinct fact value. A cite of another
 /// finding adds that finding's citation and drafts nothing from it.
 /// </summary>
@@ -38,11 +38,11 @@ internal sealed class ItemDrafter
         errors.AddRange(_assertions.PagelessCitationErrors(asserted));
         var noteCites = group.SelectMany(f => f.Notes.SelectMany(n => n.Cites.Select(c => _citationBuilder.NoteClaim(f, c)))).ToList();
         var relations = group.SelectMany(f => f.Relations.Where(r => r.CitesFinding).SelectMany(r => _assertions.AssertRelation(f, r))).ToList();
-        var claims = asserted.Select(a => new Claim(a.Finding, a.Cite, a.Fact.Excerpt ?? a.Finding.Extract))
-            .Concat(relations.Select(r => new Claim(r.Finding, r.Cite!, r.Relation.Excerpt ?? r.Finding.Extract)))
+        var claims = asserted.Select(a => new Claim(a.Finding, a.Cite))
+            .Concat(relations.Select(r => new Claim(r.Finding, r.Cite!)))
             .Concat(noteCites)
             .ToList();
-        var citations = _citationBuilder.Build(claims, decisions, errors);
+        var citations = CitationBuilder.Build(claims);
 
         var ops = new JsonArray();
         var vitals = _vitals.VitalOps([.. asserted.Where(a => !a.Fact.CiteOnly)], citations, decisions).ToList();

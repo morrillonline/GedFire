@@ -1,0 +1,20 @@
+{
+  "proposal": "example-delete-citation-text",
+  "items": [
+    {
+      "item": 1,
+      "target": "@I00001@",
+      "ops": [
+        {
+          "op": "deleteCitationText",
+          "record": "@I00001@",
+          "fact": "BIRT",
+          "source": "@S00001@",
+          "page": "p. 12",
+          "quay": 3,
+          "text": "Allen, son of Harvey and Nellie, born 1928"
+        }
+      ]
+    }
+  ]
+}

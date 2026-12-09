@@ -131,8 +131,10 @@ public static class ChangesetOpsCatalog
         new("createOrUpdateCitation", "createOrUpdate", "Citation",
             "Attach one or more source citations to a fact that already exists (a citation cannot create its fact — use " +
             "createOrUpdateVital for that). State each citation as it should read; nothing is removed or re-added by hand. " +
-            "One source may be cited on many pages of the same fact, each page its own citation: an entry whose page the " +
-            "fact already cites from that source updates that citation, and an entry on any other page is added beside the " +
+            "One source may be cited on many pages of the same fact, each page its own citation, and on one page at several " +
+            "grades, each grade its own citation: an entry whose page and grade the fact already cites from that source " +
+            "updates that citation, whatever text it quotes (text the entry omits is left alone); failing that, an entry whose " +
+            "page the fact cites updates that citation, its grade among its fields; an entry on any other page is added beside the " +
             "others. A page is never changed unless the entry names the page it corrects in \"replacesPage\" (an error when " +
             "the fact cites no such page of the source; a finding asks for it with a citeOnly fact's \"replacesPage\", " +
             "the corrected page being its source.locator, and repeating the correction is a no-op). Name exactly one of " +
@@ -150,9 +152,23 @@ public static class ChangesetOpsCatalog
             """),
         new("deleteCitation", "delete", "Citation",
             "Remove one source's citation from a fact, from a note (named by its exact text via \"note\"), or — with " +
-            "\"recordLevel\": true, on a family record — from the family's own citations; name exactly one of the three. Source \"@VOID@\" with \"commentary\" " +
+            "\"recordLevel\": true, on a family record — from the family's own citations; name exactly one of the three. " +
+            "When the structure cites the source on several pages, \"page\" says which; when it cites one page at several " +
+            "grades, \"quay\" too. Source \"@VOID@\" with \"commentary\" " +
             "(its exact text) removes that commentary. Absent structure or absent citation → no-op.",
             """{ "op": "deleteCitation", "record": "@I2@", "fact": "BIRT", "source": "@S1@" }"""),
+        new("deleteCitationText", "delete", "CitationText",
+            "Remove the quoted text (DATA.TEXT) of one held citation and change nothing else: its source, page, grade and " +
+            "commentary stay. The citation is selected by its structure (\"fact\" with \"match\", \"note\", or \"recordLevel\", " +
+            "exactly as for deleteCitation), its \"source\", \"page\" and \"quay\" (each omitted for a citation that has none) " +
+            "and its current \"text\", exactly as held. Refused, unlike the other deletes, when the selector matches no " +
+            "citation or several, or the held text differs; so it is not repeatable. Logged as \"TEXT removed (<n> chars)\". " +
+            "It writes no fact and closes no card. A changeset made only of these ops is reported strip-only " +
+            "(stripOnly, strippedCitations, strippedCharacters); the strip_finding_quotations tool drafts one.",
+            """
+            { "op": "deleteCitationText", "record": "@I2@", "fact": "BIRT", "source": "@S1@", "page": "p. 12", "quay": 3,
+              "text": "Mercy, d. of Aaron Whitfield, b. 2 Mar 1795" }
+            """),
         new("createOrUpdateNote", "createOrUpdate", "Note",
             "Attach research reasoning or conflict analysis to a record (never a dated fact assertion — use " +
             "createOrUpdateVital for those). A note with the exact requested text → no-op; \"note\" naming an existing " +

@@ -346,9 +346,10 @@ internal static class OpChecks
             if (cit.ReplacesPage is not null && (cit.Page is null || cit.Page == cit.ReplacesPage))
                 errors.Add($"{context}: citation {cit.Source} replacesPage names the page to correct, so it needs a different \"page\"");
         }
-        foreach (var dup in citations.Where(c => !c.IsCommentaryOnly).GroupBy(c => (c.Source, Page: c.Page ?? "")).Where(g => g.Count() > 1))
+        foreach (var dup in citations.Where(c => !c.IsCommentaryOnly).GroupBy(c => (c.Source, Page: c.Page ?? "", c.Quay)).Where(g => g.Count() > 1))
             errors.Add($"{context}: source {dup.Key.Source} cited twice on one structure" +
-                       (dup.Key.Page.Length > 0 ? $" with the same page ({dup.Key.Page})" : " with no page"));
+                       (dup.Key.Page.Length > 0 ? $" with the same page ({dup.Key.Page})" : " with no page") +
+                       (dup.Key.Quay is { } quay ? $" and grade (QUAY {quay})" : ""));
         foreach (var dup in citations.Where(c => c.IsCommentaryOnly && c.Commentary is not null)
                      .GroupBy(c => NodeBuilder.NormalizeText(c.Commentary!)).Where(g => g.Count() > 1))
             errors.Add($"{context}: the same commentary is given twice on one structure");

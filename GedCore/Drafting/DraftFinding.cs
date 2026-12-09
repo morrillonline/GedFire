@@ -159,6 +159,8 @@ public static class DraftDecisionKinds
     public const string ReusedSource = "reused-source";
     public const string MintedSource = "minted-source";
     public const string MintedPerson = "minted-person";
+
+    /// <summary>Not emitted: a drafted citation quotes nothing to merge. Kept so earlier draft reports still validate.</summary>
     public const string MergedCitation = "merged-citation";
     public const string KeptCitation = "kept-citation";
     public const string DroppedSeed = "dropped-seed";

@@ -235,7 +235,6 @@ internal sealed class VitalOpDrafter(IRecordHistory history)
                 $"{fact.Tag} on {fact.Record} already cites {existing.Source} at \"{existing.Page}\"; stated again so the new page does not replace it", findings));
             var restated = new JsonObject { ["source"] = existing.Source };
             if (existing.Page is not null) restated["page"] = existing.Page;
-            if (existing.DataText is not null) restated["dataText"] = existing.DataText;
             if (existing.Quay is { } quay) restated["quay"] = quay;
             yield return restated;
         }

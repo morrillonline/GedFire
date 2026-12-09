@@ -22,7 +22,7 @@ public class ChangesetOpsCatalogTests
         "createOrUpdateVital", "createOrUpdateSpouse", "createOrUpdateChild", "createOrUpdateParent",
         "createOrUpdateSource", "createOrUpdateCitation", "createOrUpdateNote", "createOrUpdateMedia",
         "deleteVital", "deleteSpouse", "deleteChild", "deleteParent", "deletePerson", "deleteFamily",
-        "deleteSource", "deleteCitation", "deleteNote", "deleteMedia", "deleteMediaLink",
+        "deleteSource", "deleteCitation", "deleteCitationText", "deleteNote", "deleteMedia", "deleteMediaLink",
         "mergePerson",
     ];
 

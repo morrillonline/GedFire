@@ -56,6 +56,17 @@ public static class HelpText
                         code. Exits 1 if any Error is present (or any Warning
                         too, with --warnings-as-errors); 0 otherwise.
 
+          cleanup strip-finding-quotations --input <ged> --findings <dir> --out <changeset.json>
+                  [--report <report.json>] [--min-length <n>]
+                        Draft a changeset that removes the quoted text (DATA.TEXT)
+                        of every citation whose text was copied from the extract
+                        of a finding under <dir> with the same source and page.
+                        Each citation keeps its source, page, grade and
+                        commentary; citations whose text is in no finding are
+                        left alone. --report writes every citation stripped or
+                        left alone, with the reason. Review, validate and apply
+                        the changeset like any other; the GEDCOM is not touched.
+
           pack      --input <ged> --media-dir <dir> --output <gdz>
                         Bundle a GEDCOM file and its referenced media into a
                         GEDZIP (.gdz) archive.

@@ -4,7 +4,7 @@ namespace GedCore.Drafting;
 /// Joins the notes several findings of one item wrote on the same record into a single note, so a record
 /// holds one note per item and purpose however many findings contributed. Each finding's own citation of that
 /// note is kept, now naming the finding explicitly because the joined note is carried by only one of them.
-/// Notes that cite one source page at different grades are left apart: a structure cites a page once, at one grade.
+/// Notes that cite one source page at different grades are left apart, so each grade stays with the text it supports.
 /// </summary>
 public static class DraftNoteJoiner
 {

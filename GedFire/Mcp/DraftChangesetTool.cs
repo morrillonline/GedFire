@@ -10,8 +10,8 @@ namespace GedFire.Mcp;
 
 // ---------------------------------------------------------------------------
 // The draft_changeset MCP tool: compiles findings into a changeset in the op
-// dialect so the mechanical parts (source reuse, merged extracts, verbatim
-// locators, QUAY ceilings) are written the same way every
+// dialect so the mechanical parts (source reuse, one citation per source, page
+// and grade, verbatim locators, QUAY ceilings) are written the same way every
 // time. The author supplies the judgement: each fact's value and grade, and
 // any note wording. Never touches the GEDCOM file; validate_changeset and
 // apply_changeset remain the only tools that read or write a changeset's effect.
@@ -26,7 +26,8 @@ public sealed class DraftChangesetTool
         "time: one source record per collection (an existing source with the same title and author is cited instead " +
                 "of minted; titles match ignoring case and punctuation, and a trailing \" - <person name>\" is dropped, so " +
                 "record-specific text belongs in the locator; source.ref names the existing source to cite when several share a title " +
-                "and author, and is refused unless it is a source whose title and author agree), one merged extract per (source, page, grade) in each item, the locator copied verbatim into the " +
+                "and author, and is refused unless it is a source whose title and author agree), one citation per (source, page, grade) in each item, " +
+                "quoting nothing of the record (the extract stays in the finding's entry of the findings table), the locator copied verbatim into the " +
         "citation page (a finding without a locator only adds, through citeOnly facts, to a held citation of its source that has no page); and a refusal, naming the field, for a QUAY the source and information " +
         "class cannot support, a target name that differs from the person's recorded name, or prose the server's " +
         "policy bans. It never writes a note of its own: a person's notes hold only their life story, as a Register-style report would show it. " +
@@ -46,7 +47,7 @@ public sealed class DraftChangesetTool
         "place of the placeholder or to list in the relation's notDuplicateOf. A note may rewrite an existing note (match), delete it (match and withdraw, a reason), " +
         "and cite findings (cites); a fact may cite other findings too (cites), keeping its own citation. A cite may name any " +
         "finding, whatever its target: one of the draft, or with findingPaths one staged as <id>.json beside the citing " +
-        "file, which lends only its source, locator and extract and is not drafted; " +
+        "file, which lends only its source and locator and is not drafted; " +
         "a biography note must cite at least one; " +
         "a fact may carry substructures, a replacedCitations disposition, citeOnly to cite a fact already held, " +
         "commentary (a sentence or two on its record's evidence, written on its citation and printed in the fact's footnote; " +
@@ -61,7 +62,7 @@ public sealed class DraftChangesetTool
         "detailed place from the finding is still added beside it. Hard bounds " +
         "(BEF, AFT, BET) narrow one another into one range. " +
         "Findings aimed at the same target become one item. Returns the changeset, a " +
-        "decisions list (what was reused, minted, merged, or left open for you), and errors; the changeset follows the " +
+        "decisions list (what was reused, minted, kept, or left open for you), and errors; the changeset follows the " +
         "changeset contract (describe_schemas, changeset): it gives every citation in a " +
         "citations array (familyCitations on a relationship op), and declares each new person once in its item's people. " +
         "It also carries a " +

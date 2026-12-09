@@ -3,15 +3,18 @@ namespace GedCore.Apply;
 /// <summary>
 /// Brings the citations on one structure (a fact, a note, or a FAM) in line
 /// with the citations a request states, one source at a time. One source may
-/// be cited on many pages of one structure, each page its own citation:
-///   1. a stated citation whose page equals an existing citation's page of
+/// be cited on many pages of one structure, each page its own citation, and
+/// on one page at several grades, each grade its own citation:
+///   1. a stated citation whose page and grade equal an existing citation's
+///      updates that citation's other fields, whatever text it quotes;
+///   2. a stated citation whose page equals an existing citation's page of
 ///      that source (or that names no page, against one with none) updates
-///      that citation's other fields;
-///   2. a stated citation with <see cref="Citation.ReplacesPage"/> corrects
+///      that citation's other fields, its grade among them;
+///   3. a stated citation with <see cref="Citation.ReplacesPage"/> corrects
 ///      the existing citation on that page: its page and other fields are
 ///      rewritten; no existing citation on that page is an error, unless one
 ///      already holds the new page, which makes the correction a no-op repeat;
-///   3. any other stated citation is added beside the existing ones.
+///   4. any other stated citation is added beside the existing ones.
 /// A page is never changed unless the request names the page it replaces.
 /// Nothing is ever removed here; removal is deleteCitation's job.
 ///
@@ -44,22 +47,36 @@ internal static class CitationReconciler
 
     static List<(GedRecord? Node, Citation Citation)> Plan(string context, string source, IReadOnlyList<GedRecord> existing, IReadOnlyList<Citation> stated)
     {
-        var plan = new List<(GedRecord? Node, Citation Citation)>();
         var unmatched = existing.ToList();
-        foreach (var citation in stated)
+        var matches = new GedRecord?[stated.Count];
+        // A held citation of the same page and grade is taken first, so a page cited at two grades keeps both.
+        for (int i = 0; i < stated.Count; i++)
+            if (stated[i] is { ReplacesPage: null, Quay: { } quay } citation)
+                matches[i] = Take(unmatched, node => SamePage(node, citation) && QuayOf(node) == quay, quay);
+        for (int i = 0; i < stated.Count; i++)
         {
-            var match = citation.ReplacesPage is { } replaced
-                ? unmatched.FirstOrDefault(node => PageOf(node) == replaced)
-                  ?? unmatched.FirstOrDefault(node => PageOf(node) == citation.Page)
+            var citation = stated[i];
+            if (matches[i] is not null) continue;
+            matches[i] = citation.ReplacesPage is { } replaced
+                ? Take(unmatched, node => PageOf(node) == replaced, citation.Quay)
+                  ?? Take(unmatched, node => PageOf(node) == citation.Page, citation.Quay)
                   ?? throw new InvalidOperationException(
                       $"{context}: citation {source}: replacesPage \"{replaced}\" names no citation of {source} on the structure " +
                       $"(pages: {DescribePages(existing)})")
-                : unmatched.FirstOrDefault(node => SamePage(node, citation));
-            if (match is not null) unmatched.Remove(match);
-            plan.Add((match, citation));
+                : Take(unmatched, node => SamePage(node, citation), citation.Quay);
         }
-        return plan;
+        return [.. matches.Zip(stated)];
     }
+
+    // The first held citation that fits, preferring one of the stated grade.
+    static GedRecord? Take(List<GedRecord> unmatched, Func<GedRecord, bool> fits, int? quay)
+    {
+        var node = unmatched.Where(fits).OrderBy(n => QuayOf(n) == quay ? 0 : 1).FirstOrDefault();
+        if (node is not null) unmatched.Remove(node);
+        return node;
+    }
+
+    internal static int? QuayOf(GedRecord node) => int.TryParse(node.FirstChild("QUAY")?.Value, out int quay) ? quay : null;
 
     static bool SamePage(GedRecord node, Citation citation) =>
         citation.Page is null ? PageOf(node) is null : PageOf(node) == citation.Page;

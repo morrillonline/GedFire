@@ -489,7 +489,8 @@ drafting, so a harvest is checked before correlation settles its gaps:
 - Sex on a new person a relation places as `spouse`, `parent`, `husb` or
   `wife`, so the role can be typed.
 - Verbatim excerpts. An `excerpt` on a fact, relation or note citation must
-  be part of the cited finding's `extract`, word for word.
+  be part of the cited finding's `extract`, word for word. It marks the words
+  that support the claim; it is not copied into the tree.
 - One grade per quoted text. Two claims that quote the same text of a
   finding, such as the whole extract, must carry the same `quay`. Give a
   differently graded claim its own `excerpt`.
@@ -568,7 +569,7 @@ a biography note; 2.0
 tightened date, tag, excerpt, grade and sex rules), `finding-file` 4.6 (embeds
 `finding` 4.6 and `record` 1.3; 2.0 refused unknown keys and a mismatched `draft.id`),
 `record` 1.3 (a person takes `deceased` and `minAge`, and `deathYear` is scored, request G51; 1.2 documents `match_record`'s `weak` verdict; 1.1 added optional
-`persons[].xref`), `argument` 1.2 (as `finding` 4.6), `changeset` 4.3 (an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
+`persons[].xref`), `argument` 1.2 (as `finding` 4.6), `changeset` 4.4 (the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
 anchors and an exclusion's `contradiction`; 4.1: a citation takes `findings`, the ids
 of the findings-table entries it was drafted from; 4.0, breaking: `note` always names an
 existing note by its exact text and `text` is always new text, so `createOrUpdateNote`
@@ -590,9 +591,11 @@ written over a held page; 3.1 let a citation take
 `deleteVital`; 2.0 refused every
 legacy shape, including the `schemaVersion` key; 1.1 let `createOrUpdateParent` take
 `notDuplicateOf`), `cards` 1.1 (a new-child card takes `family`),
-`changeset-report` 2.1 (a `closed` or `notClosed` entry of `pointsPreview`
+`changeset-report` 2.2 (`stripOnly`, `strippedCitations` and `strippedCharacters`
+for a changeset made only of `deleteCitationText` ops, request G57; 2.1: a `closed` or `notClosed` entry of `pointsPreview`
 repeats the card's `family`; 2.0 dropped `warnings`) and
-`draft-report` 4.3 (embeds `changeset` 4.3; 3.0 dropped the `verification-note`
+`draft-report` 4.4 (embeds `changeset` 4.4; the `merged-citation` decision kind is no
+longer emitted; 3.0 dropped the `verification-note`
 decision kind). A schema
 document states structure only. `validate_finding` is the full check. In its default
 strict mode, ajv rejects the `x-schemaVersion` annotation. Register it with
@@ -618,11 +621,16 @@ proceeding.
 ### Sources and quality grades
 
 Findings for one target become one item. The compiler reuses existing sources
-or creates one per collection and author. It merges extracts by source, page,
-and grade into citation `dataText`, and copies the locator into `page`. Each
-citation it drafts from a finding names that finding's id in `findings` (several
-ids when it joins findings of one source and page), so `check_plausibility` can
-read the citation against the finding's extract and record.
+or creates one per collection and author. It drafts one citation per source,
+page, and grade, and copies the locator into `page`. A citation says where the
+record is, not what it says: it carries the source, `page`, `quay` and any
+`commentary`, and no `dataText`. The finding's extract is the reviewer's
+evidence and stays in the changeset's findings table; an `excerpt` is never
+copied into the tree either. Two claims of one page at different grades make two
+citations of that page, each with its own `quay`. Each citation it drafts from a
+finding names that finding's id in `findings` (several ids when it joins findings
+of one source, page and grade), so `check_plausibility` can read the citation
+against the finding's extract and record.
 
 Source-title matching ignores case and punctuation. It also drops a trailing
 ` - <person name>` segment without digits. Keep record-specific details in
@@ -801,9 +809,9 @@ The warning requests source review, is not an error, and does not block applicat
   compiler writes `replacesPage` and the new page (the finding's `source.locator`)
   into the `createOrUpdateCitation` entry, or into the relation op's
   `familyCitations` entry, so the held page is rewritten, never a second citation
-  added beside it. The citation keeps its grade, `dataText` and commentary
-  unless the finding states different ones, so restate the held extract and
-  grade to change only the page. It needs `source.locator`, which must differ
+  added beside it. The citation keeps its grade, any quoted text and
+  commentary unless the finding states a different grade or commentary, so
+  restate the held grade to change only the page. It needs `source.locator`, which must differ
   from the held page, and is refused with `commentaryOnly`, `withdraw`, a fact
   without `citeOnly`, or an unlink relation. Findings that correct several
   pages of one fact compile to one entry per page; two findings that replace
@@ -827,10 +835,9 @@ The warning requests source review, is not an error, and does not block applicat
   `{"finding", "quay", "excerpt"}` entries; omitting `finding` uses its own.
   The compiler joins notes on the same record within a changeset and retains
   every finding's citations. Notes that cite one source page at different
-  grades are left as separate notes, because a fact, note or family cites a
-  source page once. Where the claims cannot be kept apart (one note citing a
-  page at two grades, or one fact asserted from one page at two grades), the
-  draft is refused, naming the op, the page and the grades.
+  grades are left as separate notes, so each grade stays with the text it
+  supports. One note citing a page at two grades, or one fact asserted from one
+  page at two grades, carries two citations of that page, one per grade.
 - A fact's `cites` lists `{"finding", "quay", "excerpt"}` entries, each naming
   another finding whose record also supports the fact. The fact keeps its own
   finding's citation at its `quay` and gains one citation per entry; a cite
@@ -847,7 +854,7 @@ The warning requests source review, is not an error, and does not block applicat
 - A cite, on a note or a fact, may name any finding by id, whatever its target
   or status: another finding of the draft, or with `findingPaths` a finding
   staged as `<id>.json` beside the citing file. The cited finding lends only
-  its source, `locator` and `extract` (or the cite's `excerpt`); no facts,
+  its source and `locator`; no facts,
   people or relations are drafted from it. A staged finding that is not in
   `findingPaths` appears in the changeset's findings table with no `item` and
   no `claims`. The cite is graded against the cited finding's source and
@@ -1167,7 +1174,7 @@ both are generated from the table the validator reads, so they cannot drift.
 `draft_changeset` writes only this form.
 
 - A changeset carries no version. The published schema is versioned instead
-  (`x-schemaVersion`, now 4.1). A `schemaVersion` key left by an earlier
+  (`x-schemaVersion`, now 4.4). A `schemaVersion` key left by an earlier
   release is refused as an unknown field; draft such a changeset again with
   `draft_changeset`.
 - Every object takes only the fields the contract defines: the envelope,
@@ -1263,13 +1270,18 @@ references resolve to the same allocated xref. Library callers receive
   Only facts the same item cites point to the copy. The item must cite the fact
   needing the change. `ApplyResult.CopiedSources` reports the mapping.
 - A citation page belongs to the citation, not the source: one source may be
-  cited on many pages of one fact, each page its own footnote. A stated page
-  the structure already cites from that source updates that citation; any
-  other page adds a citation beside the others. A page is never changed unless
+  cited on many pages of one fact, each page its own footnote, and on one page
+  at several grades, each grade its own citation. A stated page and grade the
+  structure already cites from that source updates that citation, whatever text
+  it quotes; a stated citation that omits `dataText` leaves the held text alone.
+  Failing that, a stated page the structure cites updates that citation, its
+  grade among its fields; any other page adds a citation beside the others. Two
+  stated citations of one source with the same page and grade are refused. A
+  page is never changed unless
   the citation names the page it corrects with `replacesPage`, such as
   `{"source": "@S1@", "page": "p. 121", "replacesPage": "p. 112"}`; naming a
   page the structure does not cite is an error. `deleteCitation` can select a
-  page.
+  page, and with `quay` one grade of a page cited at several.
 - Omit `fact` to edit a family-level citation with `createOrUpdateCitation`
   or `deleteCitation`. Use exact `note` text to address note citations. A
   family's own citations print as footnotes on its family page's title.
@@ -1286,6 +1298,51 @@ references resolve to the same allocated xref. Library callers receive
   `commentary` removes it.
 - Validation rejects internal ids in stored prose: note text, citation pages
   and extracts, source titles and authors, and merge notes.
+- `deleteCitationText` removes the quoted text (`DATA.TEXT`) of exactly one
+  held citation and changes nothing else; its source, page, grade and
+  commentary stay. It selects the citation by its structure (`fact` with
+  `match`, `note`, or `recordLevel`), `source`, `page`, `quay` (each omitted
+  for a citation that has none) and current `text`, exactly as held. Unlike
+  the other deletes it is refused when the selector matches no citation or
+  several, or the held text differs, so it cannot be applied twice. The log
+  reads `TEXT removed (<n> chars)`. It writes no fact and closes no card.
+  When every selected op is a `deleteCitationText`, `validate_changeset` and
+  `apply_changeset` report `stripOnly: true` with `strippedCitations` and
+  `strippedCharacters`, so a reviewer can confirm from the result alone that
+  the run changes no genealogical content.
+
+### Removing finding quotations
+
+Earlier releases copied each finding's extract (or `excerpt`) into the
+`dataText` of every citation drafted from it. `strip_finding_quotations`
+(`gedfire cleanup strip-finding-quotations --input <ged> --findings <dir>
+--out <changeset.json> [--report <report.json>] [--min-length <n>]`) drafts
+their one-time removal as a changeset of `deleteCitationText` ops, one item per
+record, with a findings table holding each named finding's extract.
+
+- Every citation of every person and family is walked: facts and attributes,
+  family events, names, notes, and the family's own citations.
+- A citation's text is stripped when a finding under the folder (every `.json`
+  file, subfolders included) has the citation's source, by `source.ref` or the
+  title `draft_changeset` reuses, and its page as `locator`, and every part of
+  the text, split on ` … `, is in that finding's `extract` word for word. A
+  text joining quotations of several findings of the page qualifies when each
+  part is in one of them; the report names them all.
+- Left alone, with the reason: a citation with no page, one whose source and
+  page no finding has (`no finding`), one whose text is not in their extracts
+  (`text not in the extract`), one shorter than `minLength`, one no op can
+  select (a person's own citation, a fact no value, date and place pick out, a
+  note whose text another note shares, two citations quoting the same text), a
+  blank text, a `QUAY` outside 0 to 3, and garbled text.
+- The result counts what is stripped and left alone by reason, and lists each
+  `.json` file with no readable draft in `unreadFindingFiles`. Its `report`
+  lists each citation stripped (record, structure, source, page, grade,
+  findings, characters) and each left alone with its reason; with
+  `reportPath` it is written there instead.
+- Review, validate and apply the changeset like any other; `validate_changeset`
+  reports it as `stripOnly`. A second run on the cleaned tree drafts no items.
+  The GEDCOM is not touched by the tool, so it stays available under
+  `--read-only`.
 
 See the [synthetic changeset fixtures](../GedCore.Tests/TestData/Changesets)
 for examples of relationships, notes, media, deletion, and merges.
@@ -1349,7 +1406,7 @@ child's), unless a finding drafted into her item gives that surname as
 `reportWrittenTo`, and quiets the tool response to a digest: a draft reports
 each item's number, target, and op count plus its errors and decisions counted
 by kind; a validation or apply reports the selected items, pass/fail, error,
-warning and log counts, deltas, the minted-xref count, and — with cards — the points
+warning and log counts, deltas, the minted-xref count, `stripOnly` with its counts for a changeset that only strips quoted text, and — with cards — the points
 preview total. Scripts read the file for the full result; `verbose: true`
 returns it inline as well. The saved files follow the `changeset-report` and
 `draft-report` schemas.

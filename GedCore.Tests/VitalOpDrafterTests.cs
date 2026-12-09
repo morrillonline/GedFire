@@ -673,7 +673,7 @@ public class VitalOpDrafterTests
 
         var citations = Ops(result)[0].GetProperty("citations");
         Assert.Equal(["Memorial #1", "Memorial #0"], citations.EnumerateArray().Select(c => c.GetProperty("page").GetString()));
-        Assert.Equal("old text", citations[1].GetProperty("dataText").GetString());
+        Assert.False(citations[1].TryGetProperty("dataText", out _));
         Assert.Single(result.Decisions, d => d.Kind == "kept-citation");
     }
 

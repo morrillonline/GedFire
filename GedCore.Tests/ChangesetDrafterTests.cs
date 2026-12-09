@@ -364,13 +364,14 @@ public class ChangesetDrafterTests
     // ---- what the document already holds ----
 
     [Fact]
-    public void TheSameCitationGradedDifferentlyInTwoItems_IsRefused()
+    public void TheSamePageGradedDifferentlyInTwoItems_IsDraftedAtEachItemsGrade()
     {
         var result = new ChangesetDrafter(new FakeLookup()).Draft([
             Finding("F-1", Memorial("Memorial #1"), "same", [Fact("DEAT", "1900", null, 2)], xref: "@I1@"),
             Finding("F-2", Memorial("Memorial #1", info: "secondary"), "same", [Fact("BIRT", "1850", null, 1, "@I2@")], xref: "@I2@")]);
 
-        Assert.Contains("graded differently in different items", Assert.Single(result.Errors));
+        Assert.True(result.Success, string.Join("; ", result.Errors));
+        Assert.Equal([2, 1], Ops(result).Select(o => o.GetProperty("citations")[0].GetProperty("quay").GetInt32()));
     }
 
     // ---- a name corrected with a marriage, end to end ----
@@ -591,7 +592,7 @@ public class ChangesetDrafterTests
         Assert.All(result.Decisions, d => Assert.Contains(d.Kind, DraftDecisionKinds.All));
     }
 
-    // ---- one structure cites a source page once ----
+    // ---- one page cited at several grades ----
 
     static DraftNote Note(string text, int quay, string excerpt) =>
         new("@I1@", text) { Cites = [new DraftCite(null, quay, excerpt)] };
@@ -612,7 +613,7 @@ public class ChangesetDrafterTests
     }
 
     [Fact]
-    public void ANoteCitingOnePageAtTwoGrades_IsRefusedByTheDraft()
+    public void ANoteCitingOnePageAtTwoGrades_CarriesOneCitationPerGrade()
     {
         var note = new DraftNote("@I1@", "He was born and died in Salem.")
         {
@@ -622,22 +623,34 @@ public class ChangesetDrafterTests
         var drafted = new ChangesetDrafter(new FakeLookup()).Draft(
             [Finding("F-1", Memorial(), "Born in Salem. Died in Salem.", [], notes: [note])]);
 
-        Assert.Equal(
-            ["item 1: createOrUpdateNote on @I1@ cites @NewSource1@ at \"Memorial #1\" 2 times, at QUAY 2 and 1 (findings F-1); " +
-             "a fact, note or family cites a source page once, so give the claims that cite it there one grade."],
-            drafted.Errors);
-        Assert.Contains(DryRun(drafted).Errors, e => e.Contains("cited twice on one structure"));
+        Assert.True(drafted.Success, string.Join("; ", drafted.Errors));
+        var citations = Assert.Single(Ops(drafted)).GetProperty("citations").EnumerateArray().ToList();
+        Assert.Equal([("Memorial #1", 2), ("Memorial #1", 1)],
+            citations.Select(c => (c.GetProperty("page").GetString(), c.GetProperty("quay").GetInt32())));
+        var validated = DryRun(drafted);
+        Assert.True(validated.Success, string.Join("; ", validated.Errors));
     }
 
     [Fact]
-    public void OneFactFromTwoFindingsOfOnePageAtDifferentGrades_IsRefusedByTheDraft()
+    public void OneFactFromTwoFindingsOfOnePageAtDifferentGrades_IsAppliedWithBothCitations()
     {
         var drafted = new ChangesetDrafter(new FakeLookup()).Draft([
             Finding("F-1", Memorial(), "Died 1 Jan 1900.", [Fact("DEAT", "1 JAN 1900", null, 2)]),
             Finding("F-2", Memorial(), "Death 1 Jan 1900 in Salem.", [Fact("DEAT", "1 JAN 1900", null, 1)])]);
+        Assert.True(drafted.Success, string.Join("; ", drafted.Errors));
+        var citations = Assert.Single(Ops(drafted)).GetProperty("citations").EnumerateArray().ToList();
+        Assert.All(citations, c => Assert.False(c.TryGetProperty("dataText", out _)));
+        var changeset = GedCore.Apply.Changeset.Parse(drafted.Changeset!.ToJsonString());
 
-        Assert.Contains("createOrUpdateVital on @I1@ cites @NewSource1@ at \"Memorial #1\" 2 times, at QUAY 2 and 1 (findings F-1, F-2)",
-            Assert.Single(drafted.Errors));
+        var applied = GedCore.Apply.ChangesetApplier.Run(Encoding.UTF8.GetBytes(LonePerson), changeset, [1], dryRun: false);
+
+        Assert.True(applied.Success, string.Join("; ", applied.Errors));
+        var death = GedCore.Ged70.Ged70Parser.Read(new MemoryStream(applied.OutputBytes!)).ByXref["@I1@"].FirstChild("DEAT")!;
+        Assert.Equal([("Memorial #1", "2"), ("Memorial #1", "1")],
+            death.ChildrenByTag("SOUR").Select(s => (s.FirstChild("PAGE")!.Value, s.FirstChild("QUAY")!.Value)));
+        var repeated = GedCore.Apply.ChangesetApplier.Run(applied.OutputBytes!, changeset, [1], dryRun: false);
+        Assert.True(repeated.Success, string.Join("; ", repeated.Errors));
+        Assert.Null(repeated.OutputBytes);
     }
 
     [Fact]
