@@ -68,7 +68,7 @@ public sealed class ToolsCommand : ICliCommand
         }
     }
 
-    static async Task<Dictionary<string, JsonElement>> ReadArgumentsAsync(string? path, TextReader input)
+    static async Task<Dictionary<string, JsonElement>> ReadArgumentsAsync(string? path, Stream input)
     {
         if (path is null) return [];
         if (path == "-") return await ToolCallArgumentsReader.ReadAsync(input).ConfigureAwait(false);

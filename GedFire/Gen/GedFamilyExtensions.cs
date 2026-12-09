@@ -15,6 +15,14 @@ public static class GedFamilyExtensions
     public static string ParentName(this GedFamily fam, GedIndividual parent) =>
         parent == fam.Husband ? parent.Husbandname() : parent.Wifename(fam.SpouseOf(parent));
 
+    /// <summary>The husband, then the wife, leaving out one the family does not record.</summary>
+    public static IEnumerable<GedIndividual> Parents(this GedFamily fam) =>
+        new[] { fam.Husband, fam.Wife }.OfType<GedIndividual>();
+
+    /// <summary>The couple as their cards name them, or the one parent of a family that records one.</summary>
+    public static string CoupleName(this GedFamily fam) =>
+        string.Join(" and ", fam.Parents().Select(fam.ParentName));
+
     public static string FamilyPhrase(this GedFamily fam)
     {
         string s = "";

@@ -30,7 +30,11 @@ internal sealed class ChildCardWriter(
         if (hasOwnPage)
             page.Write("<a href=\"" + EscapeAttribute(url) + "\">" + Escape(NameOf(child)) + "</a>");
         else
+        {
+            // A child with a page of their own has their name's citations there.
             page.Write(Escape(NameOf(child)));
+            sources.WriteNameCitations(child, page);
+        }
         page.Write("</span>");
         string years = YearSpan(child);
         if (years.Length > 0)

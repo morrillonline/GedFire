@@ -29,7 +29,7 @@ public sealed class SiteGenerator
         var links = new PersonLinks(_urls);
         var marriages = new MarriageWriter(facts, sources, notes, links, _urls);
         _familyPage = new FamilyPageWriter(
-            new ParentCardWriter(facts, notes, marriages, _media, links),
+            new ParentCardWriter(facts, sources, marriages, _media, links),
             new ParentBiographyWriter(notes),
             new ChildCardWriter(facts, notes, marriages, sources, _urls),
             sources,

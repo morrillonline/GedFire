@@ -4,15 +4,10 @@ namespace GedFire.Cli;
 
 public static class ToolCallArgumentsReader
 {
+    /// <summary>Reads a tool's arguments object from JSON bytes, which are UTF-8 as JSON requires.</summary>
     public static async Task<Dictionary<string, JsonElement>> ReadAsync(Stream source, CancellationToken cancellationToken = default)
     {
         using var document = await JsonDocument.ParseAsync(source, cancellationToken: cancellationToken).ConfigureAwait(false);
-        return ReadObject(document.RootElement);
-    }
-
-    public static async Task<Dictionary<string, JsonElement>> ReadAsync(TextReader source, CancellationToken cancellationToken = default)
-    {
-        using var document = JsonDocument.Parse(await source.ReadToEndAsync(cancellationToken).ConfigureAwait(false));
         return ReadObject(document.RootElement);
     }
 

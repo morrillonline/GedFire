@@ -8,6 +8,45 @@ public class MarriageWriterTests
     static string BurialPage(string gedText) => FamilyPage(Generate55(gedText));
 
     [Fact]
+    public void ASpouseToldOnlyInTheLine_HasTheirNamesCitationAfterTheirName()
+    {
+        string ged = """
+            0 @S1@ SOUR
+            1 TITL County directory
+            0 @I1@ INDI
+            1 NAME Amos /Vale/
+            1 SEX M
+            1 FAMC @F1@
+            1 FAMS @F2@
+            0 @I2@ INDI
+            1 NAME Helen /Reed/
+            2 SOUR @S1@
+            1 SEX F
+            1 BIRT
+            2 DATE 1839
+            1 FAMS @F2@
+            0 @I3@ INDI
+            1 NAME Ezra /Vale/
+            1 SEX M
+            1 FAMS @F1@
+            0 @F1@ FAM
+            1 HUSB @I3@
+            1 CHIL @I1@
+            0 @F2@ FAM
+            1 HUSB @I1@
+            1 WIFE @I2@
+            1 MARR
+            2 DATE 1860
+            """;
+
+        string page = FamilyPage(Generate55(ged));
+
+        Assert.Contains("Helen Reed<sup><a class=\"fn\" href=\"#s1\">[1]</a></sup> — m. 1860", page);
+        Assert.Contains("<li id=\"s1\" value=\"1\">County directory.</li>", page);
+        Assert.DoesNotContain("Name source", page);
+    }
+
+    [Fact]
     public void ASpouseWithOnlyABurial_IsShownWithAD()
     {
         string page = BurialPage(SiteFixtures.BurialGed);

@@ -70,7 +70,16 @@ public class NoteWriterTests
 
     [Fact]
     public void ACitedFamilyNote_IsAParagraphWithItsFootnote() =>
-        Assert.Matches("<p class=\"bio-inline\">The family's pew was No. 12.<sup>.*?</sup></p>", SiteFixtures.FactsPage);
+        Assert.Matches("<p>The family's pew was No. 12.<sup>.*?</sup></p>", SiteFixtures.FactsPage);
+
+    [Fact]
+    public void ANoteOnANameWithSeveralCitations_IsClosedByAllOfTheirFootnotes()
+    {
+        string html = ChildPage("2 NOTE Called Polly.\n3 SOUR @S1@\n3 SOUR @S1@\n4 PAGE p. 2");
+
+        Assert.Contains("<p class=\"bio-inline\">Called Polly. <sup><a class=\"fn\" href=\"#s1\">[1]</a></sup></p>", html);
+        Assert.Contains("<li id=\"s1\" value=\"1\">Family papers. See also Family papers", html);
+    }
 
     [Fact]
     public void MarkupInANoteOnAName_IsShownAsTextInThePageBody()
@@ -79,31 +88,5 @@ public class NoteWriterTests
 
         Assert.Contains("Known as &lt;script&gt;alert(3)&lt;/script&gt; the elder", html);
         Assert.DoesNotContain("<script", html);
-    }
-
-    [Fact]
-    public void ANameCitedToARealSource_IsListedAsNameSource_WithItsFootnote()
-    {
-        string ged = """
-            0 @S1@ SOUR
-            1 TITL Name register
-            0 @I1@ INDI
-            1 NAME John /Smith/
-            2 SOUR @S1@
-            1 SEX M
-            1 FAMS @F1@
-            0 @I2@ INDI
-            1 NAME Mary /Smith/
-            1 SEX F
-            1 FAMC @F1@
-            0 @F1@ FAM
-            1 HUSB @I1@
-            1 CHIL @I2@
-            """;
-
-        string page = FamilyPage(Generate55(ged));
-
-        Assert.Contains("<p class=\"bio-inline note-src\">Name source:<sup><a class=\"fn\" href=\"#s1\">[1]</a></sup></p>", page);
-        Assert.Contains("<li id=\"s1\" value=\"1\">Name register.</li>", page);
     }
 }

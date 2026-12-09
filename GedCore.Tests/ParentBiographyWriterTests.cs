@@ -2,24 +2,29 @@ using static GedCore.Tests.SiteTestSupport;
 
 namespace GedCore.Tests;
 
-/// <summary>ParentBiographyWriter, reached through <c>SiteGenerator.Generate</c>: the parents' notes below the couple cards.</summary>
+/// <summary>ParentBiographyWriter, reached through <c>SiteGenerator.Generate</c>: the prose about the parents below the couple cards.</summary>
 public class ParentBiographyWriterTests
 {
     const string HusbandNote = "1 NOTE Asa was a cooper.\n2 CONT\n2 CONT By 1880 he kept bees.\n2 SOUR @S1@\n";
     const string WifeNote = "1 NOTE Dora kept the accounts.\n";
 
+    sealed record Prose(string Husband = "", string Wife = "", string Family = "", string HusbandName = "");
+
     // Ned is childless, so his card is his only record and carries his note.
-    static string Page(string husbandNote, string wifeNote) => FamilyPage(Generate55(
-        "0 @S1@ SOUR\n1 TITL Town book\n"
-        + "0 @I1@ INDI\n1 NAME Asa /Thorne/\n1 SEX M\n" + husbandNote + "1 FAMS @F1@\n"
-        + "0 @I2@ INDI\n1 NAME Dora /Pell/\n1 SEX F\n" + wifeNote + "1 FAMS @F1@\n"
+    static string Page(Prose prose) => FamilyPage(Generate55(
+        "0 @S1@ SOUR\n1 TITL Town book\n0 @S2@ SOUR\n1 TITL Church book\n"
+        + "0 @I1@ INDI\n1 NAME Asa /Thorne/\n" + prose.HusbandName + "1 SEX M\n" + prose.Husband + "1 FAMS @F1@\n"
+        + "0 @I2@ INDI\n1 NAME Dora /Pell/\n1 SEX F\n" + prose.Wife + "1 FAMS @F1@\n"
         + "0 @I3@ INDI\n1 NAME Ned /Thorne/\n1 SEX M\n1 NOTE Ned went to sea.\n1 FAMC @F1@\n"
-        + "0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n1 CHIL @I3@\n"));
+        + "0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n" + prose.Family + "1 CHIL @I3@\n"));
+
+    static string Section(string page) =>
+        page[page.IndexOf("<section class=\"bio\">")..(page.IndexOf("</section>") + "</section>".Length)];
 
     [Fact]
     public void TheParentsNotes_AreOneSectionBetweenTheCoupleCardsAndTheChildren_EachUnderTheParentsName()
     {
-        string page = Page(HusbandNote, WifeNote);
+        string page = Page(new(Husband: HusbandNote, Wife: WifeNote));
 
         Assert.Contains(
             "</div>\r\n</div>\r\n"
@@ -35,18 +40,64 @@ public class ParentBiographyWriterTests
     }
 
     [Fact]
-    public void AParentWithNoNote_IsLeftOutOfTheSection()
+    public void EachNotesFootnotes_CloseThatNote_NotTheWholeBiography()
     {
-        string page = Page("", WifeNote);
+        string page = Page(new(Husband: "1 NOTE Asa was a cooper.\n2 SOUR @S1@\n1 NOTE He kept bees.\n2 SOUR @S2@\n"));
+
+        Assert.Contains(
+            "<h3>Asa Thorne</h3>\r\n"
+            + "<p>Asa was a cooper.<sup><a class=\"fn\" href=\"#s1\">[1]</a></sup></p>\r\n"
+            + "<p>He kept bees.<sup><a class=\"fn\" href=\"#s2\">[2]</a></sup></p>\r\n",
+            page);
+    }
+
+    [Fact]
+    public void ANoteOnAParentsName_FollowsTheirNotes_InParagraphs_WithAllItsFootnotes()
+    {
+        string page = Page(new(
+            Husband: HusbandNote,
+            HusbandName: "2 NOTE He was a Friend.\n3 CONT\n3 CONT Friends kept few records.\n3 SOUR @S1@\n3 SOUR @S2@\n"));
+
+        Assert.Contains(
+            "<p>By 1880 he kept bees.<sup><a class=\"fn\" href=\"#s1\">[1]</a></sup></p>\r\n"
+            + "<p>He was a Friend.</p>\r\n"
+            + "<p>Friends kept few records.<sup><a class=\"fn\" href=\"#s2\">[2]</a></sup></p>\r\n"
+            + "</section>",
+            page);
+        Assert.Contains("<li id=\"s2\" value=\"2\">Town book. See also Church book.</li>", page);
+    }
+
+    [Fact]
+    public void AParentWhoseOnlyProseIsANoteOnTheirName_HasAPartInTheSection()
+    {
+        string page = Page(new(HusbandName: "2 NOTE He was a Friend.\n"));
+
+        Assert.Equal("<section class=\"bio\">\r\n<h3>Asa Thorne</h3>\r\n<p>He was a Friend.</p>\r\n</section>", Section(page));
+    }
+
+    [Fact]
+    public void TheCouplesNotes_OpenTheSection_UnderTheCouplesName()
+    {
+        string page = Page(new(Husband: HusbandNote, Family: "1 NOTE They kept the inn.\n"));
+
+        Assert.StartsWith(
+            "<section class=\"bio\">\r\n<h3>Asa Thorne and Dora Pell</h3>\r\n<p>NOTE: They kept the inn.</p>\r\n<h3>Asa Thorne</h3>",
+            Section(page));
+    }
+
+    [Fact]
+    public void AParentWithNoProse_IsLeftOutOfTheSection()
+    {
+        string page = Page(new(Wife: WifeNote));
 
         Assert.Contains("<section class=\"bio\">\r\n<h3>Dora Pell</h3>", page);
         Assert.DoesNotContain("<h3>Asa Thorne</h3>", page);
     }
 
     [Fact]
-    public void ParentsWithNoNotes_GetNoSection_AndAChildsNoteStaysOnTheChildsCard()
+    public void ACoupleWithNoProse_GetsNoSection_AndAChildsNoteStaysOnTheChildsCard()
     {
-        string page = Page("", "");
+        string page = Page(new(HusbandName: "2 SOUR @S1@\n"));
 
         Assert.DoesNotContain("<section class=\"bio\">", page);
         Assert.Contains("</dl>\r\n<p class=\"bio-inline\">NOTE: Ned went to sea.</p>\r\n</div>", page);

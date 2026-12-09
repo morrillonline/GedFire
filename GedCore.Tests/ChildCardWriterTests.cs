@@ -35,6 +35,15 @@ public class ChildCardWriterTests
         Generate55(SiteFixtures.BurialGed).Single(f => IsFamilyPage(f) && f.Value.Contains("class=\"role\">Husband<")).Value;
 
     [Fact]
+    public void AChildWithNoPageOfTheirOwn_HasTheirNamesCitationAfterTheirName()
+    {
+        string page = FamilyPage(Generate55(SiteFixtures.MediaGedWithChildLines("2 SOUR @S1@")));
+
+        Assert.Contains("<span class=\"nm\">Mary Smith<sup><a class=\"fn\" href=\"#s1\">[1]</a></sup></span>", page);
+        Assert.DoesNotContain("Name source", page);
+    }
+
+    [Fact]
     public void AChildWithOnlyABurial_ShowsItAsTheDeathAndInTheLifeSpan()
     {
         string page = BurialPage();

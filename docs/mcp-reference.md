@@ -34,7 +34,8 @@ including input/output schemas and behavior annotations. `describe` returns
 one tool's metadata. Neither opens a GEDCOM file.
 
 `call` accepts the tool's unchanged MCP arguments object from `--args <file>`
-or stdin with `--args -`; omitting `--args` supplies `{}`. All tools require
+or stdin with `--args -`; omitting `--args` supplies `{}`. Either way the JSON
+is read as UTF-8, whatever the console's code page. All tools require
 `--input` except `date_calc`, `describe_changeset_ops`, `describe_schemas` and
 `validate_finding`, which without `--input` checks every rule that needs no document. Tool names and JSON
 field names are case-sensitive. Relative paths, including paths inside the

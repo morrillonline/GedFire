@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using GedFire.Cli;
 using GedFire.Mcp;
@@ -50,7 +51,7 @@ public class ToolsCommandTests : IDisposable
     {
         var output = new StringWriter();
         var error = new StringWriter();
-        int exit = await CliApplication.CreateDefault(new CommandContext(output, error, new StringReader(input)))
+        int exit = await CliApplication.CreateDefault(new CommandContext(output, error, new MemoryStream(Encoding.UTF8.GetBytes(input))))
             .RunAsync(["tools", .. args]);
         return (exit, output.ToString(), error.ToString());
     }
@@ -87,6 +88,19 @@ public class ToolsCommandTests : IDisposable
         Assert.Equal(0, result.Exit);
         Assert.Equal(JsonSerializer.Serialize(expected.StructuredContent), result.Output.Trim());
         Assert.Empty(result.Error);
+    }
+
+    [Fact]
+    public async Task Call_ReadsStdinAsUtf8Bytes_SoNonAsciiTextReachesTheTool()
+    {
+        string document = Document(Ged.Replace("1 NAME Mara /Example/", "1 NAME Zoë /Née/"));
+
+        var result = await Run(["call", "find_person", "--input", document, "--args", "-"], """{"query":"Zoë Née"}""");
+
+        Assert.Equal(0, result.Exit);
+        using var json = JsonDocument.Parse(result.Output);
+        Assert.Equal("@I1@", json.RootElement.GetProperty("confidentMatchXref").GetString());
+        Assert.Equal(100, json.RootElement.GetProperty("confidentMatchScore").GetInt32());
     }
 
     [Theory]
