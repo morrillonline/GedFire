@@ -11,6 +11,10 @@ public static class GedFamilyExtensions
         return h + " and " + w;
     }
 
+    /// <summary>A parent's name as this family's page shows it: a wife's carries her earlier married names.</summary>
+    public static string ParentName(this GedFamily fam, GedIndividual parent) =>
+        parent == fam.Husband ? parent.Husbandname() : parent.Wifename(fam.SpouseOf(parent));
+
     public static string FamilyPhrase(this GedFamily fam)
     {
         string s = "";

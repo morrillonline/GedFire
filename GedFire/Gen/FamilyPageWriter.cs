@@ -2,9 +2,10 @@ using static GedFire.Gen.Html;
 
 namespace GedFire.Gen;
 
-/// <summary>Lays out one family's page: breadcrumb, title, couple cards, children and gallery.</summary>
+/// <summary>Lays out one family's page: breadcrumb, title, couple cards, the parents' biographies, children and gallery.</summary>
 internal sealed class FamilyPageWriter(
-    ParentCardWriter parents, ChildCardWriter children, SourceWriter sources, MediaRenderer media)
+    ParentCardWriter parents, ParentBiographyWriter biographies, ChildCardWriter children, SourceWriter sources,
+    MediaRenderer media)
 {
     public void Write(GedIndividual anchor, WebPage page, GedFamily fam)
     {
@@ -24,6 +25,7 @@ internal sealed class FamilyPageWriter(
             parents.Write(fam.Wife, "Wife", page, fam);
         page.Write("</div>\r\n");
 
+        biographies.WriteSection(fam, page);
         children.WriteSection(fam, page);
 
         // Family/spouse photos not already shown as a parent's portrait.
