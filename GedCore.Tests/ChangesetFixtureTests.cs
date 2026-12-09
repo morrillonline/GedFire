@@ -23,6 +23,7 @@ public class ChangesetFixtureTests : ApplyTestBase
             ["delete-family"] = "deleteFamily",
             ["delete-source"] = "deleteSource",
             ["delete-citation"] = "deleteCitation",
+            ["delete-citation-text"] = "deleteCitationText",
             ["delete-note"] = "deleteNote",
             ["delete-media"] = "deleteMedia",
             ["delete-media-link"] = "deleteMediaLink",
@@ -40,7 +41,7 @@ public class ChangesetFixtureTests : ApplyTestBase
             return op.Kind;
         }).ToHashSet(StringComparer.Ordinal);
 
-        Assert.Equal(20, foundKinds.Count);
+        Assert.Equal(21, foundKinds.Count);
     }
 
     [Theory]
@@ -50,6 +51,8 @@ public class ChangesetFixtureTests : ApplyTestBase
         WriteBaseFile();
         if (name == "merge-person")
             RunExpectSuccess(ChangesetFixtures.Read("seed-duplicate-pair"));
+        if (name == "delete-citation-text")
+            RunExpectSuccess(ChangesetFixtures.Read("seed-quoted-citation"));
         if (name is "delete-media" or "delete-media-link")
             RunExpectSuccess(ChangesetFixtures.Load("create-or-update-media"));
 

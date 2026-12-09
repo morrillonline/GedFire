@@ -79,7 +79,13 @@ static class ChangesetToolSchemas
             "reportWrittenTo": {
               "type": ["string", "null"],
               "description": "The full path the result was also written to when reportPath was given, else null. A report that could not be written is noted in log and does not change the outcome."
-            }
+            },
+            "stripOnly": {
+              "type": "boolean",
+              "description": "Present, and true, only when every selected op is a deleteCitationText: the run removes citations' quoted text and changes no fact, date, place, name, relation, grade, commentary or note text."
+            },
+            "strippedCitations": { "type": "integer", "description": "With stripOnly: how many citations lose their quoted text." },
+            "strippedCharacters": { "type": "integer", "description": "With stripOnly: how many characters of quoted text are removed in all." }
           },
           "required": ["success", "reportWrittenTo"]
         }

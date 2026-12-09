@@ -6,7 +6,7 @@ namespace GedCore.Tests;
 public class WebPageTests
 {
     [Fact]
-    public void AFootnote_AddsANumberedMarkerAtItsPlace_AndAHiddenListEntry()
+    public void AFootnote_AddsANumberedMarkerAtItsPlace_AndASourcesEntryThatLinksBack()
     {
         var page = new WebPage();
         page.Write("Born in Salem");
@@ -15,8 +15,10 @@ public class WebPageTests
 
         Assert.Equal(1, page.FootnoteNumber);
         Assert.Equal(
-            "Born in Salem<sup><a class=\"fn\" href=\"#s1\">[1]</a></sup>" +
-            "<ol class=\"src\" hidden aria-hidden=\"true\">\r\n<li id=\"s1\" value=\"1\">Town Records.</li>\r\n</ol>\r\n",
+            "Born in Salem<sup><a class=\"fn\" id=\"r1\" href=\"#s1\">[1]</a></sup>" +
+            "<section class=\"sources\" aria-labelledby=\"sources\">\r\n<h3 class=\"sec\" id=\"sources\">Sources</h3>\r\n<ol class=\"src\">\r\n" +
+            "<li id=\"s1\" value=\"1\">Town Records. <a class=\"fn-back\" href=\"#r1\" aria-label=\"Back to the text\">&#8617;</a></li>\r\n" +
+            "</ol>\r\n</section>\r\n",
             page.FinalizeBody());
     }
 
@@ -32,8 +34,9 @@ public class WebPageTests
         string body = page.FinalizeBody();
 
         Assert.Equal(2, page.FootnoteNumber);
-        Assert.Contains("a<sup><a class=\"fn\" href=\"#s1\">[1]</a></sup>b<sup><a class=\"fn\" href=\"#s2\">[2]</a></sup>", body);
-        Assert.Contains("<li id=\"s1\" value=\"1\">First.</li>\r\n<li id=\"s2\" value=\"2\">Second.</li>", body);
+        Assert.Contains("a<sup><a class=\"fn\" id=\"r1\" href=\"#s1\">[1]</a></sup>b<sup><a class=\"fn\" id=\"r2\" href=\"#s2\">[2]</a></sup>", body);
+        Assert.Contains("<li id=\"s1\" value=\"1\">First. <a class=\"fn-back\" href=\"#r1\"", body);
+        Assert.Contains("<li id=\"s2\" value=\"2\">Second. <a class=\"fn-back\" href=\"#r2\"", body);
     }
 
     [Fact]
@@ -51,7 +54,7 @@ public class WebPageTests
         Assert.Equal(3, page.FootnoteNumber);
         Assert.Equal(1, Count(body, "href=\"#s1\""));
         Assert.DoesNotContain("href=\"#s2\"", body);
-        Assert.Contains("<li id=\"s1\" value=\"1\">First. See also Second.</li>", body);
+        Assert.Contains("<li id=\"s1\" value=\"1\">First. See also Second. <a class=\"fn-back\" href=\"#r1\"", body);
         Assert.Contains("href=\"#s3\"", body);
     }
 

@@ -29,7 +29,7 @@ public class AssertionExpanderTests
         var birth = Assert.Single(Ops(result));
         Assert.Equal("@I1@", birth.GetProperty("record").GetString());
         Assert.Equal(["p. 2", "Return 88"], birth.GetProperty("citations").EnumerateArray().Select(c => c.GetProperty("page").GetString()));
-        Assert.Equal("aged 42", birth.GetProperty("citations")[1].GetProperty("dataText").GetString());
+        Assert.False(birth.GetProperty("citations")[1].TryGetProperty("dataText", out _));
         Assert.Equal(["F-1", "F-2"], birth.GetProperty("findings").EnumerateArray().Select(f => f.GetString()));
         var applied = DryRun(result);
         Assert.True(applied.Success, string.Join("; ", applied.Errors));

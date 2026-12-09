@@ -1,0 +1,19 @@
+{
+  "proposal": "seed-quoted-citation",
+  "items": [
+    {
+      "item": 1,
+      "target": "@I00001@",
+      "ops": [
+        {
+          "op": "createOrUpdateCitation",
+          "record": "@I00001@",
+          "fact": "BIRT",
+          "citations": [
+            { "source": "@S00001@", "page": "p. 12", "dataText": "Allen, son of Harvey and Nellie, born 1928", "quay": 3 }
+          ]
+        }
+      ]
+    }
+  ]
+}

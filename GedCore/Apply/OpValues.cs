@@ -38,8 +38,7 @@ public sealed record Citation(string Source, string? Page, string? DataText, int
         el.GetProperty("source").GetString()!,
         JsonRead.Str(el, "page"),
         JsonRead.Str(el, "dataText"),
-        el.TryGetProperty("quay", out var q) && q.ValueKind == JsonValueKind.Number
-            ? q.GetInt32() : null)
+        JsonRead.Int(el, "quay"))
     {
         Commentary = JsonRead.Str(el, "commentary"),
         ReplacesPage = JsonRead.Str(el, "replacesPage"),
@@ -193,4 +192,7 @@ internal static class JsonRead
         el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array
             ? [.. v.EnumerateArray().Select(x => x.GetString()!)]
             : [];
+
+    public static int? Int(JsonElement el, string name) =>
+        el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
 }

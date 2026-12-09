@@ -35,7 +35,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "4.3";
+    public const string SchemaVersion = "4.4";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -155,7 +155,16 @@ public static class ChangesetDialect
             Match,
             Xref("source", "The cited source's xref to remove, or @VOID@ to remove commentary named by commentary.", required: true),
             Str("page", "Which citation to remove when the fact cites the source on several pages; required only then."),
+            new DialectField("quay", DialectType.Integer, "Which citation to remove when the structure cites the source's page at several grades; required only then.") { Minimum = 0, Maximum = 3 },
             Str("commentary", "With source @VOID@: the exact text of the commentary to remove.")),
+        OpShape("deleteCitationText",
+            Xref("record", "The person or family xref holding the citation.", required: true),
+            CitedFact, CitedNote, RecordLevel,
+            Match,
+            Xref("source", "The cited source's xref.", required: true),
+            Str("page", "The citation's page; omit it to select a citation with no page."),
+            new DialectField("quay", DialectType.Integer, "The citation's QUAY; omit it to select a citation with none.") { Minimum = 0, Maximum = 3 },
+            Str("text", "The citation's current DATA.TEXT, exactly as held. Refused when it differs from the held text.", required: true)),
         OpShape("createOrUpdateNote",
             Xref("record", "Target person or family xref; a person for purpose biography.", required: true),
             Str("text", "The note's full text. Refer to people and sources by name; text containing a record id such as @S1@ is refused.", required: true),
@@ -238,9 +247,9 @@ public static class ChangesetDialect
         new("citation", "One source citation, or the author's commentary alone.",
         [
             Xref("source", "The cited source: an existing xref, or a @New<token>@ placeholder a newSources group defines. @VOID@ cites no source: the citation then holds only commentary, and never counts as evidence.", required: true),
-            Str("page", "Where in the source: the locator, copied verbatim. A page the structure does not cite from this source adds a citation beside the others."),
+            Str("page", "Where in the source: the locator, copied verbatim. A held citation of this source with the same page and grade is updated; failing that, one with the same page; any other page adds a citation beside the others."),
             Str("replacesPage", "The page of this source's existing citation on the structure that this one corrects; its page becomes page. Without it, a page is never changed."),
-            Str("dataText", "The verbatim extract."),
+            Str("dataText", "A verbatim extract, written as the citation's DATA.TEXT. draft_changeset writes none: a drafted citation says where the record is, and the extract stays in the finding. A held citation's text is left alone when this is omitted."),
             new("quay", DialectType.Integer, "The GEDCOM QUAY assessment, 0 to 3.") { Minimum = 0, Maximum = 3 },
             Str("commentary", "A sentence or two of the author's own comment on what this source says, written as the citation's NOTE and printed after the source in the footnote. Required, and the only field, when source is @VOID@."),
             Strs("findings", "The ids of the findings this citation was drafted from, each an entry of the changeset's findings table; draft_changeset writes it on every citation it drafts from a finding. check_plausibility reads each finding's extract and record through it. Read from the changeset only; nothing extra is written to the file.") with { MinItems = 1 },

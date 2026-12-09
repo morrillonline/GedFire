@@ -9,7 +9,7 @@ public class SourceWriterTests
     public void RepeatedSourceCitation_ShowsFullReferenceEachTime()
     {
         // Both birth and death cite @S1@.
-        // Each popup must show the full reference — never "ibid." or a short form.
+        // Each footnote must show the full reference — never "ibid." or a short form.
         string ged = """
             0 @S1@ SOUR
             1 AUTH John Author
@@ -48,8 +48,7 @@ public class SourceWriterTests
         Assert.Equal(2, Count(famPage, "John Author"));
         // ibid. must never appear
         Assert.DoesNotContain("ibid.", famPage);
-        // Hidden list present so popup JS can read it
-        Assert.Contains("<ol class=\"src\" hidden", famPage);
+        Assert.Contains("<h3 class=\"sec\" id=\"sources\">Sources</h3>\r\n<ol class=\"src\">", famPage);
     }
 
     [Fact]
@@ -101,7 +100,7 @@ public class SourceWriterTests
 
         string page = FamilyPage(Generate55(ged));
 
-        Assert.Contains("<li id=\"s1\" value=\"1\">He kept the ledger</li>", page);
+        Assert.Contains("<li id=\"s1\" value=\"1\">He kept the ledger <a class=\"fn-back\" href=\"#r1\" aria-label=\"Back to the text\">&#8617;</a></li>", page);
         Assert.DoesNotContain("John Author", page);
         Assert.DoesNotContain("Some Book", page);
     }

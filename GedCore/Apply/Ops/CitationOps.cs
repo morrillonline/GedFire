@@ -143,6 +143,9 @@ public sealed class DeleteCitationOp : ChangeOp
     public required string Source { get; init; }
     public string? Page { get; init; }
 
+    /// <summary>Which citation to remove when the structure cites the source's page at several grades.</summary>
+    public int? Quay { get; init; }
+
     /// <summary>Selects which commentary-only (<see cref="GedRecord.VoidPointer"/>) citation to remove, by its exact text.</summary>
     public string? Commentary { get; init; }
 
@@ -155,6 +158,7 @@ public sealed class DeleteCitationOp : ChangeOp
         RecordLevel = JsonRead.Bool(el, "recordLevel"),
         Source = JsonRead.Req(el, "source", "deleteCitation"),
         Page = JsonRead.Str(el, "page"),
+        Quay = JsonRead.Int(el, "quay"),
         Commentary = JsonRead.Str(el, "commentary"),
     };
 
@@ -185,14 +189,18 @@ public sealed class DeleteCitationOp : ChangeOp
             return;
         }
         if (Fact is null && Note is null && target.Tag != "FAM") return;   // shape error already reported
-        if (Address.Resolve(target) is { } structure && Page is null &&
-            Resolve.CitationsOnStructure(structure, Source).Count > 1)
+        if (Address.Resolve(target) is { } structure && Selected(Resolve.CitationsOnStructure(structure, Source)).Count > 1)
             errors.Add(AmbiguousCitation(Resolve.CitationsOnStructure(structure, Source)));
     }
 
+    // The citations of the source the page and grade select; a selector not given selects them all.
+    private List<GedRecord> Selected(IReadOnlyList<GedRecord> cited) =>
+        [.. cited.Where(c => (Page is null || c.FirstChild("PAGE")?.Value == Page)
+                             && (Quay is null || c.FirstChild("QUAY")?.Value == Quay.Value.ToString()))];
+
     private string AmbiguousCitation(IReadOnlyList<GedRecord> cited) =>
         $"{Context}: {Source} is cited {cited.Count} times " +
-        $"(pages: {CitationReconciler.DescribePages(cited)}); add \"page\" to say which to remove";
+        $"(pages: {CitationReconciler.DescribePages(cited)}); add \"page\", and \"quay\" for a page cited at several grades, to say which to remove";
 
     internal override void Apply(ApplyState state, List<string> log)
     {
@@ -211,16 +219,15 @@ public sealed class DeleteCitationOp : ChangeOp
             return;
         }
         var cited = structure is null ? [] : Resolve.CitationsOnStructure(structure, source);
-        if (Page is null && cited.Count > 1)
+        var selected = Selected(cited);
+        if (selected.Count > 1)
             throw new InvalidOperationException(AmbiguousCitation(cited));
-        var citation = Page is null
-            ? cited.FirstOrDefault()
-            : cited.FirstOrDefault(c => c.FirstChild("PAGE")?.Value == Page);
+        var citation = selected.FirstOrDefault();
         if (citation is null)
         {
             log.Add(cited.Count == 0
                 ? $"{Context}: no-op ({source} not cited)"
-                : $"{Context}: no-op ({source} not cited on page \"{Page}\")");
+                : $"{Context}: no-op ({source} not cited{(Page is null ? "" : $" on page \"{Page}\"")}{(Quay is null ? "" : $" at QUAY {Quay}")})");
             return;
         }
         structure!.Children.Remove(citation);

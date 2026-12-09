@@ -24,6 +24,20 @@ public sealed record ChangesetResult(
 {
     /// <summary>The path the result was also written to when reportPath was given.</summary>
     public string? ReportWrittenTo { get; init; }
+
+    /// <summary>True only when every selected op only strips a citation's quoted text; absent otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? StripOnly { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? StrippedCitations { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? StrippedCharacters { get; init; }
+
+    /// <summary>This result reporting <paramref name="strip"/>, when there is one.</summary>
+    public ChangesetResult WithStrip(GedCore.Apply.QuotationStrip? strip) =>
+        strip is null ? this : this with { StripOnly = true, StrippedCitations = strip.Citations, StrippedCharacters = strip.Characters };
 }
 
 /// <summary>
@@ -41,8 +55,22 @@ public sealed record ChangesetRunDigest(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PointsPreviewTotal,
     string ReportWrittenTo)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? StripOnly { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? StrippedCitations { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? StrippedCharacters { get; init; }
+
     /// <summary>The digest of <paramref name="result"/> after it was written to its report file.</summary>
     public static ChangesetRunDigest Of(ChangesetResult result, IReadOnlyList<int> items) =>
         new(result.Success, items, result.Errors.Count, result.Log.Count, result.Deltas,
-            result.MintedXrefs.Count, result.PointsPreview?.Total, result.ReportWrittenTo!);
+            result.MintedXrefs.Count, result.PointsPreview?.Total, result.ReportWrittenTo!)
+        {
+            StripOnly = result.StripOnly,
+            StrippedCitations = result.StrippedCitations,
+            StrippedCharacters = result.StrippedCharacters,
+        };
 }

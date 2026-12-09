@@ -39,7 +39,7 @@ public class ChildCardWriterTests
     {
         string page = FamilyPage(Generate55(SiteFixtures.MediaGedWithChildLines("2 SOUR @S1@")));
 
-        Assert.Contains("<span class=\"nm\">Mary Smith<sup><a class=\"fn\" href=\"#s1\">[1]</a></sup></span>", page);
+        Assert.Contains("<span class=\"nm\">Mary Smith<sup><a class=\"fn\" id=\"r1\" href=\"#s1\">[1]</a></sup></span>", page);
         Assert.DoesNotContain("Name source", page);
     }
 

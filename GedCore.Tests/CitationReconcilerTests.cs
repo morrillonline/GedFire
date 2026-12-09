@@ -163,14 +163,50 @@ public class CitationReconcilerTests : ApplyTestBase
     }
 
     [Fact]
-    public void TwoStatedCitationsOfOneSourceWithTheSamePage_AreRejectedAsDuplicates()
+    public void TwoStatedCitationsOfOneSourceWithTheSamePageAndGrade_AreRejectedAsDuplicates()
     {
         WriteFile(LinesWithBirthCitations());
 
-        var result = Run(CiteOp(("@S00001@", "112", null), ("@S00001@", "112", 2)));
+        var result = Run(CiteOp(("@S00001@", "112", 2), ("@S00001@", "112", 2)));
 
         Assert.False(result.Success);
-        Assert.Contains("cited twice on one structure with the same page (112)", string.Join("; ", result.Errors));
+        Assert.Contains("cited twice on one structure with the same page (112) and grade (QUAY 2)", string.Join("; ", result.Errors));
+    }
+
+    [Fact]
+    public void OnePageStatedAtTwoGrades_IsTwoCitationsOfThatPage()
+    {
+        WriteFile(LinesWithBirthCitations());
+
+        RunExpectSuccess(CiteOp(("@S00001@", "112", 2), ("@S00001@", "112", 1)));
+
+        Assert.Equal([("112", "2"), ("112", "1")], BirthCitations("@S00001@").Select(c => (Page(c), c.FirstChild("QUAY")!.Value)));
+    }
+
+    [Fact]
+    public void AHeldPageAndGrade_IsKept_AndTheSamePageAtAnotherGradeIsAddedBesideIt()
+    {
+        WriteFile(LinesWithBirthCitations(("@S00001@", "112", 1)));
+
+        RunExpectSuccess(CiteOp(("@S00001@", "112", 2), ("@S00001@", "112", 1)));
+
+        Assert.Equal([("112", "1"), ("112", "2")], BirthCitations("@S00001@").Select(c => (Page(c), c.FirstChild("QUAY")!.Value)));
+    }
+
+    [Fact]
+    public void AHeldCitationOfTheSamePageAndGrade_IsUpdatedInPlace_AndItsQuotedTextIsLeftAlone()
+    {
+        string quoted = string.Join(" ", Enumerable.Repeat("He was born in the town and baptized the same week.", 40));
+        var lines = LinesWithBirthCitations(("@S00001@", "112", 2));
+        lines.InsertRange(lines.IndexOf("3 PAGE 112") + 1, ["3 DATA", $"4 TEXT {quoted}"]);
+        WriteFile(lines);
+
+        var result = RunExpectSuccess(CiteOp(("@S00001@", "112", 2)).Replace("\"quay\": 2 }", "\"quay\": 2, \"commentary\": \"The clerk wrote the year only.\" }"));
+
+        var citation = Assert.Single(BirthCitations());
+        Assert.Equal(quoted, citation.FirstChild("DATA")!.FirstChild("TEXT")!.Value);
+        Assert.Equal("The clerk wrote the year only.", citation.FirstChild("NOTE")!.FullValue());
+        Assert.Contains(result.Log, l => l.Contains("commentary added"));
     }
 
     [Fact]
@@ -244,6 +280,21 @@ public class CitationReconcilerTests : ApplyTestBase
 
         Assert.Contains(result.Log, l => l.Contains("no-op") && l.Contains("999"));
         Assert.Single(BirthCitations());
+    }
+
+    [Fact]
+    public void DeleteCitation_OfAPageCitedAtTwoGrades_NeedsTheQuayToSayWhich()
+    {
+        WriteFile(LinesWithBirthCitations(("@S00001@", "112", 2), ("@S00001@", "112", 1)));
+        const string Delete = """
+            { "items": [ { "item": 1, "ops": [
+              { "op": "deleteCitation", "record": "@I00001@", "fact": "BIRT", "source": "@S00001@", "page": "112"QUAY } ] } ] }
+            """;
+
+        Assert.Contains("is cited 2 times", string.Join("; ", Run(Delete.Replace("QUAY", "")).Errors));
+        RunExpectSuccess(Delete.Replace("QUAY", ", \"quay\": 1"));
+
+        Assert.Equal("2", Assert.Single(BirthCitations()).FirstChild("QUAY")!.Value);
     }
 
     [Fact]

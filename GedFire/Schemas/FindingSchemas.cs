@@ -80,7 +80,7 @@ public static class FindingSchemas
           "additionalProperties": false,
           "properties": {
             "id": { "type": "string", "description": "The finding's identifier, echoed in decisions." },
-            "extract": { "type": "string", "description": "The verbatim extract cited as the citation's dataText unless a fact gives its own excerpt." },
+            "extract": { "type": "string", "description": "The verbatim extract of the record: the reviewer's evidence, kept in the changeset's findings table and read by check_plausibility. A drafted citation quotes none of it; it gives the source, page, grade and commentary." },
             "source": {
               "type": "object",
               "additionalProperties": false,
@@ -123,7 +123,7 @@ public static class FindingSchemas
                   "quay": { "type": "integer", "minimum": 0, "maximum": 3 },
                   "class": { "type": "string", "enum": ["original", "image copy", "derivative", "authored", "user-contributed"], "description": "Overrides the source's class for this fact." },
                   "information": { "type": "string", "enum": ["primary", "secondary", "undetermined"], "description": "Overrides the source's information class for this fact." },
-                  "excerpt": { "type": "string", "description": "A narrower extract for this fact's citation, quoted word for word from extract." },
+                  "excerpt": { "type": "string", "description": "The words of extract that support this fact, quoted word for word from it. One quoted text carries one grade, so a differently graded fact needs its own excerpt. It is not copied into the tree." },
                   "substructures": {
                     "type": "array",
                     "description": "Extra lines under the fact, e.g. [{\"tag\": \"TYPE\", \"value\": \"Pension Application\"}] on an EVEN. A fact with substructures is added, never matched by date.",
@@ -136,19 +136,19 @@ public static class FindingSchemas
                   },
                   "replacedCitations": { "type": "string", "enum": ["keep", "drop"], "description": "What becomes of the citations on a fact whose value this replaces. Default keep for a value that refines the old one; drop for a contradicted value replaced by evidence or replaceHeld, and for NAME, which refuses keep. A corrected value and its citations leave the record." },
                   "citeOnly": { "type": "boolean", "description": "Only add this finding's citation to a fact the record already holds. date and place then select the instance when the record has several." },
-                  "replacesPage": { "type": "string", "minLength": 1, "description": "With citeOnly: the exact page of a held citation of this finding's source on the fact, which source.locator corrects (the page is rewritten; its grade, extract and commentary stay unless this finding gives its own). Needs source.locator, which must differ from it; an error when the fact holds no such page. Not with commentaryOnly or withdraw." },
+                  "replacesPage": { "type": "string", "minLength": 1, "description": "With citeOnly: the exact page of a held citation of this finding's source on the fact, which source.locator corrects (the page is rewritten; its grade, any quoted text and commentary stay unless this finding gives its own grade or commentary). Needs source.locator, which must differ from it; an error when the fact holds no such page. Not with commentaryOnly or withdraw." },
                   "replaceHeld": { "type": "string", "minLength": 1, "description": "The reason to write this value over the one the record holds, even a more specific or better-cited one (a single-valued fact). A contradicted value's citations are removed unless replacedCitations says otherwise." },
                   "withdraw": { "type": "string", "minLength": 1, "description": "The reason to delete the fact the record holds, with nothing in its place; date and place select the instance. Its citations are removed with it. The reason and this finding's evidence travel in the changeset's findings table for the reviewer; nothing about the removed value is written into a note." },
                   "cites": {
                     "type": "array",
-                    "description": "Other findings whose records also support this fact, whatever their target or status: another finding drafted with this one, or one staged as <id>.json beside this file. The fact keeps its own finding's citation at quay and gains one citation per entry, carrying the cited finding's source, locator and extract (or excerpt); nothing else is drafted from the cited finding. Not with withdraw.",
+                    "description": "Other findings whose records also support this fact, whatever their target or status: another finding drafted with this one, or one staged as <id>.json beside this file. The fact keeps its own finding's citation at quay and gains one citation per entry, carrying the cited finding's source and locator; nothing else is drafted from the cited finding. Not with withdraw.",
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
                       "properties": {
                         "finding": { "type": "string", "minLength": 1, "description": "The id of the finding cited; not this fact's own finding." },
                         "quay": { "type": "integer", "minimum": 0, "maximum": 3, "description": "The grade of the cited record for this fact, at most its source's ceiling. One quoted text carries one grade, so a differently graded cite needs its own excerpt." },
-                        "excerpt": { "type": "string", "description": "A narrower extract than the cited finding's, quoted word for word from it." },
+                        "excerpt": { "type": "string", "description": "The words of the cited finding's extract that support this claim, quoted word for word from it. It is not copied into the tree." },
                         "commentary": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*$", "description": "A sentence or two on what this cited record shows for the fact, printed after its source in the fact's footnote. No record ids." }
                       },
                       "required": ["finding", "quay"]
@@ -200,18 +200,18 @@ public static class FindingSchemas
                   "husb": { "type": "string", "description": "child: father, used only when this relation creates the family." },
                   "wife": { "type": "string", "description": "child: mother, used only when this relation creates the family." },
                   "notDuplicateOf": { "type": "array", "items": { "type": "string" }, "description": "spouse, child and parent: existing people already confirmed not to be the new person. A draft is refused when the person it attaches to already has a parent in the same role, or a spouse or child whose name agrees (the same surname and a given name in common, after abbreviations such as Wm are expanded); listing that relative here lets it through, for example to replace a parent knowingly." },
-                  "excerpt": { "type": "string", "description": "A narrower extract than the finding's for this relation's citation, quoted word for word from extract." },
+                  "excerpt": { "type": "string", "description": "The words of extract that support this relation, quoted word for word from it. One quoted text carries one grade, so a differently graded claim needs its own excerpt. It is not copied into the tree." },
                   "quay": { "type": "integer", "minimum": 0, "maximum": 3, "description": "Required except for unlink-child, unlink-parent and commentaryOnly." },
                   "cites": {
                     "type": "array",
-                    "description": "spouse, child and parent: other findings whose records also support this link, whatever their target or status: another finding drafted with this one, or one staged as <id>.json beside this file. The link keeps its own finding's citation at quay and its family gains one citation per entry, carrying the cited finding's source, locator and extract (or excerpt); nothing else is drafted from the cited finding.",
+                    "description": "spouse, child and parent: other findings whose records also support this link, whatever their target or status: another finding drafted with this one, or one staged as <id>.json beside this file. The link keeps its own finding's citation at quay and its family gains one citation per entry, carrying the cited finding's source and locator; nothing else is drafted from the cited finding.",
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
                       "properties": {
                         "finding": { "type": "string", "minLength": 1, "description": "The id of the finding cited; not this relation's own finding." },
                         "quay": { "type": "integer", "minimum": 0, "maximum": 3, "description": "The grade of the cited record for this link, at most its source's ceiling. One quoted text carries one grade, so a differently graded cite needs its own excerpt." },
-                        "excerpt": { "type": "string", "description": "A narrower extract than the cited finding's, quoted word for word from it." },
+                        "excerpt": { "type": "string", "description": "The words of the cited finding's extract that support this claim, quoted word for word from it. It is not copied into the tree." },
                         "commentary": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*$", "description": "A sentence or two on what this cited record shows for the link, printed after its source in the family's footnote. No record ids." }
                       },
                       "required": ["finding", "quay"]
@@ -219,7 +219,7 @@ public static class FindingSchemas
                   },
                   "commentary": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*$", "description": "spouse, child and parent: a sentence or two of the author's comment on this finding's evidence for the link, such as an index misreading a name the image shows, written on the family citation and printed after the source in its footnote. Commentary that several findings of one item give the same source and page on one family is joined. No record ids." },
                   "commentaryOnly": { "type": "boolean", "description": "spouse, child and parent: add only commentary to the family of a link the tree already holds, as a comment citing no source (SOUR @VOID@). Nothing is asserted and this finding's source is not cited, so quay, excerpt, cites, notDuplicateOf, from, husb, wife and replacesPage do not apply. Refused when the tree does not hold the link." },
-                  "replacesPage": { "type": "string", "minLength": 1, "description": "spouse, child and parent: the exact page of a held citation of this finding's source on the family, which source.locator corrects (the page is rewritten; its grade, extract and commentary stay unless this finding gives its own). Needs source.locator, which must differ from it; an error when the family holds no such page. Not with commentaryOnly, unlink-child or unlink-parent." }
+                  "replacesPage": { "type": "string", "minLength": 1, "description": "spouse, child and parent: the exact page of a held citation of this finding's source on the family, which source.locator corrects (the page is rewritten; its grade, any quoted text and commentary stay unless this finding gives its own grade or commentary). Needs source.locator, which must differ from it; an error when the family holds no such page. Not with commentaryOnly, unlink-child or unlink-parent." }
                 },
                 "required": ["kind"],
                 "if": { "properties": { "commentaryOnly": { "const": true } }, "required": ["commentaryOnly"] },
@@ -240,14 +240,14 @@ public static class FindingSchemas
                   "purpose": { "type": "string", "enum": ["biography"], "description": "biography: the note is the person's cited biographical prose (service, occupation, migration, probate...), compiled to a createOrUpdateNote with purpose biography so the new information it adds (a citation or text none of the person's notes carried) earns biography credit. A biography note needs at least one cite. Biography notes are joined only with other biography notes." },
                   "cites": {
                     "type": "array",
-                    "description": "Citations on the note. Each cites a finding by id (the note's own finding when finding is omitted), graded on its own: any finding, whatever its target or status, either drafted with this one or staged as <id>.json beside this file. A cited finding lends only its source, locator and extract (or excerpt); it is not drafted because it is cited.",
+                    "description": "Citations on the note. Each cites a finding by id (the note's own finding when finding is omitted), graded on its own: any finding, whatever its target or status, either drafted with this one or staged as <id>.json beside this file. A cited finding lends only its source and locator; it is not drafted because it is cited.",
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
                       "properties": {
                         "finding": { "type": "string", "description": "The id of the finding cited; default the note's own." },
                         "quay": { "type": "integer", "minimum": 0, "maximum": 3 },
-                        "excerpt": { "type": "string", "description": "A narrower extract than the cited finding's, quoted word for word from it." },
+                        "excerpt": { "type": "string", "description": "The words of the cited finding's extract that support this claim, quoted word for word from it. It is not copied into the tree." },
                         "commentary": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*$", "description": "A sentence or two on what this cited record shows, printed after its source in the note's footnote. No record ids." }
                       },
                       "required": ["quay"]

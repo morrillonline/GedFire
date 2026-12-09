@@ -2,7 +2,10 @@ using System.Text;
 
 namespace GedFire.Gen;
 
-/// <summary>A page under construction: its HTML and its footnotes (sup>a.fn in the body, a hidden ol.src at the end).</summary>
+/// <summary>
+/// A page under construction: its HTML and its footnotes. Each [n] marker in the body links to its entry in the Sources
+/// list printed at the end, and each entry links back to its marker; the template may also preview an entry on hover.
+/// </summary>
 public sealed class WebPage
 {
     sealed class FootnoteEntry
@@ -32,7 +35,7 @@ public sealed class WebPage
     {
         FootnoteNumber++;
         int n   = FootnoteNumber;
-        string sup = "<sup><a class=\"fn\" href=\"#s" + n + "\">[" + n + "]</a></sup>";
+        string sup = "<sup><a class=\"fn\" id=\"r" + n + "\" href=\"#s" + n + "\">[" + n + "]</a></sup>";
 
         var existing = _footnotes.FirstOrDefault(f => f.Position == _position);
         if (existing != null)
@@ -53,12 +56,11 @@ public sealed class WebPage
     {
         if (_footnotes.Count > 0)
         {
-            // Hidden list — not displayed, but popup JS reads <li id="sN"> from it.
-            Write("<ol class=\"src\" hidden aria-hidden=\"true\">\r\n");
+            Write("<section class=\"sources\" aria-labelledby=\"sources\">\r\n<h3 class=\"sec\" id=\"sources\">Sources</h3>\r\n<ol class=\"src\">\r\n");
             foreach (var f in _footnotes)
-                Write("<li id=\"s" + f.Number + "\" value=\"" + f.Number + "\">" +
-                      f.AllText() + "</li>\r\n");
-            Write("</ol>\r\n");
+                Write("<li id=\"s" + f.Number + "\" value=\"" + f.Number + "\">" + f.AllText() +
+                      " <a class=\"fn-back\" href=\"#r" + f.Number + "\" aria-label=\"Back to the text\">&#8617;</a></li>\r\n");
+            Write("</ol>\r\n</section>\r\n");
         }
         return _html.ToString();
     }

@@ -70,6 +70,10 @@ internal sealed class SourcePlan
         return plan;
     }
 
+    /// <summary>The source a finding cites when it is drafted against a document that already holds it, or null when none does.</summary>
+    internal static string? ExistingSource(DraftFinding finding, ISourceCatalog catalog) =>
+        finding.Source.Ref ?? FindExisting([finding], catalog);
+
     // An exact title is tried before the bare collection title it would reduce to.
     static string? FindExisting(List<DraftFinding> members, ISourceCatalog catalog)
     {

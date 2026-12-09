@@ -61,8 +61,8 @@ Keep `--read-only` until you understand the [safety limits](#safety-and-review).
 ## Try the fictional demo
 
 [Browse the generated family pages](https://morrillonline.github.io/GedFire/).
-CI rebuilds this site from the fictional Ash family whenever the demo or the code changes on `main`. Hover over
-the footnotes to read each fact's citations.
+CI rebuilds this site from the fictional Ash family whenever the demo or the code changes on `main`. Each page
+ends with its sources; click a footnote number to jump to one, or hover over it for a preview.
 
 To run the demo yourself, download or clone this repository. From its root:
 
@@ -238,8 +238,10 @@ writes the GEDCOM. The work runs in four steps:
 2. **Draft a changeset.** `draft_changeset` compiles findings into typed edits
    under the changeset contract (`gedfire schema changeset`, with
    `describe_changeset_ops` as its guide). It merges facts that agree, keeps
-   their citations, and leaves disagreements as `open` decisions. When
-   validation finds a defect, fix the finding and draft again.
+   their citations, and leaves disagreements as `open` decisions. A citation
+   gives the source, page, grade and commentary; the finding's extract stays
+   in the changeset's findings table for the reviewer and is not copied into
+   the tree. When validation finds a defect, fix the finding and draft again.
 3. **Package it for review.** Run `validate_changeset` and
    `check_plausibility`, both of which accept `after`, the changesets approved
    ahead of this one. Give `check_plausibility` the finding files as
@@ -262,6 +264,7 @@ covers QUAY ceilings, name corrections, and the full contract.
 | `validate_changeset` | Preview selected edits, optionally after earlier changesets, and enforce policy. |
 | `check_plausibility` | Report chronological and biological issues the edits would introduce, and check each write against the text and records it cites (pass `findingPaths`), optionally after earlier changesets. |
 | `apply_changeset` | Validate, apply, and verify selected items, then write the GEDCOM. |
+| `strip_finding_quotations` | Draft the one-time removal of the record text earlier drafts quoted in citations, with a report of every citation stripped or left alone. |
 
 ### Tools for keeping score
 
@@ -398,6 +401,7 @@ The CLI uses the same engine as the MCP server.
 | `upgrade` / `downgrade` | Convert between GEDCOM 5.5 and 7. |
 | `validate` | Check GEDCOM 7 conformance. |
 | `apply` | Preview or apply selected changeset items; use `--dry-run` to preview. |
+| `cleanup strip-finding-quotations` | Draft a changeset removing the quoted text findings put into citations, and report what it strips and leaves alone. |
 | `generate` | Generate static family pages, copying referenced media from the GEDCOM's folder; `--template` sets the page template. |
 | `export-index` | Export a JSON person-name index. |
 | `select-targets` | Draw `--count` people with research gaps among those who bear, or married someone who bears, one of `--surnames`, and write every card that pays for each to `--output`; `--study-surnames` limits the cards to a surname study's scope. |
