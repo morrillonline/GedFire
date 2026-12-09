@@ -8,12 +8,41 @@ public class NoteWriterTests
     static string HusbandPage(string husbandLines) =>
         FamilyPage(Generate55(SiteFixtures.MediaGedWithHusbandLines(husbandLines)));
 
-    [Fact]
-    public void CitedMultilineNote_RendersHtmlLineBreaks()
-    {
-        string html = HusbandPage("1 NOTE First paragraph.\n2 CONT Second paragraph.\n2 SOUR @S1@");
+    // The daughter is childless, so her card is her only record and carries her notes.
+    static string ChildPage(string childLines) =>
+        FamilyPage(Generate55(SiteFixtures.MediaGedWithChildLines(childLines)));
 
-        Assert.Contains("First paragraph.<br>\r\nSecond paragraph.", html);
+    [Fact]
+    public void ALineBreakInsideAParagraph_IsAnHtmlLineBreak()
+    {
+        string html = ChildPage("1 NOTE She kept the dairy.\n2 CONT She sold butter.\n2 SOUR @S1@");
+
+        Assert.Contains(
+            "<p class=\"bio-inline\">She kept the dairy.<br>\r\nShe sold butter.<sup><a class=\"fn\" href=\"#s1\">[1]</a></sup></p>",
+            html);
+    }
+
+    [Fact]
+    public void ABlankLineInACitedNote_StartsANewParagraph_AndTheFootnotesCloseTheLast()
+    {
+        string html = ChildPage("1 NOTE She kept the dairy.\n2 CONT\n2 CONT By 1880 she kept bees.\n2 SOUR @S1@");
+
+        Assert.Contains(
+            "<p class=\"bio-inline\">She kept the dairy.</p>\r\n"
+            + "<p class=\"bio-inline\">By 1880 she kept bees.<sup><a class=\"fn\" href=\"#s1\">[1]</a></sup></p>",
+            html);
+        Assert.DoesNotContain("<br>", html);
+    }
+
+    [Fact]
+    public void ARunOfBlankLinesInAnUncitedNote_PartsTwoParagraphs_AndOnlyTheFirstOpensWithNote()
+    {
+        string html = ChildPage("1 NOTE She kept the dairy.\n2 CONT\n2 CONT\n2 CONT By 1880 she kept bees.");
+
+        Assert.Contains(
+            "<p class=\"bio-inline\">NOTE: She kept the dairy.</p>\r\n<p class=\"bio-inline\">By 1880 she kept bees.</p>",
+            html);
+        Assert.DoesNotContain("<br>", html);
     }
 
     [Fact]
@@ -32,10 +61,10 @@ public class NoteWriterTests
     [Fact]
     public void HtmlNote_EachParagraphIsStyledLikeAPlainNote_OpeningWithNote()
     {
-        string html = HusbandPage(
-            "1 NOTE <p>He was <b>widely</b> respected.</p><p>He kept bees.</p>\n2 MIME text/html");
+        string html = ChildPage(
+            "1 NOTE <p>She was <b>widely</b> respected.</p><p>She kept bees.</p>\n2 MIME text/html");
 
-        Assert.Contains("<p class=\"bio-inline\">NOTE: He was <b>widely</b> respected.</p>\r\n<p class=\"bio-inline\">He kept bees.</p>", html);
+        Assert.Contains("<p class=\"bio-inline\">NOTE: She was <b>widely</b> respected.</p>\r\n<p class=\"bio-inline\">She kept bees.</p>", html);
         Assert.DoesNotContain("<div class=\"bio-inline\">", html);
     }
 

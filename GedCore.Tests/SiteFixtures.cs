@@ -285,8 +285,13 @@ internal static class SiteFixtures
         """;
 
     /// <summary>The media document with extra lines after the husband's name, and a source record they may cite.</summary>
-    public static string MediaGedWithHusbandLines(string lines) =>
-        MediaGed.Replace("1 NAME John /Smith/", "1 NAME John /Smith/\n" + lines)
+    public static string MediaGedWithHusbandLines(string lines) => MediaGedWithLinesAfter("1 NAME John /Smith/", lines);
+
+    /// <summary>The media document with extra lines after the childless daughter's name, and a source record they may cite.</summary>
+    public static string MediaGedWithChildLines(string lines) => MediaGedWithLinesAfter("1 NAME Mary /Smith/", lines);
+
+    static string MediaGedWithLinesAfter(string nameLine, string lines) =>
+        MediaGed.Replace(nameLine, nameLine + "\n" + lines)
         + "\n0 @S1@ SOUR\n1 TITL Family papers";
 
     // Ezra and Ruth have two children. Amos is childless, so has no page of his own; his wife Bea has her own card

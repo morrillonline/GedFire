@@ -17,6 +17,20 @@ public class ParentCardWriterTests
     }
 
     [Fact]
+    public void AParentsCard_EndsAfterTheirNameSources_WithoutTheirNotes()
+    {
+        string page = FamilyPage(Generate55(
+            SiteFixtures.MediaGedWithHusbandLines("2 SOUR @S1@\n1 NOTE He kept the ferry.")));
+
+        Assert.Contains(
+            "<p class=\"bio-inline note-src\">Name source:<sup><a class=\"fn\" href=\"#s1\">[1]</a></sup></p>\r\n"
+            + "</div>\r\n<div class=\"person\">\r\n<div class=\"role\">Wife</div>",
+            page);
+        Assert.True(page.IndexOf("He kept the ferry.") > page.IndexOf("class=\"role\">Wife<"),
+            "the husband's note is still on his card");
+    }
+
+    [Fact]
     public void AParentWithParents_ShowsFatherAndMotherRows()
     {
         var files = Generate55(SiteFixtures.ThreeGenerationGed);

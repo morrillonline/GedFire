@@ -54,7 +54,7 @@ public class NarrativeHtmlTests
     {
         string html = PageWithHtmlNote("<p>First.</p><div>Second.</div>");
 
-        Assert.Contains("NOTE: First.</p>\r\n<p class=\"bio-inline\">Second.</p>", html);
+        Assert.Contains("NOTE: First.</p>\r\n<p>Second.</p>", html);
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public class NarrativeHtmlTests
     {
         string html = PageWithHtmlNote("Intro<p>Body</p>Outro");
 
-        Assert.Contains("NOTE: Intro</p>\r\n<p class=\"bio-inline\">Body</p>\r\n<p class=\"bio-inline\">Outro</p>", html);
+        Assert.Contains("NOTE: Intro</p>\r\n<p>Body</p>\r\n<p>Outro</p>", html);
     }
 
     [Fact]
