@@ -427,7 +427,8 @@ The arguments file contains exactly the MCP tool's arguments object, for example
 {"query":"Mara Example","maxResults":8}
 ```
 
-Use `--args -` to read JSON from stdin, or omit `--args` for `{}`. Results are
+Use `--args -` to read JSON from stdin, or omit `--args` for `{}`. Input JSON is
+read as UTF-8, whatever the console's code page. Results are
 JSON on stdout unless `--out` names a new file; existing output files are
 refused. Diagnostics go to stderr. The exit code is 0 on success and 1 on
 errors or failed validation/plausibility checks.

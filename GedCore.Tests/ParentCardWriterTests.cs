@@ -6,28 +6,30 @@ namespace GedCore.Tests;
 public class ParentCardWriterTests
 {
     [Fact]
-    public void TheCouplesNotes_AreOnTheHusbandsCard_WithTheCouplesFacts()
+    public void TheCouplesFacts_AreOnTheHusbandsCard_AndTheirNotesAreNot()
     {
-        string text = SiteFixtures.FactsPageText;
+        string page = SiteFixtures.FactsPageText;
+        string cards = page[page.IndexOf("<div class=\"couple\">")..page.IndexOf("<section class=\"bio\">")];
 
-        int note = text.IndexOf("<p class=\"bio-inline\">NOTE: The couple kept the mill house.</p>");
-
-        Assert.True(note > text.IndexOf("class=\"role\">Husband<") && note < text.IndexOf("class=\"role\">Wife<"),
-            "the couple's note is not on the husband's card");
+        Assert.True(cards.IndexOf("<dt>Engagement</dt>") < cards.IndexOf("class=\"role\">Wife<"),
+            "the couple's facts are not on the husband's card");
+        Assert.DoesNotContain("The couple kept the mill house.", cards);
     }
 
     [Fact]
-    public void AParentsCard_EndsAfterTheirNameSources_WithoutTheirNotes()
+    public void AParentsNameCitation_FollowsTheirName_AndTheCardEndsAfterTheFacts()
     {
         string page = FamilyPage(Generate55(
-            SiteFixtures.MediaGedWithHusbandLines("2 SOUR @S1@\n1 NOTE He kept the ferry.")));
+            SiteFixtures.MediaGedWithHusbandLines("2 SOUR @S1@\n2 NOTE Called Jack.\n1 NOTE He kept the ferry.")));
 
-        Assert.Contains(
-            "<p class=\"bio-inline note-src\">Name source:<sup><a class=\"fn\" href=\"#s1\">[1]</a></sup></p>\r\n"
-            + "</div>\r\n<div class=\"person\">\r\n<div class=\"role\">Wife</div>",
-            page);
+        Assert.Contains("<h2>John Smith<sup><a class=\"fn\" href=\"#s1\">[1]</a></sup></h2>", page);
+        Assert.Contains("<li id=\"s1\" value=\"1\">Family papers.</li>", page);
+        Assert.Contains("</dl>\r\n</div>\r\n<div class=\"person\">\r\n<div class=\"role\">Wife</div>", page);
+        Assert.DoesNotContain("Name source", page);
         Assert.True(page.IndexOf("He kept the ferry.") > page.IndexOf("class=\"role\">Wife<"),
             "the husband's note is still on his card");
+        Assert.True(page.IndexOf("Called Jack.") > page.IndexOf("class=\"role\">Wife<"),
+            "the note on the husband's name is still on his card");
     }
 
     [Fact]

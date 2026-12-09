@@ -2,34 +2,32 @@ using static GedFire.Gen.Html;
 
 namespace GedFire.Gen;
 
-/// <summary>Writes a citation as a footnote, and a note-derived source's own text as body prose.</summary>
+/// <summary>Writes a citation as a footnote.</summary>
 internal sealed class SourceWriter
 {
     public void WriteAll(IEnumerable<GedSourceRef> sources, WebPage page)
     {
         foreach (var sref in sources)
-            Write(sref, page, allowInline: false);
+            WriteFootnote(sref, page, annotation: sref.DataText.Trim());
     }
 
-    public void Write(GedSourceRef sref, WebPage page, bool allowInline)
-    {
-        // DataText (3 DATA/4 TEXT) is the citation's own annotation. NoCitation suppresses the source's
-        // bibliographic text, leaving only that annotation (the "Personal note" pseudo-source, whose NOTE is boilerplate).
-        string body = sref.DataText.Trim();
-        string citation = sref.NoCitation ? "" : SourceCitationText.Reference(sref);
+    /// <summary>The footnotes of the sources a person's name cites, for the caller to place right after the name.</summary>
+    public void WriteNameCitations(GedIndividual indi, WebPage page) =>
+        WriteAll(indi.NameSources.Where(s => !s.IsNote), page);
 
-        // Everything a citation says comes from the file, so all of it is escaped: none of it is markup.
-        if (allowInline && sref.IsNote)
-        {
-            if (body.Length > 0) page.Write(LineBreaks(Escape(body)) + " ");
-        }
-        else if (body.Length > 0)
-        {
-            if (citation.Length > 0) citation += " ";
-            citation += body;
-        }
+    /// <summary>The footnote of a note source whose own text the caller prints as prose, so the footnote leaves it out.</summary>
+    public void WriteProseFootnote(GedSourceRef sref, WebPage page) => WriteFootnote(sref, page, annotation: "");
+
+    // The annotation is the citation's own DATA.TEXT. NoCitation suppresses the source's bibliographic text,
+    // leaving only that annotation (the "Personal note" pseudo-source, whose NOTE is boilerplate).
+    static void WriteFootnote(GedSourceRef sref, WebPage page, string annotation)
+    {
+        string citation = sref.NoCitation ? "" : SourceCitationText.Reference(sref);
+        if (annotation.Length > 0)
+            citation += (citation.Length > 0 ? " " : "") + annotation;
 
         citation = AppendCommentary(citation, sref.Commentary.Trim());
+        // Everything a citation says comes from the file, so all of it is escaped: none of it is markup.
         if (citation.Length > 0)
             page.AddFootnote(Escape(citation));
     }

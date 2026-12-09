@@ -20,16 +20,14 @@ public class ToolCallArgumentsReaderTests
     }
 
     [Fact]
-    public async Task TextAndStreamReadersHaveTheSameContract()
+    public async Task NonAsciiText_IsReadAsUtf8_WithOrWithoutAByteOrderMark()
     {
-        const string json = """{"xrefs":["@I1@"],"includeSources":true}""";
-        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
-        using var reader = new StringReader(json);
+        byte[] json = Encoding.UTF8.GetBytes("""{"text":"£640 — née"}""");
+        using var plain = new MemoryStream(json);
+        using var marked = new MemoryStream([.. Encoding.UTF8.Preamble, .. json]);
 
-        var fromStream = await ToolCallArgumentsReader.ReadAsync(stream);
-        var fromText = await ToolCallArgumentsReader.ReadAsync(reader);
-
-        Assert.Equal(JsonSerializer.Serialize(fromStream), JsonSerializer.Serialize(fromText));
+        Assert.Equal("£640 — née", (await ToolCallArgumentsReader.ReadAsync(plain))["text"].GetString());
+        Assert.Equal("£640 — née", (await ToolCallArgumentsReader.ReadAsync(marked))["text"].GetString());
     }
 
     [Theory]

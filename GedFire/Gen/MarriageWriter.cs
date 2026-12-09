@@ -94,6 +94,8 @@ internal sealed class MarriageWriter(
         if (showOrd) page.Write("<span class=\"ord\">(" + ord + ")</span> ");
 
         page.Write(links.SpouseNameHtml(person, spouse, page.Url));
+        bool toldOnlyHere = detail != SpouseDetail.None && ToldOnlyInline(spouse);
+        if (toldOnlyHere) sources.WriteNameCitations(spouse, page);
 
         // A childless couple has no page whose title carries the family's own citations.
         if (f.Children.Count == 0) sources.WriteAll(f.Sources, page);
@@ -105,7 +107,7 @@ internal sealed class MarriageWriter(
 
         // The couple's notes, the notes of a spouse told only here, and of that spouse's other childless marriages.
         notes.WriteNarrativeNotes(f.NarrativeNotes, page);
-        if (detail != SpouseDetail.None && ToldOnlyInline(spouse))
+        if (toldOnlyHere)
         {
             notes.WritePersonNotes(spouse, page);
             foreach (var other in spouse.FamSpouse.Where(o => o != f && o.Children.Count == 0))
