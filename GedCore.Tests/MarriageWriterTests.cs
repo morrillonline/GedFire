@@ -51,7 +51,7 @@ public class MarriageWriterTests
     {
         string page = BurialPage(SiteFixtures.BurialGed);
 
-        Assert.Contains("Bob b. 6 June 1840; d. 12 December 1900.", page);
+        Assert.Contains("Bob b. 6 June 1840; d. 12 Dec. 1900.", page);
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public class MarriageWriterTests
 
         string page = BurialPage(both);
 
-        Assert.Contains("d. 10 December 1900; bur. 12 December 1900.", page);
+        Assert.Contains("d. 10 Dec. 1900; bur. 12 Dec. 1900.", page);
     }
 
     [Fact]

@@ -23,10 +23,20 @@ public sealed class WebPage
     readonly StringBuilder _html = new();
     readonly List<Note> _notes = [];
     readonly HashSet<string> _citedSources = new(StringComparer.Ordinal);
+    readonly StringBuilder _afterNotes = new();
     int _position;
 
     public string Url            { get; init; } = "";
     public int    FootnoteNumber => _notes.Count;
+
+    /// <summary>Prefixes the ids of the markers and notes, so two note lists can share one HTML page.</summary>
+    public string NoteIdPrefix   { get; init; } = "";
+
+    /// <summary>The heading of the list of notes.</summary>
+    public string NotesHeading   { get; init; } = "Sources";
+
+    /// <summary>HTML placed after the list of notes, such as a second rendering of the page with notes of its own.</summary>
+    public void WriteAfterNotes(string html) => _afterNotes.Append(html);
 
     /// <summary>True the first time the page cites <paramref name="source"/>, which then takes its full reference.</summary>
     public bool FirstCitationOf(string source) => _citedSources.Add(source);
@@ -49,19 +59,21 @@ public sealed class WebPage
         note.Citations.Add(txt);
         _notes.Add(note);
         int n = note.Number;
-        _html.Append("<sup><a class=\"fn\" id=\"r" + n + "\" href=\"#s" + n + "\">" + n + "</a></sup>");
+        _html.Append("<sup><a class=\"fn\" id=\"" + NoteIdPrefix + "r" + n + "\" href=\"#" + NoteIdPrefix + "s" + n + "\">" + n + "</a></sup>");
     }
 
     public string FinalizeBody()
     {
         if (_notes.Count > 0)
         {
-            Write("<section class=\"sources\" aria-labelledby=\"sources\">\r\n<h3 class=\"sec\" id=\"sources\">Sources</h3>\r\n<ol class=\"src\">\r\n");
+            string heading = NoteIdPrefix + "sources";
+            Write("<section class=\"sources\" aria-labelledby=\"" + heading + "\">\r\n<h3 class=\"sec\" id=\"" + heading + "\">" +
+                  Html.Escape(NotesHeading) + "</h3>\r\n<ol class=\"src\">\r\n");
             foreach (var note in _notes)
-                Write("<li id=\"s" + note.Number + "\" value=\"" + note.Number + "\">" + note.Text() +
-                      " <a class=\"fn-back\" href=\"#r" + note.Number + "\" aria-label=\"Back to the text\">&#8617;</a></li>\r\n");
+                Write("<li id=\"" + NoteIdPrefix + "s" + note.Number + "\" value=\"" + note.Number + "\">" + note.Text() +
+                      " <a class=\"fn-back\" href=\"#" + NoteIdPrefix + "r" + note.Number + "\" aria-label=\"Back to the text\">&#8617;</a></li>\r\n");
             Write("</ol>\r\n</section>\r\n");
         }
-        return _html.ToString();
+        return _html.Append(_afterNotes).ToString();
     }
 }

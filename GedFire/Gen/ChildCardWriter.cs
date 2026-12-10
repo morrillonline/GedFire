@@ -26,7 +26,8 @@ internal sealed class ChildCardWriter(
 
         page.Write("<div class=\"child\">\r\n");
         page.Write("<div class=\"hd\">");
-        page.Write("<span class=\"ord\">" + RegisterNumber(birthOrder, hasOwnPage) + "</span> ");
+        // The Register numbers a family's children i, ii, iii.
+        page.Write("<span class=\"ord\">" + RomanNumeral.Of(birthOrder) + ".</span> ");
         page.Write("<span class=\"nm\">");
         if (hasOwnPage)
             page.Write("<a href=\"" + EscapeAttribute(url) + "\">" + Escape(NameOf(child)) + "</a>");
@@ -63,20 +64,6 @@ internal sealed class ChildCardWriter(
             notes.WritePersonNotes(child, page);
 
         page.Write("</div>\r\n");
-    }
-
-    // The Register numbers children in lowercase roman numerals, and marks with "+" a child whose line is carried forward.
-    static string RegisterNumber(int birthOrder, bool carriedForward) =>
-        (carriedForward ? "+ " : "") + Roman(birthOrder) + ".";
-
-    static string Roman(int number)
-    {
-        (int Value, string Numeral)[] numerals =
-            [(1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"), (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")];
-        var roman = new System.Text.StringBuilder();
-        foreach (var (value, numeral) in numerals)
-            for (; number >= value; number -= value) roman.Append(numeral);
-        return roman.ToString();
     }
 
     // A daughter is named by her birth surname, without any married-name chain.

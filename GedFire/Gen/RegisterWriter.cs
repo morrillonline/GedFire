@@ -1,0 +1,228 @@
+using static GedFire.Gen.EventProse;
+using static GedFire.Gen.Html;
+
+namespace GedFire.Gen;
+
+/// <summary>
+/// Writes a family as a sketch in the style of the NEHGS Register, for print. The subject is named in small capitals
+/// with their generation and ancestry line, their vital records and marriages are told in sentences, their biography
+/// follows, and the children are listed i, ii, iii with their facts abbreviated. The phrases are those of
+/// <see cref="FactWriter"/> and <see cref="EventProse"/>, so the sketch and the cards say the same things.
+/// </summary>
+internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, NoteWriter notes, FamilyUrlResolver urls)
+{
+    static readonly string[] Ordinals = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
+
+    // One part of a sentence: the words that lead into it, and how it writes itself given the punctuation that closes
+    // it. The punctuation opening the next part closes this one, so it stands before this part's note.
+    sealed record Part(string Lead, Action<string> Write);
+
+    public void Write(GedIndividual subject, GedFamily fam, WebPage document)
+    {
+        int generation = RegisterLineage.Generation(subject);
+        document.Write("<h2 class=\"rg-title\">" + Escape(fam.Description()) + "</h2>\r\n");
+        document.Write("<p class=\"rg-sketch\">");
+        WriteHeading(subject, generation, document);
+        WriteVitals(subject, document);
+        WriteMarriages(subject, document);
+        WriteLife(subject, document);
+        document.Write("</p>\r\n");
+
+        notes.WriteBiography(fam.NarrativeNotes, document);
+        foreach (var parent in fam.Parents())
+            notes.WriteBiography(parent, document);
+
+        WriteChildren(subject, fam, generation, document);
+    }
+
+    void WriteHeading(GedIndividual subject, int generation, WebPage document)
+    {
+        document.Write("<span class=\"rg-name\">" + RegisterLineage.NameHtml(subject, generation) + "</span>");
+        sources.WriteNameCitations(subject, document);
+        if (RegisterLineage.LineHtml(subject) is { Length: > 0 } line)
+            document.Write(" " + line);
+    }
+
+    // "was born in Place, date and died there date." A burial beside a death is a sentence of its own.
+    void WriteVitals(GedIndividual subject, WebPage document)
+    {
+        var parts = new List<Part>();
+        AddEvent(parts, " ", subject.Birth, "was born", "", document);
+        AddEvent(parts, parts.Count > 0 ? " and " : " ", subject.Death ?? subject.Burial,
+            subject.Death != null ? "died" : "was buried", subject.Birth?.Place ?? "", document);
+        if (parts.Count == 0)
+        {
+            document.Write(".");
+            return;
+        }
+        WriteParts(parts, ".", document);
+
+        if (subject.Death != null && subject.Burial is { } burial)
+        {
+            var buried = new List<Part>();
+            AddEvent(buried, " ", burial, Pronoun(subject) + " was buried", subject.Death.Place, document);
+            WriteParts(buried, ".", document);
+        }
+    }
+
+    // "He married, first, in Place, date, MERCY WHITFIELD, who was born … and died …, daughter of John and Ann (Hale) Whitfield."
+    void WriteMarriages(GedIndividual subject, WebPage document)
+    {
+        var marriages = subject.FamSpouse.Where(f => f.SpouseOf(subject) != null).ToList();
+        for (int i = 0; i < marriages.Count; i++)
+        {
+            var fam = marriages[i];
+            var spouse = fam.SpouseOf(subject)!;
+            string married = Pronoun(subject) + " married" + (marriages.Count > 1 ? ", " + Ordinal(i) + "," : "");
+
+            var parts = new List<Part>();
+            bool told = AddEvent(parts, " ", fam.Marriage, married, "", document);
+            if (!told) parts.Add(Plain(" ", Escape(married), document));
+            parts.Add(new Part(told ? ", " : " ",
+                closing =>
+                {
+                    document.Write("<span class=\"rg-name\">" + Escape(SpouseName(subject, spouse)) + "</span>" + closing);
+                    sources.WriteAll(fam.Sources, document);
+                }));
+            bool born = AddEvent(parts, ", ", spouse.Birth, "who was born", "", document);
+            AddEvent(parts, born ? " and " : ", ", spouse.DeathOrBurial,
+                (born ? "" : "who ") + (spouse.Death != null ? "died" : "was buried"), spouse.Birth?.Place ?? "", document);
+            if (spouse.FamChild is { } parents)
+                parts.Add(Plain(", ", (spouse.IsMale ? "son of " : "daughter of ") + Escape(parents.FamilyPhrase().Trim()), document));
+            WriteParts(parts, ".", document);
+        }
+    }
+
+    // The subject's other facts, told as the cards tell them, and a will and its probate.
+    void WriteLife(GedIndividual subject, WebPage document)
+    {
+        var life = FactSequence.Chronological(FactSequence.Life(subject)).ToList();
+        var parts = life.Select((fact, i) => Phrase(i == 0 ? " " : "; ", fact, i == 0 ? Capitalized(FactText.Word(fact)) : null, ProseForm.Text, document)).ToList();
+        if (parts.Count > 0) WriteParts(parts, ".", document);
+
+        var will = new List<Part>();
+        if (subject.Will is { } dated)
+        {
+            will.Add(Phrase(" ", dated, Pronoun(subject) + " left a will dated", ProseForm.Text, document));
+            if (subject.Probate is { } proved) will.Add(Phrase(", ", proved, "proved", ProseForm.Text, document));
+        }
+        else if (subject.Probate is { } proved)
+            will.Add(Phrase(" ", proved, Pronoun(subject) + " left a will proved", ProseForm.Text, document));
+        if (will.Count > 0) WriteParts(will, ".", document);
+    }
+
+    // "Children of Nathaniel¹ and Mercy (Whitfield) Ash:", then each child: "i. HARRIET² ASH, b. …; d. …; m. …, JOSIAH BROOK."
+    void WriteChildren(GedIndividual subject, GedFamily fam, int generation, WebPage document)
+    {
+        if (fam.Children.Count == 0) return;
+        document.Write("<p class=\"rg-lead\">Children of " + ParentsHtml(subject, fam, generation) + ":</p>\r\n");
+        document.Write("<ol class=\"rg-children\">\r\n");
+        for (int i = 0; i < fam.Children.Count; i++)
+            WriteChild(fam.Children[i], i, generation + 1, document);
+        document.Write("</ol>\r\n");
+    }
+
+    void WriteChild(GedIndividual child, int index, int generation, WebPage document)
+    {
+        string url = urls.IndividualUrl(child);
+        bool hasOwnPage = url.Length > 0 && url != document.Url;
+
+        document.Write("<li><span class=\"rg-ord\">" + RomanNumeral.Of(index + 1) + ".</span> ");
+        var parts = new List<Part>
+        {
+            // The generation is given on the first child only.
+            new("", closing =>
+            {
+                document.Write("<span class=\"rg-name\">" + RegisterLineage.NameHtml(child, index == 0 ? generation : null) + "</span>" + closing);
+                if (!hasOwnPage) sources.WriteNameCitations(child, document);
+            }),
+        };
+        string Lead() => parts.Count == 1 ? ", " : "; ";
+        void Add(GedEvent? fact, string? word = null)
+        {
+            if (fact != null) parts.Add(Phrase(Lead(), fact, word, ProseForm.List, document));
+        }
+
+        Add(child.Birth, "b.");
+        // A child with a page of their own is summarized here, as on the cards.
+        if (!hasOwnPage)
+            foreach (var fact in FactSequence.Chronological(FactSequence.Life(child))) Add(fact);
+        Add(child.DeathOrBurial, child.Death != null ? "d." : "bur.");
+        if (child.Death != null) Add(child.Burial, "bur.");
+
+        var marriages = child.FamSpouse.Where(f => f.SpouseOf(child) != null).ToList();
+        for (int i = 0; i < marriages.Count; i++)
+            parts.Add(ChildMarriage(Lead(), child, marriages[i], marriages.Count > 1 ? "m. (" + (i + 1) + ")" : "m.", document));
+
+        WriteParts(parts, ".", document);
+        if (!hasOwnPage) notes.WritePersonNotes(child, document);
+        document.Write("</li>\r\n");
+    }
+
+    // "m. in Place, date, JOSIAH BROOK"; the marriage's note stands after its comma.
+    Part ChildMarriage(string lead, GedIndividual child, GedFamily fam, string word, WebPage document) => new(lead, closing =>
+    {
+        string spouse = "<span class=\"rg-name\">" + Escape(SpouseName(child, fam.SpouseOf(child)!)) + "</span>";
+        if (fam.Marriage is { } marriage)
+        {
+            facts.WritePhrase(marriage, document, word, ProseForm.List, ",");
+            document.Write(" " + spouse + closing);
+        }
+        else document.Write(Escape(word) + " " + spouse + closing);
+    });
+
+    static void WriteParts(IReadOnlyList<Part> parts, string end, WebPage document)
+    {
+        for (int i = 0; i < parts.Count; i++)
+        {
+            string lead = parts[i].Lead;
+            if (i > 0 && OpeningPunctuation(lead).Length > 0) lead = lead[1..];
+            document.Write(lead);
+            parts[i].Write(i == parts.Count - 1 ? end : OpeningPunctuation(parts[i + 1].Lead));
+        }
+    }
+
+    static string OpeningPunctuation(string lead) => lead.Length > 0 && lead[0] is ',' or ';' ? lead[..1] : "";
+
+    Part Plain(string lead, string html, WebPage document) => new(lead, closing => document.Write(html + closing));
+
+    Part Phrase(string lead, GedEvent fact, string? word, ProseForm form, WebPage document) =>
+        new(lead, closing => facts.WritePhrase(fact, document, word, form, closing));
+
+    // A part for an event with a date or a place; a place the sentence has already named reads "there".
+    bool AddEvent(List<Part> parts, string lead, GedEvent? fact, string verb, string namedPlace, WebPage document)
+    {
+        if (fact == null || (fact.Date.Length == 0 && fact.Place.Length == 0)) return false;
+        string when = fact.Place.Length > 0 && fact.Place == namedPlace
+            ? "there" + (fact.Date.Length > 0 ? " " + ProseDate(fact.Date, ProseForm.Text) : "")
+            : EventString(fact, ProseForm.Text);
+        parts.Add(new Part(lead, closing =>
+        {
+            document.Write(Escape(verb + " " + when) + closing);
+            sources.WriteAll(fact.Sources, document);
+        }));
+        return true;
+    }
+
+    // "Nathaniel¹ and Mercy (Whitfield) Ash", the subject carrying their generation.
+    static string ParentsHtml(GedIndividual subject, GedFamily fam, int generation)
+    {
+        if (fam.Husband is not { } husband) return RegisterLineage.NameHtml(fam.Wife!, generation);
+        if (fam.Wife is not { } wife) return RegisterLineage.NameHtml(husband, generation);
+        string Given(GedIndividual person) =>
+            Escape(person.FirstMiddle()) + (person == subject ? RegisterLineage.Superscript(generation.ToString()) : "");
+        string maiden = wife.SurnameUnknown || wife.LastName.Length == 0 ? "" : " (" + Escape(wife.LastName) + ")";
+        return Given(husband) + " and " + Given(wife) + maiden + " " + Escape(husband.LastName);
+    }
+
+    // A wife is named as she was when she married: "Martha (Dandridge) Custis".
+    static string SpouseName(GedIndividual person, GedIndividual spouse) =>
+        spouse.IsMale ? spouse.Husbandname() : spouse.Wifename(person);
+
+    static string Pronoun(GedIndividual person) =>
+        person.Sex switch { "M" => "He", "F" => "She", _ => person.FirstName.Length > 0 ? person.FirstName : person.Fullname };
+
+    static string Ordinal(int index) => index < Ordinals.Length ? Ordinals[index] : "(" + (index + 1) + ")";
+
+    static string Capitalized(string word) => word.Length == 0 ? word : char.ToUpperInvariant(word[0]) + word[1..];
+}

@@ -109,7 +109,7 @@ public class FactWriterTests
 
         string page = FamilyPage(Generate55(ged));
 
-        Assert.Contains("<dt>Born</dt><dd>ca. 4 May 1815 <span class=\"place\">at Salem, Mass.</span><sup>", page);
-        Assert.Contains("<dt>Died</dt><dd>bet. 1870 and 1875", page);
+        Assert.Contains("<dt>Born</dt><dd>about 4 May 1815 <span class=\"place\">at Salem, Mass.</span><sup>", page);
+        Assert.Contains("<dt>Died</dt><dd>between 1870 and 1875", page);
     }
 }

@@ -33,7 +33,8 @@ public sealed class SiteGenerator
             new ParentBiographyWriter(notes),
             new ChildCardWriter(facts, notes, marriages, sources, _urls),
             sources,
-            _media);
+            _media,
+            new RegisterWriter(facts, sources, notes, _urls));
     }
 
     /// <summary>

@@ -38,15 +38,17 @@ internal sealed class FactWriter(SourceWriter sources)
     }
 
     // A fact in running prose: "occupation Miller in Salem, Mass., 1850 (details)", footnoted.
-    // A word such as "b." or "m." names a vital in place of its label.
-    public void WritePhrase(GedEvent fact, WebPage page, string? word = null)
+    // A word such as "b." or "m." names a vital in place of its label. A list abbreviates; running text spells out.
+    // Punctuation that closes the phrase goes before its note, as Chicago places a note.
+    public void WritePhrase(GedEvent fact, WebPage page, string? word = null, ProseForm form = ProseForm.List, string closing = "")
     {
         var words = new List<string> { word ?? FactText.Word(fact) };
         if (fact.Value.Length > 0) words.Add(fact.Value);
-        if (EventString(fact) is { Length: > 0 } when) words.Add(when);
+        if (EventString(fact, form) is { Length: > 0 } when) words.Add(when);
         page.Write(Escape(string.Join(" ", words)));
         var details = FactText.Details(fact);
         if (details.Count > 0) page.Write(" (" + Escape(string.Join("; ", details)) + ")");
+        page.Write(closing);
         sources.WriteAll(fact.Sources, page);
     }
 

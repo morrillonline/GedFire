@@ -23,22 +23,14 @@ public static class GedFamilyExtensions
     public static string CoupleName(this GedFamily fam) =>
         string.Join(" and ", fam.Parents().Select(fam.ParentName));
 
+    /// <summary>The parents as the Register names them: "John and Mary (Smith) Doe", or the one parent recorded.</summary>
     public static string FamilyPhrase(this GedFamily fam)
     {
-        string s = "";
-        if (fam.Husband != null)
-        {
-            s += fam.Husband.FirstMiddle();
-            if (fam.Wife != null) s += " and ";
-        }
-        if (fam.Wife != null)
-        {
-            s += fam.Wife.FirstMiddle() + " ";
-            if (!fam.Wife.SurnameUnknown)
-                s += "(" + fam.Wife.LastName + ") ";
-        }
-        if (fam.Husband != null)
-            s += fam.Husband.LastName;
-        return s;
+        if (fam.Husband is not { } husband)
+            return fam.Wife is { } mother ? (mother.FirstMiddle() + " " + mother.LastName).Trim() : "";
+        if (fam.Wife is not { } wife)
+            return (husband.FirstMiddle() + " " + husband.LastName).Trim();
+        string maiden = wife.SurnameUnknown ? "" : " (" + wife.LastName + ")";
+        return husband.FirstMiddle() + " and " + wife.FirstMiddle() + maiden + " " + husband.LastName;
     }
 }

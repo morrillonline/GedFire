@@ -62,7 +62,9 @@ Keep `--read-only` until you understand the [safety limits](#safety-and-review).
 
 [Browse the generated family pages](https://morrillonline.github.io/GedFire/).
 CI rebuilds this site from the fictional Ash family whenever the demo or the code changes on `main`. Each page
-ends with its sources; click a footnote number to jump to one, or hover over it for a preview.
+ends with its sources; click a footnote number to jump to one, or hover over it for a preview. Each family page
+has two print buttons: **Print Page** prints the page as it looks, and **Print Document** prints the family as a
+sketch in the style of the NEHGS *Register*, with its own endnotes.
 
 To run the demo yourself, download or clone this repository. From its root:
 
