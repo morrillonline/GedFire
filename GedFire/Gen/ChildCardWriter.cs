@@ -13,19 +13,20 @@ internal sealed class ChildCardWriter(
         page.Write("<section class=\"fam-children\">\r\n");
         page.Write("<h3 class=\"sec\">Children</h3>\r\n");
         page.Write("<div class=\"children\">\r\n");
-        foreach (var child in fam.Children)
-            WriteCard(child, page);
+        for (int i = 0; i < fam.Children.Count; i++)
+            WriteCard(fam.Children[i], i + 1, page);
         page.Write("</div>\r\n");
         page.Write("</section>\r\n");
     }
 
-    void WriteCard(GedIndividual child, WebPage page)
+    void WriteCard(GedIndividual child, int birthOrder, WebPage page)
     {
         string url = urls.IndividualUrl(child);
         bool hasOwnPage = url.Length > 0 && url != page.Url;
 
         page.Write("<div class=\"child\">\r\n");
         page.Write("<div class=\"hd\">");
+        page.Write("<span class=\"ord\">" + RegisterNumber(birthOrder, hasOwnPage) + "</span> ");
         page.Write("<span class=\"nm\">");
         if (hasOwnPage)
             page.Write("<a href=\"" + EscapeAttribute(url) + "\">" + Escape(NameOf(child)) + "</a>");
@@ -64,6 +65,20 @@ internal sealed class ChildCardWriter(
         page.Write("</div>\r\n");
     }
 
+    // The Register numbers children in lowercase roman numerals, and marks with "+" a child whose line is carried forward.
+    static string RegisterNumber(int birthOrder, bool carriedForward) =>
+        (carriedForward ? "+ " : "") + Roman(birthOrder) + ".";
+
+    static string Roman(int number)
+    {
+        (int Value, string Numeral)[] numerals =
+            [(1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"), (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")];
+        var roman = new System.Text.StringBuilder();
+        foreach (var (value, numeral) in numerals)
+            for (; number >= value; number -= value) roman.Append(numeral);
+        return roman.ToString();
+    }
+
     // A daughter is named by her birth surname, without any married-name chain.
     static string NameOf(GedIndividual child) =>
         child.IsMale
@@ -78,7 +93,7 @@ internal sealed class ChildCardWriter(
         int deathYear = GedDate.ParseYear(child.DeathOrBurial?.Date);
         string years = "";
         if (birthYear > 0) years = birthYear.ToString();
-        if (deathYear > 0) years += (years.Length > 0 ? " – " : "– ") + deathYear.ToString();
+        if (deathYear > 0) years += "–" + deathYear.ToString();
         return years;
     }
 

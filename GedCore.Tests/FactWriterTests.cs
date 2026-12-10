@@ -69,8 +69,8 @@ public class FactWriterTests
     {
         string page = FamilyPage(Generate55(SiteFixtures.BurialGed));
 
-        Assert.Contains("<dt>Died</dt><dd>8 FEB 1880", page);
-        Assert.DoesNotContain("Buried</dt><dd>8 FEB 1880", page);
+        Assert.Contains("<dt>Died</dt><dd>8 February 1880", page);
+        Assert.DoesNotContain("Buried</dt><dd>8 February 1880", page);
     }
 
     [Fact]
@@ -78,7 +78,38 @@ public class FactWriterTests
     {
         string page = FamilyPage(Generate55(SiteFixtures.BurialGed));
 
-        Assert.Contains("<dt>Died</dt><dd>5 MAR 1890", page);
-        Assert.Contains("<dt>Buried</dt><dd>7 MAR 1890", page);
+        Assert.Contains("<dt>Died</dt><dd>5 March 1890", page);
+        Assert.Contains("<dt>Buried</dt><dd>7 March 1890", page);
+    }
+
+    [Fact]
+    public void ADate_IsWrittenAsProse_AndTheNoteClosesTheRowAfterThePlace()
+    {
+        string ged = """
+            0 @S1@ SOUR
+            1 TITL Town Records
+            0 @I1@ INDI
+            1 NAME Ned /Hill/
+            1 SEX M
+            1 BIRT
+            2 DATE ABT 04 MAY 1815
+            2 PLAC Salem, Massachusetts
+            2 SOUR @S1@
+            1 DEAT
+            2 DATE BET 1870 AND 1875
+            1 FAMS @F1@
+            0 @I2@ INDI
+            1 NAME Tom /Hill/
+            1 SEX M
+            1 FAMC @F1@
+            0 @F1@ FAM
+            1 HUSB @I1@
+            1 CHIL @I2@
+            """;
+
+        string page = FamilyPage(Generate55(ged));
+
+        Assert.Contains("<dt>Born</dt><dd>ca. 4 May 1815 <span class=\"place\">at Salem, Mass.</span><sup>", page);
+        Assert.Contains("<dt>Died</dt><dd>bet. 1870 and 1875", page);
     }
 }

@@ -29,16 +29,31 @@ internal static class EventProse
         ("Wyoming","Wyo."),
     ];
 
-    /// <summary>"in Place, date" for an event, with the date's month and approximation spelled for prose.</summary>
+    static readonly Dictionary<string, string> Qualifiers = new(StringComparer.Ordinal)
+    {
+        ["ABT"] = "ca.", ["ABT."] = "ca.", ["EST"] = "est.", ["CAL"] = "calc.", ["BEF"] = "bef.", ["AFT"] = "aft.",
+        ["BET"] = "bet.", ["AND"] = "and", ["FROM"] = "from", ["TO"] = "to",
+    };
+
+    /// <summary>"in Place, date" for an event, with the date written for prose.</summary>
     public static string EventString(GedEvent? e)
     {
         if (e == null) return "";
-        string txt = e.Date;
-        txt = txt.Replace("ABT.", "ca.").Replace("ABT", "ca.");
-        foreach (var (from, to) in MonthMap)
-            txt = txt.Replace(from, to);
+        string txt = ProseDate(e.Date);
         if (e.Place.Length > 0) txt = "in " + PlaceAbbr(e.Place) + (txt.Length > 0 ? ", " + txt : "");
         return txt;
+    }
+
+    /// <summary>A GEDCOM date as Chicago writes it: "04 MAY 1915" reads "4 May 1915", "ABT 1850" reads "ca. 1850".</summary>
+    public static string ProseDate(string date) =>
+        string.Join(' ', date.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(ProseWord));
+
+    static string ProseWord(string word)
+    {
+        if (Qualifiers.TryGetValue(word, out string? qualifier)) return qualifier;
+        foreach (var (from, to) in MonthMap)
+            if (word == from) return to;
+        return word.Length == 2 && word[0] == '0' && char.IsDigit(word[1]) ? word[1..] : word;
     }
 
     public static string PlaceAbbr(string place)

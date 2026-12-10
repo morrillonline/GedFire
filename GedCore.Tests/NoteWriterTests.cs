@@ -18,7 +18,7 @@ public class NoteWriterTests
         string html = ChildPage("1 NOTE She kept the dairy.\n2 CONT She sold butter.\n2 SOUR @S1@");
 
         Assert.Contains(
-            "<p class=\"bio-inline\">She kept the dairy.<br>\r\nShe sold butter.<sup><a class=\"fn\" id=\"r1\" href=\"#s1\">[1]</a></sup></p>",
+            "<p class=\"bio-inline\">She kept the dairy.<br>\r\nShe sold butter.<sup><a class=\"fn\" id=\"r1\" href=\"#s1\">1</a></sup></p>",
             html);
     }
 
@@ -29,7 +29,7 @@ public class NoteWriterTests
 
         Assert.Contains(
             "<p class=\"bio-inline\">She kept the dairy.</p>\r\n"
-            + "<p class=\"bio-inline\">By 1880 she kept bees.<sup><a class=\"fn\" id=\"r1\" href=\"#s1\">[1]</a></sup></p>",
+            + "<p class=\"bio-inline\">By 1880 she kept bees.<sup><a class=\"fn\" id=\"r1\" href=\"#s1\">1</a></sup></p>",
             html);
         Assert.DoesNotContain("<br>", html);
     }
@@ -77,8 +77,8 @@ public class NoteWriterTests
     {
         string html = ChildPage("2 NOTE Called Polly.\n3 SOUR @S1@\n3 SOUR @S1@\n4 PAGE p. 2");
 
-        Assert.Contains("<p class=\"bio-inline\">Called Polly. <sup><a class=\"fn\" id=\"r1\" href=\"#s1\">[1]</a></sup></p>", html);
-        Assert.Contains("<li id=\"s1\" value=\"1\">Family papers. See also Family papers", html);
+        Assert.Contains("<p class=\"bio-inline\">Called Polly. <sup><a class=\"fn\" id=\"r1\" href=\"#s1\">1</a></sup></p>", html);
+        Assert.Contains("<li id=\"s1\" value=\"1\">Family papers; Family papers", html);
     }
 
     [Fact]

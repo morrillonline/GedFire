@@ -3,27 +3,33 @@ using System.Text;
 namespace GedFire.Gen;
 
 /// <summary>
-/// A page under construction: its HTML and its footnotes. Each [n] marker in the body links to its entry in the Sources
+/// A page under construction: its HTML and its notes. Each [n] marker in the body links to its entry in the Sources
 /// list printed at the end, and each entry links back to its marker; the template may also preview an entry on hover.
+/// Notes are numbered without gaps, and the sources cited at one point share one note, as Evidence Explained and the
+/// Register write them: in the order cited, separated by semicolons.
 /// </summary>
 public sealed class WebPage
 {
-    sealed class FootnoteEntry
+    sealed record Note(int Position, int Number)
     {
-        public int            Position;
-        public int            Number;   // footnote number used in the body sup href
-        public string         Text = ""; // citation text only — no sup tag
-        public FootnoteEntry? Next;
-        public string AllText() =>
-            Next != null ? Text + " See also " + Next.AllText() : Text;
+        public List<string> Citations { get; } = [];
+
+        public string Text() =>
+            string.Join("; ", Citations.Select((c, i) => i < Citations.Count - 1 ? WithoutClosingPeriod(c) : c));
+
+        static string WithoutClosingPeriod(string citation) => citation.EndsWith('.') ? citation[..^1] : citation;
     }
 
     readonly StringBuilder _html = new();
-    readonly List<FootnoteEntry> _footnotes = new();
+    readonly List<Note> _notes = [];
+    readonly HashSet<string> _citedSources = new(StringComparer.Ordinal);
     int _position;
 
     public string Url            { get; init; } = "";
-    public int    FootnoteNumber { get; private set; }
+    public int    FootnoteNumber => _notes.Count;
+
+    /// <summary>True the first time the page cites <paramref name="source"/>, which then takes its full reference.</summary>
+    public bool FirstCitationOf(string source) => _citedSources.Add(source);
 
     public void Write(string txt)
     {
@@ -33,33 +39,27 @@ public sealed class WebPage
 
     public void AddFootnote(string txt)
     {
-        FootnoteNumber++;
-        int n   = FootnoteNumber;
-        string sup = "<sup><a class=\"fn\" id=\"r" + n + "\" href=\"#s" + n + "\">[" + n + "]</a></sup>";
-
-        var existing = _footnotes.FirstOrDefault(f => f.Position == _position);
-        if (existing != null)
+        if (_notes.Count > 0 && _notes[^1].Position == _position)
         {
-            // Chained at one position: no sup in the body, and the number is still consumed so numbering skips.
-            var chained = new FootnoteEntry { Position = _position, Number = n, Text = txt };
-            chained.Next  = existing.Next;
-            existing.Next = chained;
+            _notes[^1].Citations.Add(txt);
             return;
         }
 
-        var entry = new FootnoteEntry { Position = _position, Number = n, Text = txt };
-        _html.Append(sup);
-        _footnotes.Add(entry);
+        var note = new Note(_position, _notes.Count + 1);
+        note.Citations.Add(txt);
+        _notes.Add(note);
+        int n = note.Number;
+        _html.Append("<sup><a class=\"fn\" id=\"r" + n + "\" href=\"#s" + n + "\">" + n + "</a></sup>");
     }
 
     public string FinalizeBody()
     {
-        if (_footnotes.Count > 0)
+        if (_notes.Count > 0)
         {
             Write("<section class=\"sources\" aria-labelledby=\"sources\">\r\n<h3 class=\"sec\" id=\"sources\">Sources</h3>\r\n<ol class=\"src\">\r\n");
-            foreach (var f in _footnotes)
-                Write("<li id=\"s" + f.Number + "\" value=\"" + f.Number + "\">" + f.AllText() +
-                      " <a class=\"fn-back\" href=\"#r" + f.Number + "\" aria-label=\"Back to the text\">&#8617;</a></li>\r\n");
+            foreach (var note in _notes)
+                Write("<li id=\"s" + note.Number + "\" value=\"" + note.Number + "\">" + note.Text() +
+                      " <a class=\"fn-back\" href=\"#r" + note.Number + "\" aria-label=\"Back to the text\">&#8617;</a></li>\r\n");
             Write("</ol>\r\n</section>\r\n");
         }
         return _html.ToString();

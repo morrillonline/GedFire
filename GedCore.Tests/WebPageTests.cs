@@ -15,7 +15,7 @@ public class WebPageTests
 
         Assert.Equal(1, page.FootnoteNumber);
         Assert.Equal(
-            "Born in Salem<sup><a class=\"fn\" id=\"r1\" href=\"#s1\">[1]</a></sup>" +
+            "Born in Salem<sup><a class=\"fn\" id=\"r1\" href=\"#s1\">1</a></sup>" +
             "<section class=\"sources\" aria-labelledby=\"sources\">\r\n<h3 class=\"sec\" id=\"sources\">Sources</h3>\r\n<ol class=\"src\">\r\n" +
             "<li id=\"s1\" value=\"1\">Town Records. <a class=\"fn-back\" href=\"#r1\" aria-label=\"Back to the text\">&#8617;</a></li>\r\n" +
             "</ol>\r\n</section>\r\n",
@@ -34,28 +34,29 @@ public class WebPageTests
         string body = page.FinalizeBody();
 
         Assert.Equal(2, page.FootnoteNumber);
-        Assert.Contains("a<sup><a class=\"fn\" id=\"r1\" href=\"#s1\">[1]</a></sup>b<sup><a class=\"fn\" id=\"r2\" href=\"#s2\">[2]</a></sup>", body);
+        Assert.Contains("a<sup><a class=\"fn\" id=\"r1\" href=\"#s1\">1</a></sup>b<sup><a class=\"fn\" id=\"r2\" href=\"#s2\">2</a></sup>", body);
         Assert.Contains("<li id=\"s1\" value=\"1\">First. <a class=\"fn-back\" href=\"#r1\"", body);
         Assert.Contains("<li id=\"s2\" value=\"2\">Second. <a class=\"fn-back\" href=\"#r2\"", body);
     }
 
     [Fact]
-    public void TwoFootnotesAtOnePlace_ShareOneMarker_AndTheNumberIsStillConsumed()
+    public void FootnotesAtOnePlace_ShareOneNote_InTheOrderCited_AndTheNextNoteTakesTheNextNumber()
     {
         var page = new WebPage();
         page.Write("a");
         page.AddFootnote("First.");
         page.AddFootnote("Second.");
+        page.AddFootnote("Third (p. 4).");
         page.Write("b");
-        page.AddFootnote("Third.");
+        page.AddFootnote("Fourth.");
 
         string body = page.FinalizeBody();
 
-        Assert.Equal(3, page.FootnoteNumber);
+        Assert.Equal(2, page.FootnoteNumber);
         Assert.Equal(1, Count(body, "href=\"#s1\""));
-        Assert.DoesNotContain("href=\"#s2\"", body);
-        Assert.Contains("<li id=\"s1\" value=\"1\">First. See also Second. <a class=\"fn-back\" href=\"#r1\"", body);
-        Assert.Contains("href=\"#s3\"", body);
+        Assert.Contains("<li id=\"s1\" value=\"1\">First; Second; Third (p. 4). <a class=\"fn-back\" href=\"#r1\"", body);
+        Assert.Contains("b<sup><a class=\"fn\" id=\"r2\" href=\"#s2\">2</a></sup>", body);
+        Assert.Contains("<li id=\"s2\" value=\"2\">Fourth. <a class=\"fn-back\" href=\"#r2\"", body);
     }
 
     [Fact]
@@ -68,7 +69,7 @@ public class WebPageTests
     }
 
     [Fact]
-    public void ChainedFootnotes_SeparateCitationsWithSpace()
+    public void SourcesCitedAtOnePoint_AreSeparatedBySemicolons()
     {
         string ged = """
             0 @S1@ SOUR
@@ -102,7 +103,7 @@ public class WebPageTests
         var files = Generate55(ged);
         string famPage = files.Single(f => !f.Key.StartsWith("index")).Value;
 
-        Assert.Contains(". See also Second Author", famPage);
-        Assert.DoesNotContain(".See also", famPage);
+        Assert.Contains("; Second Author", famPage);
+        Assert.DoesNotContain("See also", famPage);
     }
 }

@@ -72,6 +72,10 @@ Before declaring that a change is ready to commit, run the full test suite to en
 - With fixes and enhancements, make heavy use of unit tests to ensure correctness and no regressions.
 - Always respect the MCP read-only option when enabled. "Read-only" means exactly one thing: the GEDCOM file is not modified. That is the only intent. Do not read more into the word, such as a rule that no tool may write any other file, and do not extend it to other behavior.
 
+## Web Page Style
+
+- Generated web pages follow the style of *Evidence Explained* and the NEHGS Register (both built on the Chicago Manual of Style), adapted to a web page.
+
 ## Documentation
 
 Update `README.md`, command help, examples, and fixtures when user-visible commands or changeset behavior changes. Keep examples cross-platform where practical and ensure all example family data remains fictional.

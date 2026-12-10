@@ -22,7 +22,7 @@ public class ParentCardWriterTests
         string page = FamilyPage(Generate55(
             SiteFixtures.MediaGedWithHusbandLines("2 SOUR @S1@\n2 NOTE Called Jack.\n1 NOTE He kept the ferry.")));
 
-        Assert.Contains("<h2>John Smith<sup><a class=\"fn\" id=\"r1\" href=\"#s1\">[1]</a></sup></h2>", page);
+        Assert.Contains("<h2>John Smith<sup><a class=\"fn\" id=\"r1\" href=\"#s1\">1</a></sup></h2>", page);
         Assert.Contains("<li id=\"s1\" value=\"1\">Family papers. <a class=\"fn-back\" href=\"#r1\" aria-label=\"Back to the text\">&#8617;</a></li>", page);
         Assert.Contains("</dl>\r\n</div>\r\n<div class=\"person\">\r\n<div class=\"role\">Wife</div>", page);
         Assert.DoesNotContain("Name source", page);

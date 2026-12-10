@@ -11,6 +11,10 @@
 2 SOUR @S1@
 3 PAGE vol. 2, p. 114
 3 QUAY 2
+2 SOUR @S2@
+3 PAGE p. 12
+2 SOUR @S3@
+3 PAGE family record page
 1 DEAT
 2 DATE 3 NOV 1861
 2 PLAC Salisbury, Hartwell County, New Hampshire
@@ -22,6 +26,12 @@
 1 NOTE Nathaniel kept the grist mill on the Blackwater brook for nearly forty years, and the account book he left behind records half the town passing over his threshold. He served two terms as a selectman and, by the recollection of his granddaughter, never once raised his voice in meeting.
 2 SOUR @S2@
 3 PAGE p. 88
+2 SOUR @S4@
+3 PAGE vol. 1, pp. 40-42
+2 SOUR @S1@
+3 PAGE vol. 7, p. 3
+2 SOUR @S3@
+3 PAGE flyleaf
 0 @I2@ INDI
 1 NAME Mercy /Whitfield/
 1 SEX F
@@ -32,8 +42,10 @@
 3 PAGE vol. 3, p. 41
 3 QUAY 2
 1 DEAT
-2 DATE 19 JAN 1870
+2 DATE ABT 1870
 2 PLAC Salisbury, Hartwell County, New Hampshire
+2 SOUR @S3@
+3 PAGE family record page
 1 FAMS @F1@
 0 @I3@ INDI
 1 NAME Harriet /Ash/
@@ -62,12 +74,14 @@
 2 SOUR @S2@
 3 PAGE p. 131
 3 QUAY 1
+2 SOUR @S3@
+3 PAGE family record page
 1 FAMC @F1@
 0 @I5@ INDI
 1 NAME Susan /Ash/
 1 SEX F
 1 BIRT
-2 DATE 11 JUL 1821
+2 DATE BET 1820 AND 1822
 2 PLAC Salisbury, Hartwell County, New Hampshire
 2 SOUR @S1@
 3 PAGE vol. 6, p. 3
@@ -76,7 +90,7 @@
 1 NAME Charles /Ash/
 1 SEX M
 1 BIRT
-2 DATE 25 DEC 1825
+2 DATE 05 DEC 1825
 2 PLAC Salisbury, Hartwell County, New Hampshire
 2 SOUR @S1@
 3 PAGE vol. 6, p. 59
@@ -124,4 +138,10 @@
 1 AUTH Abigail Pratt
 1 TITL Mills and Millers of the Blackwater Valley (fictional)
 1 PUBL Concord, N.H.: Rumford Press, 1904
+0 @S3@ SOUR
+1 TITL Ash Family Bible (fictional)
+0 @S4@ SOUR
+1 AUTH Reuben Hale
+1 TITL History of Hartwell County: With Biographical Sketches (fictional)
+1 PUBL Boston: Hale & Sons, 1885
 0 TRLR

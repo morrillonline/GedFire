@@ -22,14 +22,30 @@ internal sealed class SourceWriter
     // leaving only that annotation (the "Personal note" pseudo-source, whose NOTE is boilerplate).
     static void WriteFootnote(GedSourceRef sref, WebPage page, string annotation)
     {
-        string citation = sref.NoCitation ? "" : SourceCitationText.Reference(sref);
+        var reference = sref.NoCitation ? new CitationText("", null) : Reference(sref, page);
+        string citation = reference.Text;
         if (annotation.Length > 0)
             citation += (citation.Length > 0 ? " " : "") + annotation;
 
         citation = AppendCommentary(citation, sref.Commentary.Trim());
         // Everything a citation says comes from the file, so all of it is escaped: none of it is markup.
         if (citation.Length > 0)
-            page.AddFootnote(Escape(citation));
+            page.AddFootnote(Italicize(Escape(citation), reference.ItalicTitle));
+    }
+
+    // The full reference the first time the page cites a source; its short form after that.
+    static CitationText Reference(GedSourceRef sref, WebPage page)
+    {
+        bool first = page.FirstCitationOf(sref.GlobalSource?.Xref is { Length: > 0 } xref ? xref : sref.Title);
+        return !first && SourceCitationText.Short(sref) is { } shortForm ? shortForm : SourceCitationText.Reference(sref);
+    }
+
+    static string Italicize(string html, string? title)
+    {
+        if (title is null) return html;
+        string escaped = Escape(title);
+        int at = html.IndexOf(escaped, StringComparison.Ordinal);
+        return at < 0 ? html : html[..at] + "<i>" + escaped + "</i>" + html[(at + escaped.Length)..];
     }
 
     // The author's commentary follows the source and its extract. The verbatim extract is left as written,
