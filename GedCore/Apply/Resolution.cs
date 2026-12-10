@@ -114,6 +114,10 @@ internal static class Resolve
             matched.Count == 1 ? matched[0] : null, instances.Count, matched.Count);
     }
 
+    /// <summary>Every fact instance with <paramref name="tag"/> on <paramref name="record"/> that passes <paramref name="match"/>.</summary>
+    public static List<GedRecord> Facts(GedRecord record, string tag, FactMatch? match) =>
+        [.. record.ChildrenByTag(tag).Where(f => Matches(f, match))];
+
     private static bool Matches(GedRecord fact, FactMatch? match)
     {
         if (match is null) return true;

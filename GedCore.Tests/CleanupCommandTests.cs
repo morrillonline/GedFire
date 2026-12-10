@@ -32,6 +32,24 @@ public class CleanupCommandTests : IDisposable
         Assert.Single(Changeset.LoadFile(outPath).Items);
     }
 
+    [Fact]
+    public async Task StripPagePaths_ReadsThePolicy_WritesTheChangesetAndPrintsTheResult()
+    {
+        string ged = Path.Combine(_dir, "family.ged");
+        File.WriteAllText(ged, StripPagePathsToolTests.Ged.ReplaceLineEndings("\n") + "\n");
+        string policy = Path.Combine(_dir, "policy.json");
+        File.WriteAllText(policy, StripPagePathsToolTests.PolicyJson);
+        string outPath = Path.Combine(_dir, "pages.json");
+        var output = new StringWriter();
+
+        int exit = await Run(new CommandContext(output, new StringWriter()),
+            "strip-page-paths", "--input", ged, "--policy", policy, "--out", outPath);
+
+        Assert.Equal(0, exit);
+        Assert.Contains("\"rewritten\":1", output.ToString());
+        Assert.Single(Changeset.LoadFile(outPath).Items);
+    }
+
     [Theory]
     [InlineData]
     [InlineData("no-such-task")]
@@ -43,6 +61,7 @@ public class CleanupCommandTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Contains("gedfire cleanup strip-finding-quotations", error.ToString());
+        Assert.Contains("gedfire cleanup strip-page-paths", error.ToString());
     }
 
     [Fact]

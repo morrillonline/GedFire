@@ -34,7 +34,8 @@ public sealed class ValidateChangesetTool
         "Pass reportPath to write the full result " +
         "JSON to a file a script can read; the response is then only a digest of its counts, unless verbose is true. " +
         "When every selected op is a deleteCitationText, the result carries stripOnly: true with strippedCitations and " +
-        "strippedCharacters, so the run is seen to change no genealogical content. " +
+        "strippedCharacters, so the run is seen to change no genealogical content; when every selected op is a " +
+        "deleteCitationPagePart, it carries pageOnly: true with pagesChanged. " +
         "Pass after, a list of {changesetPath, items}, to check this changeset against the document as it will stand once " +
         "those earlier changesets are applied, in order, in memory; nothing is written, and an earlier changeset that does " +
         "not apply fails the run with its own errors. The changeset is first held to the changeset contract, version " +

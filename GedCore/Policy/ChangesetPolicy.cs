@@ -19,6 +19,9 @@ public sealed class ChangesetPolicy
 
     public IReadOnlyList<string> BannedPhrases { get; private init; } = [];
     public IReadOnlyList<string> BannedPatterns { get; private init; } = [];
+
+    /// <summary><see cref="BannedPatterns"/> compiled as the policy matches them: ignoring case.</summary>
+    public IReadOnlyList<Regex> BannedExpressions { get; private init; } = [];
     public string? DeathPlaceEvidence { get; private init; }
 
     /// <summary>What the evidence checks read from the policy.</summary>
@@ -40,10 +43,12 @@ public sealed class ChangesetPolicy
         foreach (var property in root.EnumerateObject().Where(p => !KnownKeys.Contains(p.Name)))
             throw new FormatException($"policy file has unknown key \"{property.Name}\"; accepted keys: {string.Join(", ", KnownKeys)}.");
 
+        var bannedPatterns = ReadStrings(root, "bannedPatterns");
         var policy = new ChangesetPolicy
         {
             BannedPhrases = ReadStrings(root, "bannedPhrases"),
-            BannedPatterns = ReadStrings(root, "bannedPatterns"),
+            BannedPatterns = bannedPatterns,
+            BannedExpressions = [.. bannedPatterns.Select(p => Compile("bannedPatterns", p))],
             DeathPlaceEvidence = ReadString(root, "deathPlaceEvidence"),
             EvidenceOptions = new EvidenceOptions
             {
@@ -78,7 +83,10 @@ public sealed class ChangesetPolicy
     {
         var rules = new List<IPolicyRule>();
         if (BannedPhrases.Count > 0 || BannedPatterns.Count > 0)
-            rules.Add(new BannedProseRule(BannedPhrases, [.. BannedPatterns.Select(p => Compile("bannedPatterns", p))]));
+        {
+            rules.Add(new BannedProseRule(BannedPhrases, BannedExpressions));
+            rules.Add(new BannedPagePartRule(BannedPhrases, BannedExpressions));
+        }
         if (DeathPlaceEvidence is { } evidence) rules.Add(new DeathPlaceEvidenceRule(Compile("deathPlaceEvidence", evidence)));
         return rules;
     }

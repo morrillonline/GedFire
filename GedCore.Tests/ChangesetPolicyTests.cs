@@ -134,6 +134,26 @@ public class ChangesetPolicyTests
         Assert.Single(Load(Phrases).Check(json, new HashSet<int> { 2 }));
     }
 
+    // ---- citation page parts ----
+
+    const string CachePaths = """{ "bannedPatterns": ["\\blake[\\\\/]raw[\\\\/]"] }""";
+
+    static string PagePart(string page, string part) => Changeset(
+        $$"""{ "op": "deleteCitationPagePart", "record": "@I1@", "fact": "BIRT", "source": "@S1@", "page": "{{page}}", "part": "{{part}}" }""");
+
+    [Fact]
+    public void APagePartHoldingBannedText_CompliesAndTheHeldPageIsNotReadAsWritten() =>
+        Assert.Empty(Load(CachePaths).Check(PagePart("p. 12; raw cache lake/raw/a.html", "; raw cache lake/raw/a.html")));
+
+    [Fact]
+    public void APagePartThePolicyDoesNotBan_IsRefused_AndSoIsThePageItLeaves()
+    {
+        var violations = Load(CachePaths).Check(PagePart("p. 12 (lake/raw/a.html), entry 3", ", entry 3"));
+
+        Assert.Contains(violations, v => v.Contains("the policy bans nothing in it"));
+        Assert.Contains(violations, v => v.Contains("citation page contains \"lake/raw/\""));
+    }
+
     // ---- death place ----
 
     [Fact]

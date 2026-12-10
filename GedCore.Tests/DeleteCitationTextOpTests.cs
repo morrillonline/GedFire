@@ -148,6 +148,36 @@ public class DeleteCitationTextOpTests : ApplyTestBase
     }
 
     [Fact]
+    public void FactsTheSelectorCannotTellApart_AreSearchedForTheCitationsOwnText()
+    {
+        var lines = BaseLines.ToList();
+        lines.InsertRange(lines.IndexOf("1 FAMS @F00002@"),
+            ["1 OCCU Farmer", "2 SOUR @S00001@", "3 PAGE p. 12", "3 DATA", "4 TEXT Allen farmed in 1950",
+             "1 OCCU Farmer", "2 SOUR @S00001@", "3 PAGE p. 12", "3 DATA", $"4 TEXT {Quoted}"]);
+        WriteFile(lines);
+
+        RunExpectSuccess(Strip("\"fact\": \"OCCU\", \"match\": { \"value\": \"Farmer\" }, \"page\": \"p. 12\""));
+
+        var occupations = ReadDoc().ByXref["@I00001@"].ChildrenByTag("OCCU").ToList();
+        Assert.Equal([true, false], occupations.Select(o => o.FirstChild("SOUR")!.FirstChild("DATA") is not null));
+    }
+
+    [Fact]
+    public void FactsTheSelectorCannotTellApart_QuotingTheSameText_AreRefused()
+    {
+        var lines = BaseLines.ToList();
+        lines.InsertRange(lines.IndexOf("1 FAMS @F00002@"),
+            ["1 OCCU Farmer", "2 SOUR @S00001@", "3 PAGE p. 12", "3 DATA", $"4 TEXT {Quoted}",
+             "1 OCCU Farmer", "2 SOUR @S00001@", "3 PAGE p. 12", "3 DATA", $"4 TEXT {Quoted}"]);
+        WriteFile(lines);
+
+        var result = Run(Strip("\"fact\": \"OCCU\", \"page\": \"p. 12\""));
+
+        Assert.Contains("2 citations of @S00001@ on page \"p. 12\" with no QUAY across the 2 OCCU facts the selector matches quote that text",
+            string.Join("; ", result.Errors));
+    }
+
+    [Fact]
     public void AStripOnlyRun_ReportsItsCitationsAndCharacters_AndWritesNoFact()
     {
         WriteFile(WithBirthCitation(QuotedCitation()));

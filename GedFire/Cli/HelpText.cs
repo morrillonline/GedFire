@@ -60,12 +60,25 @@ public static class HelpText
                   [--report <report.json>] [--min-length <n>]
                         Draft a changeset that removes the quoted text (DATA.TEXT)
                         of every citation whose text was copied from the extract
-                        of a finding under <dir> with the same source and page.
-                        Each citation keeps its source, page, grade and
-                        commentary; citations whose text is in no finding are
-                        left alone. --report writes every citation stripped or
-                        left alone, with the reason. Review, validate and apply
-                        the changeset like any other; the GEDCOM is not touched.
+                        of a finding under <dir>: one of its source and page, one
+                        of its page under another title, or, for a text of at
+                        least 40 characters, any finding. Each citation keeps
+                        its source, page, grade and commentary; citations whose
+                        text is in no finding, and those of the Personal note
+                        source, are left alone. --report writes every citation
+                        stripped or left alone, with the reason. Review,
+                        validate and apply the changeset like any other; the
+                        GEDCOM is not touched.
+
+          cleanup strip-page-paths --input <ged> --policy <json> --out <changeset.json>
+                  [--report <report.json>]
+                        Draft a changeset that removes from each citation page
+                        a local path (such as a cache path) holding text the
+                        policy's bannedPatterns match, with its separator, and
+                        nothing else; banned text in no path is left alone.
+                        --report writes every page rewritten or
+                        left alone, with the reason. Validation reports the
+                        changeset as pageOnly; the GEDCOM is not touched.
 
           pack      --input <ged> --media-dir <dir> --output <gdz>
                         Bundle a GEDCOM file and its referenced media into a
