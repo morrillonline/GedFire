@@ -31,9 +31,16 @@ internal sealed class BannedProseRule(IReadOnlyList<string> phrases, IReadOnlyLi
                 if (OpJson.String(node, field) is { } note)
                     yield return ("note text", note);
             if (OpJson.String(node, "source") is not null && OpJson.String(node, "page") is { } page)
-                yield return ("citation page", page);
+                yield return ("citation page", OpJson.String(node, "op") == "deleteCitationPagePart" ? PageLeft(page, OpJson.String(node, "part")) : page);
             if (OpJson.String(node, "op") is null && OpJson.String(node, "commentary") is { } commentary)
                 yield return ("citation commentary", commentary);
         }
+    }
+
+    // The page a deleteCitationPagePart leaves: what the file will hold, not the held page it rewrites.
+    static string PageLeft(string page, string? part)
+    {
+        int at = string.IsNullOrEmpty(part) ? -1 : page.IndexOf(part, StringComparison.Ordinal);
+        return at < 0 ? page : page.Remove(at, part!.Length);
     }
 }

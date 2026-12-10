@@ -102,6 +102,9 @@ public class QuotationStripperTests
         Finding("F-APPHIA", Source("Salisbury Births", "p. 161"), "Apphia dau. of Jacob born 1672", []),
     ];
 
+static string Edited(params (string From, string To)[] edits) =>
+        edits.Aggregate(Document.ReplaceLineEndings("\n"), (text, edit) => text.Replace(edit.From, edit.To));
+
     static GedDocument Parse(string text) => Ged70Parser.Parse(text.ReplaceLineEndings("\r\n") + "\r\n");
 
     static QuotationStripResult Draft(string document = Document, int minLength = 0) =>
@@ -188,13 +191,78 @@ public class QuotationStripperTests
     }
 
     [Fact]
-    public void AFactNoSelectorCanPickOut_IsLeftAlone()
+    public void FactsNoSelectorCanPickOut_AreStrippedByTheirCitationsOwnText()
+    {
+        string twins = Document.Replace("2 DATE 1695", "2 DATE 1690");
+
+        var drafted = Draft(twins);
+        var applied = Apply(drafted, twins);
+
+        Assert.Equal(2, drafted.Report.Stripped.Count(s => s.Structure == "EVEN Constable 1690"));
+        Assert.True(applied.Success, string.Join("; ", applied.Errors));
+        var constables = Ged70Parser.Read(new MemoryStream(applied.OutputBytes!)).ByXref["@I1@"].ChildrenByTag("EVEN");
+        Assert.All(constables, c => Assert.Null(c.FirstChild("SOUR")!.FirstChild("DATA")));
+    }
+
+    [Fact]
+    public void TwinFactsQuotingTheSameText_AreLeftAlone()
     {
         string twins = Document.Replace("2 DATE 1695", "2 DATE 1690").Replace("chosen constable again 1695", "chosen constable 1690");
 
         var report = Draft(twins).Report;
 
-        Assert.Equal(2, report.LeftAlone.Count(k => k.Structure == "EVEN Constable 1690" && k.Reason.StartsWith("no value, date and place")));
+        Assert.Equal(2, report.LeftAlone.Count(k => k.Structure == "EVEN Constable 1690" && k.Reason == QuotationStripper.QuotedTwice));
+    }
+
+    [Fact]
+    public void AQuotationUnderAnotherSourceTitle_IsMatchedByItsPage()
+    {
+        string retitled = Edited(("1 SOUR @S3@\n2 PAGE p. 161", "1 SOUR @S5@\n2 PAGE p. 161"), ("0 TRLR", "0 @S5@ SOUR\n1 TITL Salisbury VR\n0 TRLR"));
+
+        var family = Assert.Single(Draft(retitled).Report.Stripped, s => s.Record == "@F1@");
+
+        Assert.Equal(QuotationStripper.ByPage, family.Rule);
+        Assert.Equal(["F-HENRY", "F-APPHIA"], family.Findings);
+    }
+
+    [Fact]
+    public void ALongQuotationOnAnyPage_IsMatchedByItsText_AndAShortOneIsNot()
+    {
+        string moved = Edited(
+            ("3 PAGE Will, p. 3\n3 DATA\n4 TEXT my inn at the ferry", "3 PAGE Will, page three\n3 DATA\n4 TEXT my inn at the ferry"),
+            ("4 TEXT being of the people called Quakers", "4 TEXT I Jacob, being of the people called Quakers, chosen constable"),
+            ("1 RELI Quaker\n2 SOUR @S2@\n3 PAGE Will, p. 3", "1 RELI Quaker\n2 SOUR @S1@\n3 PAGE Register 4"));
+
+        var report = Draft(moved).Report;
+
+        var religion = Assert.Single(report.Stripped, s => s.Structure == "RELI Quaker");
+        Assert.Equal(QuotationStripper.ByText, religion.Rule);
+        Assert.Equal(["F-WILL"], religion.Findings);
+        Assert.Contains(report.LeftAlone, k => k.Page == "Will, page three" && k.Reason == QuotationStripper.NoFinding);
+        Assert.All(report.Stripped.Where(s => s.Structure != "RELI Quaker"), s => Assert.Equal(QuotationStripper.ByTitleAndPage, s.Rule));
+    }
+
+    [Fact]
+    public void ThePersonalNoteSource_IsNeverStripped()
+    {
+        string personal = Edited(
+            ("1 TITL Personal note", "1 TITL Personal note\n1 NOTE NOCITATION: TRUE|"), ("2 SOUR @S1@\n3 PAGE p. 10", "2 SOUR @S4@\n3 PAGE p. 10"));
+
+        var report = Draft(personal).Report;
+
+        Assert.Equal(2, report.LeftAlone.Count(k => k.Source == "@S4@" && k.Reason == QuotationStripper.PersonalNote));
+        Assert.DoesNotContain(report.Stripped, s => s.Source == "@S4@");
+    }
+
+    [Fact]
+    public void TextNotInTheExtract_IsReportedWithWhereItPartsFromTheFinding()
+    {
+        string revised = Document.Replace("4 TEXT being of the people called Quakers", "4 TEXT I Jacob, being of the people called Friends");
+
+        var kept = Assert.Single(Draft(revised).Report.LeftAlone, k => k.Structure == "RELI Quaker");
+
+        Assert.Equal(QuotationStripper.NotInExtract, kept.Reason);
+        Assert.Equal(new QuotationDivergence("F-WILL", "of the people called", "Friends", "Quakers, chosen constable 1690"), kept.Divergence);
     }
 
     [Fact]

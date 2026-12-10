@@ -1,0 +1,20 @@
+{
+  "proposal": "example-delete-citation-page-part",
+  "items": [
+    {
+      "item": 1,
+      "target": "@I00001@",
+      "ops": [
+        {
+          "op": "deleteCitationPagePart",
+          "record": "@I00001@",
+          "fact": "BIRT",
+          "source": "@S00001@",
+          "page": "p. 12; raw cache cache/allen-1928.html",
+          "quay": 3,
+          "part": "; raw cache cache/allen-1928.html"
+        }
+      ]
+    }
+  ]
+}

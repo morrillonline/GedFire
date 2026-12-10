@@ -265,6 +265,7 @@ covers QUAY ceilings, name corrections, and the full contract.
 | `check_plausibility` | Report chronological and biological issues the edits would introduce, and check each write against the text and records it cites (pass `findingPaths`), optionally after earlier changesets. |
 | `apply_changeset` | Validate, apply, and verify selected items, then write the GEDCOM. |
 | `strip_finding_quotations` | Draft the one-time removal of the record text earlier drafts quoted in citations, with a report of every citation stripped or left alone. |
+| `strip_page_paths` | Draft the removal of local paths the policy bans (such as a cache path) from citation pages, with a report of every page rewritten or left alone. |
 
 ### Tools for keeping score
 
@@ -402,6 +403,7 @@ The CLI uses the same engine as the MCP server.
 | `validate` | Check GEDCOM 7 conformance. |
 | `apply` | Preview or apply selected changeset items; use `--dry-run` to preview. |
 | `cleanup strip-finding-quotations` | Draft a changeset removing the quoted text findings put into citations, and report what it strips and leaves alone. |
+| `cleanup strip-page-paths` | Draft a changeset removing the local paths a policy bans from citation pages, and report what it rewrites and leaves alone. |
 | `generate` | Generate static family pages, copying referenced media from the GEDCOM's folder; `--template` sets the page template. |
 | `export-index` | Export a JSON person-name index. |
 | `select-targets` | Draw `--count` people with research gaps among those who bear, or married someone who bears, one of `--surnames`, and write every card that pays for each to `--output`; `--study-surnames` limits the cards to a surname study's scope. |

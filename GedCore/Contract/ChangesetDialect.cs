@@ -35,7 +35,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "4.4";
+    public const string SchemaVersion = "4.5";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -165,6 +165,14 @@ public static class ChangesetDialect
             Str("page", "The citation's page; omit it to select a citation with no page."),
             new DialectField("quay", DialectType.Integer, "The citation's QUAY; omit it to select a citation with none.") { Minimum = 0, Maximum = 3 },
             Str("text", "The citation's current DATA.TEXT, exactly as held. Refused when it differs from the held text.", required: true)),
+        OpShape("deleteCitationPagePart",
+            Xref("record", "The person or family xref holding the citation.", required: true),
+            CitedFact, CitedNote, RecordLevel,
+            Match,
+            Xref("source", "The cited source's xref.", required: true),
+            Str("page", "The citation's current page, exactly as held.", required: true),
+            new DialectField("quay", DialectType.Integer, "The citation's QUAY; omit it to select a citation with none.") { Minimum = 0, Maximum = 3 },
+            Str("part", "The text to remove from the page, its separator included. It must occur in the page exactly once, and the page must not be left blank.", required: true)),
         OpShape("createOrUpdateNote",
             Xref("record", "Target person or family xref; a person for purpose biography.", required: true),
             Str("text", "The note's full text. Refer to people and sources by name; text containing a record id such as @S1@ is refused.", required: true),

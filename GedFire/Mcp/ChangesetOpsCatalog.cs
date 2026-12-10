@@ -164,10 +164,23 @@ public static class ChangesetOpsCatalog
             "and its current \"text\", exactly as held. Refused, unlike the other deletes, when the selector matches no " +
             "citation or several, or the held text differs; so it is not repeatable. Logged as \"TEXT removed (<n> chars)\". " +
             "It writes no fact and closes no card. A changeset made only of these ops is reported strip-only " +
-            "(stripOnly, strippedCitations, strippedCharacters); the strip_finding_quotations tool drafts one.",
+            "(stripOnly, strippedCitations, strippedCharacters); the strip_finding_quotations tool drafts one. When no value, " +
+            "date and place single out the fact, the citation is sought across every fact \"match\" selects.",
             """
             { "op": "deleteCitationText", "record": "@I2@", "fact": "BIRT", "source": "@S1@", "page": "p. 12", "quay": 3,
               "text": "Mercy, d. of Aaron Whitfield, b. 2 Mar 1795" }
+            """),
+        new("deleteCitationPagePart", "delete", "CitationPagePart",
+            "Remove one part of one held citation's page and change nothing else: its source, grade, quoted text and " +
+            "commentary stay. The citation is selected as deleteCitationText selects one, by its structure, \"source\", " +
+            "\"page\" (its current page, exactly as held) and \"quay\"; \"part\" is the text removed, its separator included. " +
+            "Refused when the selector matches no citation or several, when the part is not in the page exactly once, or " +
+            "when the page would be left blank. Under a policy file, the part must hold a banned phrase or pattern and the " +
+            "page left must hold none. A changeset made only of these ops is reported page-only (pageOnly, pagesChanged); " +
+            "the strip_page_paths tool drafts one.",
+            """
+            { "op": "deleteCitationPagePart", "record": "@I2@", "fact": "BIRT", "source": "@S1@", "page": "p. 12; cache C:/scans/p12.png",
+              "quay": 3, "part": "; cache C:/scans/p12.png" }
             """),
         new("createOrUpdateNote", "createOrUpdate", "Note",
             "Attach research reasoning or conflict analysis to a record (never a dated fact assertion — use " +

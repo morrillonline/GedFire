@@ -118,6 +118,7 @@ public static class ChangesetApplier
             .Concat(selectedItems.SelectMany(i => i.Ops))
             .ToList();
         result.QuotationStrip = QuotationStrip.Of(selectedOps);
+        result.PageStrip = PageStrip.Of(selectedOps);
 
         var ctx = new ResolutionContext(doc);
         foreach (var op in selectedOps)
@@ -508,6 +509,8 @@ public sealed class ApplyResult
     /// <summary>What the selected ops remove when every one of them only strips a citation's quoted text; otherwise null.</summary>
     public QuotationStrip? QuotationStrip { get; internal set; }
 
+    /// <summary>How many pages the selected ops rewrite when every one of them only removes a part of a citation's page; otherwise null.</summary>
+    public PageStrip? PageStrip { get; internal set; }
     /// <summary>What each item wrote; null when validation failed before the in-memory apply ran.</summary>
     internal ApplyJournal? Journal { get; set; }
 

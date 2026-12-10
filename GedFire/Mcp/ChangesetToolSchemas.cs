@@ -85,7 +85,12 @@ static class ChangesetToolSchemas
               "description": "Present, and true, only when every selected op is a deleteCitationText: the run removes citations' quoted text and changes no fact, date, place, name, relation, grade, commentary or note text."
             },
             "strippedCitations": { "type": "integer", "description": "With stripOnly: how many citations lose their quoted text." },
-            "strippedCharacters": { "type": "integer", "description": "With stripOnly: how many characters of quoted text are removed in all." }
+            "strippedCharacters": { "type": "integer", "description": "With stripOnly: how many characters of quoted text are removed in all." },
+            "pageOnly": {
+              "type": "boolean",
+              "description": "Present, and true, only when every selected op is a deleteCitationPagePart: the run removes a part of citations' pages and changes no fact, date, place, name, relation, grade, commentary, quotation or note text."
+            },
+            "pagesChanged": { "type": "integer", "description": "With pageOnly: how many citation pages are rewritten." }
           },
           "required": ["success", "reportWrittenTo"]
         }

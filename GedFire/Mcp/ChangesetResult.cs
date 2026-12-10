@@ -35,9 +35,19 @@ public sealed record ChangesetResult(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? StrippedCharacters { get; init; }
 
-    /// <summary>This result reporting <paramref name="strip"/>, when there is one.</summary>
-    public ChangesetResult WithStrip(GedCore.Apply.QuotationStrip? strip) =>
-        strip is null ? this : this with { StripOnly = true, StrippedCitations = strip.Citations, StrippedCharacters = strip.Characters };
+    /// <summary>True only when every selected op only removes a part of a citation's page; absent otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? PageOnly { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? PagesChanged { get; init; }
+
+    /// <summary>This result reporting <paramref name="strip"/> and <paramref name="pages"/>, when there are any.</summary>
+    public ChangesetResult WithStrip(GedCore.Apply.QuotationStrip? strip, GedCore.Apply.PageStrip? pages = null)
+    {
+        var result = strip is null ? this : this with { StripOnly = true, StrippedCitations = strip.Citations, StrippedCharacters = strip.Characters };
+        return pages is null ? result : result with { PageOnly = true, PagesChanged = pages.Pages };
+    }
 }
 
 /// <summary>
@@ -64,6 +74,12 @@ public sealed record ChangesetRunDigest(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? StrippedCharacters { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? PageOnly { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? PagesChanged { get; init; }
+
     /// <summary>The digest of <paramref name="result"/> after it was written to its report file.</summary>
     public static ChangesetRunDigest Of(ChangesetResult result, IReadOnlyList<int> items) =>
         new(result.Success, items, result.Errors.Count, result.Log.Count, result.Deltas,
@@ -72,5 +88,7 @@ public sealed record ChangesetRunDigest(
             StripOnly = result.StripOnly,
             StrippedCitations = result.StrippedCitations,
             StrippedCharacters = result.StrippedCharacters,
+            PageOnly = result.PageOnly,
+            PagesChanged = result.PagesChanged,
         };
 }

@@ -569,7 +569,7 @@ a biography note; 2.0
 tightened date, tag, excerpt, grade and sex rules), `finding-file` 4.6 (embeds
 `finding` 4.6 and `record` 1.3; 2.0 refused unknown keys and a mismatched `draft.id`),
 `record` 1.3 (a person takes `deceased` and `minAge`, and `deathYear` is scored, request G51; 1.2 documents `match_record`'s `weak` verdict; 1.1 added optional
-`persons[].xref`), `argument` 1.2 (as `finding` 4.6), `changeset` 4.4 (the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
+`persons[].xref`), `argument` 1.2 (as `finding` 4.6), `changeset` 4.5 (the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
 anchors and an exclusion's `contradiction`; 4.1: a citation takes `findings`, the ids
 of the findings-table entries it was drafted from; 4.0, breaking: `note` always names an
 existing note by its exact text and `text` is always new text, so `createOrUpdateNote`
@@ -591,10 +591,11 @@ written over a held page; 3.1 let a citation take
 `deleteVital`; 2.0 refused every
 legacy shape, including the `schemaVersion` key; 1.1 let `createOrUpdateParent` take
 `notDuplicateOf`), `cards` 1.1 (a new-child card takes `family`),
-`changeset-report` 2.2 (`stripOnly`, `strippedCitations` and `strippedCharacters`
+`changeset-report` 2.3 (`pageOnly` and `pagesChanged` for a changeset made only of
+`deleteCitationPagePart` ops, request G59; 2.2: `stripOnly`, `strippedCitations` and `strippedCharacters`
 for a changeset made only of `deleteCitationText` ops, request G57; 2.1: a `closed` or `notClosed` entry of `pointsPreview`
 repeats the card's `family`; 2.0 dropped `warnings`) and
-`draft-report` 4.4 (embeds `changeset` 4.4; the `merged-citation` decision kind is no
+`draft-report` 4.5 (embeds `changeset` 4.5; 4.4: the `merged-citation` decision kind is no
 longer emitted; 3.0 dropped the `verification-note`
 decision kind). A schema
 document states structure only. `validate_finding` is the full check. In its default
@@ -1174,7 +1175,7 @@ both are generated from the table the validator reads, so they cannot drift.
 `draft_changeset` writes only this form.
 
 - A changeset carries no version. The published schema is versioned instead
-  (`x-schemaVersion`, now 4.4). A `schemaVersion` key left by an earlier
+  (`x-schemaVersion`, now 4.5). A `schemaVersion` key left by an earlier
   release is refused as an unknown field; draft such a changeset again with
   `draft_changeset`.
 - Every object takes only the fields the contract defines: the envelope,
@@ -1302,7 +1303,9 @@ references resolve to the same allocated xref. Library callers receive
   held citation and changes nothing else; its source, page, grade and
   commentary stay. It selects the citation by its structure (`fact` with
   `match`, `note`, or `recordLevel`), `source`, `page`, `quay` (each omitted
-  for a citation that has none) and current `text`, exactly as held. Unlike
+  for a citation that has none) and current `text`, exactly as held. When no
+  value, date and place single out the fact, the citation is sought across
+  every fact `match` selects. Unlike
   the other deletes it is refused when the selector matches no citation or
   several, or the held text differs, so it cannot be applied twice. The log
   reads `TEXT removed (<n> chars)`. It writes no fact and closes no card.
@@ -1310,6 +1313,16 @@ references resolve to the same allocated xref. Library callers receive
   `apply_changeset` report `stripOnly: true` with `strippedCitations` and
   `strippedCharacters`, so a reviewer can confirm from the result alone that
   the run changes no genealogical content.
+- `deleteCitationPagePart` removes one `part` of one held citation's page and
+  changes nothing else; its source, grade, quoted text and commentary stay. It
+  selects the citation as `deleteCitationText` does, by its structure,
+  `source`, `page` (its current page, exactly as held) and `quay`. It is
+  refused when the selector matches no citation or several, when `part` is not
+  in the page exactly once, or when the page would be left blank. Under a
+  policy file the part must hold a banned phrase or pattern, and the page it
+  leaves must hold none. When every selected op is a `deleteCitationPagePart`,
+  `validate_changeset` and `apply_changeset` report `pageOnly: true` with
+  `pagesChanged`.
 
 ### Removing finding quotations
 
@@ -1322,27 +1335,71 @@ record, with a findings table holding each named finding's extract.
 
 - Every citation of every person and family is walked: facts and attributes,
   family events, names, notes, and the family's own citations.
-- A citation's text is stripped when a finding under the folder (every `.json`
-  file, subfolders included) has the citation's source, by `source.ref` or the
-  title `draft_changeset` reuses, and its page as `locator`, and every part of
-  the text, split on ` … `, is in that finding's `extract` word for word. A
-  text joining quotations of several findings of the page qualifies when each
-  part is in one of them; the report names them all.
-- Left alone, with the reason: a citation with no page, one whose source and
-  page no finding has (`no finding`), one whose text is not in their extracts
-  (`text not in the extract`), one shorter than `minLength`, one no op can
-  select (a person's own citation, a fact no value, date and place pick out, a
-  note whose text another note shares, two citations quoting the same text), a
-  blank text, a `QUAY` outside 0 to 3, and garbled text.
+- A citation's text is stripped when its whole text, or every part of it
+  split on ` … `, is in the `extract` of a finding under the folder (every
+  `.json` file, subfolders included) word for word. Spacing is compared
+  loosely: a line break, and a period before it, read as one space, as earlier
+  copies joined an extract's lines with ". ". The finding is sought by three
+  rules, in order, and the report names the rule that matched:
+  - `title and page`: a finding with the citation's source, by `source.ref` or
+    the title `draft_changeset` reuses, and its page as `locator`;
+  - `page`: a finding with its page as `locator`, under any source title;
+  - `text`: any finding, when the text and each of its parts are at least 40
+    characters long, so that a short phrase is never taken for a copy.
+- A text joining quotations of several findings qualifies when each part is in
+  one of them; the report names them all.
+- A citation of a source whose `NOTE` marks it `NOCITATION` (the Personal note
+  source) is never stripped.
+- When no value, date and place single out a fact, the op selects the citation
+  by its source, page, grade and text across the facts they match.
+- Left alone, with the reason: a citation with no page that no long text
+  matches (`no page`), one no finding of its page has (`no finding`), one
+  whose text is not in their extracts (`text not in the extract`), one of the
+  Personal note source, one shorter than `minLength`, one no op can select (a
+  person's own citation, a note whose text another note shares, a citation
+  another the op searches quotes the same text as), a blank text, a `QUAY`
+  outside 0 to 3, and garbled text.
+- For `text not in the extract`, the report's `divergence` names the finding of
+  the page that follows the text furthest, the words they share before they
+  part (`common`), and the next words of each (`citation`, `extract`), so a
+  reviewer can see whether the extract was revised.
 - The result counts what is stripped and left alone by reason, and lists each
   `.json` file with no readable draft in `unreadFindingFiles`. Its `report`
   lists each citation stripped (record, structure, source, page, grade,
-  findings, characters) and each left alone with its reason; with
+  findings, characters, rule) and each left alone with its reason; with
   `reportPath` it is written there instead.
 - Review, validate and apply the changeset like any other; `validate_changeset`
   reports it as `stripOnly`. A second run on the cleaned tree drafts no items.
   The GEDCOM is not touched by the tool, so it stays available under
   `--read-only`.
+
+### Removing local paths from citation pages
+
+`strip_page_paths` (`gedfire cleanup strip-page-paths --input <ged> --policy
+<json> --out <changeset.json> [--report <report.json>]`) drafts the removal of
+local paths that the policy's `bannedPatterns` match, such as a cache path, from
+citation pages, as a changeset of `deleteCitationPagePart` ops, one item per
+record. The MCP tool reads the server's policy file and refuses to run without
+one that has `bannedPatterns`.
+
+- Every citation of every person and family is walked. A page is rewritten
+  when a banned pattern matches a stretch of a local path in it: the match
+  holds `/` or `\`, in a word that is not a web address. A banned file number
+  or id in a locator is not a path, and is left alone.
+- The part removed is the parenthesis around the path (`(cache/…)`), the
+  segment set off by a semicolon (`; raw cache cache/…` at the end, or a
+  segment between two), or a trailing segment set off by a comma, with its
+  separator and spacing. Nothing else in the page changes.
+- Left alone, with the reason: banned text in no local path, a path that is no
+  separable part of the page, a page that would be left blank, a page with
+  banned text left in another part, one another citation the op searches
+  shares, one no op can select, a `QUAY` outside 0 to 3, and garbled text.
+- The report lists each page rewritten (record, structure, source, page,
+  grade, the part removed, the new page) and each left alone with its reason.
+- `validate_changeset` reports the changeset as `pageOnly`. Once it is
+  applied, `strip_finding_quotations` can strip the quotations whose page the
+  policy refused. A second run on the cleaned tree drafts no items. The GEDCOM
+  is not touched by the tool.
 
 See the [synthetic changeset fixtures](../GedCore.Tests/TestData/Changesets)
 for examples of relationships, notes, media, deletion, and merges.
@@ -1406,7 +1463,7 @@ child's), unless a finding drafted into her item gives that surname as
 `reportWrittenTo`, and quiets the tool response to a digest: a draft reports
 each item's number, target, and op count plus its errors and decisions counted
 by kind; a validation or apply reports the selected items, pass/fail, error,
-warning and log counts, deltas, the minted-xref count, `stripOnly` with its counts for a changeset that only strips quoted text, and — with cards — the points
+warning and log counts, deltas, the minted-xref count, `stripOnly` or `pageOnly` with its counts for a changeset that only strips quoted text or page paths, and — with cards — the points
 preview total. Scripts read the file for the full result; `verbose: true`
 returns it inline as well. The saved files follow the `changeset-report` and
 `draft-report` schemas.

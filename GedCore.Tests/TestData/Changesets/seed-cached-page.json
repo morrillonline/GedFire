@@ -1,0 +1,19 @@
+{
+  "proposal": "seed-cached-page",
+  "items": [
+    {
+      "item": 1,
+      "target": "@I00001@",
+      "ops": [
+        {
+          "op": "createOrUpdateCitation",
+          "record": "@I00001@",
+          "fact": "BIRT",
+          "citations": [
+            { "source": "@S00001@", "page": "p. 12; raw cache cache/allen-1928.html", "quay": 3 }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -52,6 +52,16 @@ internal sealed record CitationAddress(string Record, string? Fact, FactMatch? M
         return record.ChildrenByTag("NOTE").FirstOrDefault(n => n.FullValue() == text);
     }
 
+    /// <summary>
+    /// Every structure the address can name: each fact of the tag that passes "match" (so several when the selector is
+    /// ambiguous), or the one note or record. An op that selects one citation by its own fields searches them all.
+    /// </summary>
+    public IReadOnlyList<GedRecord> Structures(GedRecord record)
+    {
+        if (Fact is not null) return Apply.Resolve.Facts(record, Fact, Match);
+        return Resolve(record) is { } structure ? [structure] : [];
+    }
+
     public string MissingStructure =>
         Note is not null
             ? "no note has that text (createOrUpdateNote creates one)"

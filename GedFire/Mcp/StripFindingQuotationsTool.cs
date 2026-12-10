@@ -20,19 +20,23 @@ public sealed class StripFindingQuotationsTool
 {
     public const string ToolName = "strip_finding_quotations";
 
-    public const string Description =
+    public static readonly string Description =
         "Draft the removal of the quoted text that findings put into the tree. Walks every citation of every person and " +
         "family (facts and attributes, family events, names, notes, and the family's own citations) and drafts a changeset " +
         "of deleteCitationText ops, one item per record, removing the DATA.TEXT of each citation whose text came from a " +
-        "finding: some finding under findingsDir has the citation's source (by source.ref, or the title draft_changeset " +
-        "reuses) and its page as locator, and every part of the text (split on \" … \", the separator the drafter joined " +
-        "quotations with) is in that finding's extract word for word, or, for a text joining quotations of several " +
-        "findings of the page, each part is in one of them. Each citation keeps its source, page, grade and commentary. " +
-        "Left alone, with the reason: a citation with no page, one no finding of its source and page has (" +
-        QuotationStripper.NoFinding + "), one whose text is not in their extracts (" + QuotationStripper.NotInExtract +
-        "), one shorter than minLength, one no op can select (a person's own citation, a fact no value, date and place " +
-        "pick out, a note whose text another note shares, two citations quoting the same text), a blank text, a QUAY " +
-        "outside 0 to 3, and garbled text. The " +
+        "finding: its whole text, or every part of it (split on \" … \", the separator the drafter joined quotations " +
+        "with), is in a finding's extract word for word, a line break and a period before it read as one space. The finding is sought first among those of the citation's " +
+        "source (by source.ref, or the title draft_changeset reuses) and page (rule \"title and page\"), then among those " +
+        "of its page under any source title (\"page\"), and then, for a text and parts each at least " +
+        QuotationStripper.MinTextLength + " characters long, among all findings (\"text\"). A citation of a source whose NOTE " +
+        "marks it NOCITATION (the Personal note source) is never stripped. Each citation keeps its source, page, grade and " +
+        "commentary. Left alone, with the reason: a citation with no page that no long text matches, one no finding of " +
+        "its page has (" + QuotationStripper.NoFinding + "), one whose text is not in their extracts (" +
+        QuotationStripper.NotInExtract + ", reported with the finding that follows it furthest and the words where they " +
+        "part), one shorter than minLength, one no op can select (a person's own citation, a note whose text another " +
+        "note shares, a citation that another the op searches quotes the same text as), a blank text, a QUAY " +
+        "outside 0 to 3, and garbled text. When no value, date and place pick out a fact, the op selects the citation " +
+        "by its own source, page, grade and text across the facts they match. The " +
         "changeset carries a findings table with each named finding's extract, and validate_changeset reports it as " +
         "stripOnly; review, validate and apply it like any other. A second run on the cleaned tree drafts no items. " +
         "Every .json file under findingsDir, subfolders included, is read as a finding file; one with no readable " +
@@ -70,7 +74,7 @@ public sealed class StripFindingQuotationsTool
             "unreadFindingFiles": { "type": "array", "items": { "type": "string" }, "description": "Why each other .json file under findingsDir was not read." },
             "report": {
               "type": "object",
-              "description": "Absent when reportPath was given. stripped lists each citation the changeset strips (record, structure, source, page, quay, the findings its text came from, characters); leftAlone lists each quoted citation left alone, with its reason; totals counts both.",
+              "description": "Absent when reportPath was given. stripped lists each citation the changeset strips (record, structure, source, page, quay, the findings its text came from, characters, and rule: \"title and page\", \"page\" or \"text\"); leftAlone lists each quoted citation left alone, with its reason, and for text not in the extract a divergence: the finding of its page that follows it furthest, the words they share before they part (common), and the next words of each (citation, extract); totals counts both.",
               "properties": {
                 "stripped": { "type": "array", "items": { "type": "object" } },
                 "leftAlone": { "type": "array", "items": { "type": "object" } },
@@ -115,63 +119,30 @@ public sealed class StripFindingQuotationsTool
         var document = GedReader.ReadFile(_absoluteGedcomPath);
         var drafted = QuotationStripper.Draft(document, folder.Findings, new ModelDraftLookup(ModelBuilder.Build(document)), request.MinLength);
 
-        string? written = ChangesetFileWriter.TryWrite(
-            request.OutPath, ChangesetFileWriter.Serialize(drafted.Changeset), request.Overwrite, out error);
-        if (written is null) return CallToolResults.Error(error!);
-
-        var result = new StripFindingQuotationsResult(
-            written, null, drafted.Changeset["items"]!.AsArray().Count, drafted.Report.Totals.Stripped,
+        return request.Files.Write(drafted.Changeset, (written, reportWrittenTo, withReport) => new StripFindingQuotationsResult(
+            written, reportWrittenTo, drafted.Changeset["items"]!.AsArray().Count, drafted.Report.Totals.Stripped,
             drafted.Report.Totals.Characters, drafted.Report.Totals.LeftAlone, folder.Findings.Count, folder.Unread)
         {
-            Report = drafted.Report,
-        };
-        if (request.Report is null) return CallToolResults.Success(result, CallToolResults.JsonOptions);
-
-        var reported = result with { ReportWrittenTo = request.Report.FullPath };
-        if (!ReportFile.TryWrite(reported, request.Report, out error))
-            return CallToolResults.Error($"The changeset was written to {written}, but the report was not: {error}");
-        return CallToolResults.Success(reported with { Report = null }, CallToolResults.JsonOptions);
+            Report = withReport ? drafted.Report : null,
+        });
     }
 
-    sealed record Request(string FindingsDir, string OutPath, ReportRequest? Report, int MinLength, bool Overwrite);
+    sealed record Request(string FindingsDir, int MinLength, CleanupFiles Files);
 
-    // Every path is checked before any work is done, so a bad one fails cleanly up front.
     bool TryReadRequest(StripFindingQuotationsArguments arguments, out Request? request, out string? error)
     {
         request = null;
         if (!ToolArguments.TryReadOptionalString(arguments.FindingsDir, "findingsDir", out string? folder, out error)) return false;
-        if (!ToolArguments.TryReadOptionalString(arguments.OutPath, "outPath", out string? outPath, out error)) return false;
-        if (!ToolArguments.TryReadOptionalBool(arguments.Overwrite, "overwrite", out bool overwrite, out error)) return false;
         if (!ToolArguments.TryReadOptionalInt(arguments.MinLength, "minLength", 0, int.MaxValue, 0, out int minLength, out error)) return false;
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder.Trim()))
         {
             error = $"findingsDir must name an existing folder{(string.IsNullOrWhiteSpace(folder) ? "" : $"; {Path.GetFullPath(folder.Trim())} is not one")}.";
             return false;
         }
-        if (string.IsNullOrWhiteSpace(outPath))
-        {
-            error = "outPath is required: where to write the changeset.";
+        if (!CleanupFiles.TryRead(arguments.OutPath, arguments.ReportPath, arguments.Overwrite, _absoluteGedcomPath, out var files, out error))
             return false;
-        }
-        string fullOut = Path.GetFullPath(outPath.Trim());
-        if (GedcomOverwriteGuard.Refusal(fullOut, "outPath", _absoluteGedcomPath) is { } refusal)
-        {
-            error = refusal;
-            return false;
-        }
-        if (File.Exists(fullOut) && !overwrite)
-        {
-            error = $"outPath {fullOut} already exists; pass overwrite: true to replace it.";
-            return false;
-        }
-        if (!ReportFile.TryRead(arguments.ReportPath, arguments.Overwrite, default, _absoluteGedcomPath, out var report, out error)) return false;
-        if (report is not null && report.FullPath == fullOut)
-        {
-            error = "reportPath must differ from outPath.";
-            return false;
-        }
 
-        request = new Request(Path.GetFullPath(folder.Trim()), fullOut, report, minLength, overwrite);
+        request = new Request(Path.GetFullPath(folder.Trim()), minLength, files!);
         return true;
     }
 }
