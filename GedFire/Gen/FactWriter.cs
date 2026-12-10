@@ -83,13 +83,14 @@ internal sealed class FactWriter(SourceWriter sources)
 
     void WriteBody(GedEvent fact, WebPage page, bool compact)
     {
-        page.Write(Escape(string.Join(", ", new[] { fact.Value, fact.Date }.Where(s => s.Length > 0))));
-        sources.WriteAll(fact.Sources, page);
+        page.Write(Escape(string.Join(", ", new[] { fact.Value, ProseDate(fact.Date) }.Where(s => s.Length > 0))));
         var secondary = new List<string>();
         if (fact.Place.Length > 0)
             secondary.Add((compact ? "· " : "at ") + PlaceAbbr(fact.Place));
         secondary.AddRange(FactText.Details(fact));
         WriteDetails(secondary, page, compact);
+        // The note closes the statement it supports, as Chicago places it.
+        sources.WriteAll(fact.Sources, page);
     }
 
     static void WriteDetails(IReadOnlyCollection<string> clauses, WebPage page, bool compact)

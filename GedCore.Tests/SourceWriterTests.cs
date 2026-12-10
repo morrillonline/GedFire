@@ -6,10 +6,10 @@ namespace GedCore.Tests;
 public class SourceWriterTests
 {
     [Fact]
-    public void RepeatedSourceCitation_ShowsFullReferenceEachTime()
+    public void ARepeatedSource_IsCitedInFullFirst_AndInShortFormAfter()
     {
-        // Both birth and death cite @S1@.
-        // Each footnote must show the full reference — never "ibid." or a short form.
+        // Both birth and death cite @S1@, a published book.
+
         string ged = """
             0 @S1@ SOUR
             1 AUTH John Author
@@ -44,9 +44,8 @@ public class SourceWriterTests
         var files = Generate55(ged);
         string famPage = files.Single(f => !f.Key.StartsWith("index")).Value;
 
-        // Full author name must appear once per citation (birth + death = 2)
-        Assert.Equal(2, Count(famPage, "John Author"));
-        // ibid. must never appear
+        Assert.Contains(">John Author, <i>Some Book</i> (New York 1900), 12.", famPage);
+        Assert.Contains(">John Author, <i>Some Book</i>, 45.", famPage);
         Assert.DoesNotContain("ibid.", famPage);
         Assert.Contains("<h3 class=\"sec\" id=\"sources\">Sources</h3>\r\n<ol class=\"src\">", famPage);
     }
@@ -107,7 +106,7 @@ public class SourceWriterTests
 
     [Fact]
     public void AChildlessCouplesOwnCitation_KeepsItsCommentary() =>
-        Assert.Contains("Town Clerk, Town Records, online at https://example.org, 9. The clerk noted the separation.", SiteFixtures.FactsPage);
+        Assert.Contains("Town Clerk, Town Records, 9. The clerk noted the separation.", SiteFixtures.FactsPage);
 
     [Fact]
     public void AFootnoteFromASourceNoteThatOmitsTheAuthor_NamesTheAuthor_AndSetsTheCommentaryOffItsExtract() =>

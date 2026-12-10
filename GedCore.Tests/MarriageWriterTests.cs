@@ -41,7 +41,7 @@ public class MarriageWriterTests
 
         string page = FamilyPage(Generate55(ged));
 
-        Assert.Contains("Helen Reed<sup><a class=\"fn\" id=\"r1\" href=\"#s1\">[1]</a></sup> — m. 1860", page);
+        Assert.Contains("Helen Reed<sup><a class=\"fn\" id=\"r1\" href=\"#s1\">1</a></sup> — m. 1860", page);
         Assert.Contains("<li id=\"s1\" value=\"1\">County directory. <a class=\"fn-back\" href=\"#r1\" aria-label=\"Back to the text\">&#8617;</a></li>", page);
         Assert.DoesNotContain("Name source", page);
     }

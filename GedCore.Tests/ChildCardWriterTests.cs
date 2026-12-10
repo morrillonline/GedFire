@@ -39,7 +39,7 @@ public class ChildCardWriterTests
     {
         string page = FamilyPage(Generate55(SiteFixtures.MediaGedWithChildLines("2 SOUR @S1@")));
 
-        Assert.Contains("<span class=\"nm\">Mary Smith<sup><a class=\"fn\" id=\"r1\" href=\"#s1\">[1]</a></sup></span>", page);
+        Assert.Contains("<span class=\"nm\">Mary Smith<sup><a class=\"fn\" id=\"r1\" href=\"#s1\">1</a></sup></span>", page);
         Assert.DoesNotContain("Name source", page);
     }
 
@@ -48,8 +48,8 @@ public class ChildCardWriterTests
     {
         string page = BurialPage();
 
-        Assert.Contains("<dt>Died</dt><dd>9 APR 1911", page);
-        Assert.Contains("<span class=\"yr\">1840 – 1911</span>", page);
+        Assert.Contains("<dt>Died</dt><dd>9 April 1911", page);
+        Assert.Contains("<span class=\"yr\">1840–1911</span>", page);
     }
 
     [Fact]
@@ -57,9 +57,39 @@ public class ChildCardWriterTests
     {
         string page = BurialPage();
 
-        Assert.Contains("<dt>Died</dt><dd>1 MAY 1930", page);
-        Assert.Contains("<dt>Buried</dt><dd>3 MAY 1930", page);
-        Assert.Contains("<span class=\"yr\">1842 – 1930</span>", page);
+        Assert.Contains("<dt>Died</dt><dd>1 May 1930", page);
+        Assert.Contains("<dt>Buried</dt><dd>3 May 1930", page);
+        Assert.Contains("<span class=\"yr\">1842–1930</span>", page);
+    }
+
+    [Fact]
+    public void Children_AreNumberedInRomanNumerals_AndAChildWithAFamilyOfTheirOwnIsMarkedPlus()
+    {
+        string ged = Family("", "1 FAMS @F2@") + """
+
+            0 @I4@ INDI
+            1 NAME Ann /Ashworth/
+            1 SEX F
+            1 FAMC @F1@
+            0 @I5@ INDI
+            1 NAME Joan /Pratt/
+            1 SEX F
+            1 FAMS @F2@
+            0 @F2@ FAM
+            1 HUSB @I3@
+            1 WIFE @I5@
+            1 CHIL @I6@
+            0 @I6@ INDI
+            1 NAME Seth /Ashworth/
+            1 SEX M
+            1 FAMC @F2@
+            """;
+
+        string page = Generate55(ged.Replace("1 CHIL @I3@", "1 CHIL @I3@\n1 CHIL @I4@")).Values
+            .Single(html => html.Contains("<title>Amos Ashworth"));
+
+        Assert.Contains("<span class=\"ord\">+ i.</span> <span class=\"nm\"><a", page);
+        Assert.Contains("<span class=\"ord\">ii.</span> <span class=\"nm\">Ann Ashworth", page);
     }
 
     [Fact]

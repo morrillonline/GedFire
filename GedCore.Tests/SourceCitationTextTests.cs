@@ -5,11 +5,11 @@ namespace GedCore.Tests;
 /// <summary>SourceCitationText, reached through <c>SiteGenerator.Generate</c>: the bibliographic text of a footnote.</summary>
 public class SourceCitationTextTests
 {
-    static string BirthCitedWith(string pageLine) => FamilyPage(Generate55($"""
+    static string BirthCitedWith(string pageLine, string publicationLine = "1 PUBL New York 1900") => FamilyPage(Generate55($"""
         0 @S1@ SOUR
         1 AUTH John Author
         1 TITL Some Book
-        1 PUBL New York 1900
+        {publicationLine}
         0 @I1@ INDI
         1 NAME Abraham /Test/
         1 SEX M
@@ -37,9 +37,10 @@ public class SourceCitationTextTests
     {
         string html = AllHtml(Generate55(SiteFixtures.RegisterGed));
 
-        // The generator drops a leading "p. " from a page, so p. 40 reads ", 40."
-        Assert.True(Count(html, ", 40.") > 0, "page 40 is not rendered");
-        Assert.Equal(Count(html, ", 40."), Count(html, ", 41."));
+        // The generator drops a leading "p. " from a page, so p. 40 reads ", 40." (or ", 40;" before another source).
+        int page40 = Count(html, ", 40.") + Count(html, ", 40;");
+        Assert.True(page40 > 0, "page 40 is not rendered");
+        Assert.Equal(page40, Count(html, ", 41.") + Count(html, ", 41;"));
     }
 
     [Theory]
@@ -50,9 +51,28 @@ public class SourceCitationTextTests
     public void ALeadingPageWord_IsDroppedFromThePage(string pageLine) =>
         Assert.Contains(", 40.", BirthCitedWith(pageLine));
 
+    [Theory]
+    [InlineData("3 PAGE vol. 2, p. 114", ", 2:114.")]
+    [InlineData("3 PAGE vol. 3, pp. 19-21", ", 3:19-21.")]
+    public void AVolumeAndPage_AreWrittenVolumeColonPage(string pageLine, string expected) =>
+        Assert.Contains(expected, BirthCitedWith(pageLine));
+
+    [Fact]
+    public void ASourceWithNoPublicationDetails_HasNoSpaceBeforeThePage() =>
+        Assert.Contains(">John Author, Some Book, 12.", BirthCitedWith("3 PAGE 12", publicationLine: ""));
+
+    [Fact]
+    public void AnUnpublishedRecordsTitle_StaysRoman()
+    {
+        string html = AllHtml(Generate70(SiteFixtures.CommentaryGed));
+
+        Assert.Contains("Parish Clerk, Parish Register", html);
+        Assert.DoesNotContain("<i>", html);
+    }
+
     [Fact]
     public void ASourceWithoutANote_IsBuiltFromItsAuthorTitlePublicationAndPage() =>
-        Assert.Contains("John Author, Some Book (New York 1900), 12.", BirthCitedWith("3 PAGE 12"));
+        Assert.Contains("John Author, <i>Some Book</i> (New York 1900), 12.", BirthCitedWith("3 PAGE 12"));
 
     [Fact]
     public void AnImportedNoteThatAlreadyNamesTheAuthorAnotherWay_IsNotGivenTheAuthorAgain()
@@ -63,7 +83,7 @@ public class SourceCitationTextTests
 
         string html = AllHtml(Generate70(ged));
 
-        Assert.Contains(">The Parish Clerk, Parish Register (Salem, 1801), 40.", html);
+        Assert.Contains(">The Parish Clerk, Parish Register (Salem, 1801), ", html);
         Assert.DoesNotContain("Clerk, Parish,", html);
     }
 
