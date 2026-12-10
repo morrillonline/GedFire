@@ -6,7 +6,10 @@ namespace GedCore.Tests;
 public class NarrativeHtmlTests
 {
     static string PageWithHtmlNote(string noteHtml) =>
-        FamilyPage(Generate55(SiteFixtures.MediaGedWithHusbandLines("1 NOTE " + noteHtml + "\n2 MIME text/html")));
+        ContentOf(FamilyPage(Generate55(SiteFixtures.MediaGedWithHusbandLines("1 NOTE " + noteHtml + "\n2 MIME text/html"))));
+
+    // The page from its breadcrumb on: what the notes and facts render, the Register sketch included, without the print controls.
+    static string ContentOf(string page) => page[page.IndexOf("<nav class=\"crumb\"", StringComparison.Ordinal)..];
 
     [Fact]
     public void HtmlNote_RendersPortableFormattingAndStripsUnsafeMarkup()

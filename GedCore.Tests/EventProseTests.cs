@@ -38,8 +38,9 @@ public class EventProseTests
     [Theory]
     [InlineData("2 DATE ABT 12 MAR 1840\n2 PLAC Salem, Massachusetts", "m. in Salem, Mass., ca. 12 March 1840")]
     [InlineData("2 DATE ABT. 1840", "m. ca. 1840")]
-    [InlineData("2 DATE 1 SEP 1840\n2 PLAC Albany, New York", "m. in Albany, N.Y., 1 September 1840")]
+    [InlineData("2 DATE 1 SEP 1840\n2 PLAC Albany, New York", "m. in Albany, N.Y., 1 Sept. 1840")]
     [InlineData("2 PLAC Dover, New Hampshire", "m. in Dover, N.H.")]
-    public void AnEventInProse_SpellsItsMonth_ReadsApproximatelyAsCa_AndAbbreviatesItsState(string marriageLines, string expected) =>
+    [InlineData("2 DATE 1 SEP 1840\n2 PLAC at sea", "m. at sea, 1 Sept. 1840")]
+    public void AnEventInAList_AbbreviatesALongMonth_ReadsApproximatelyAsCa_AndAbbreviatesItsState(string marriageLines, string expected) =>
         Assert.Contains(expected, PageWithSecondMarriage(marriageLines));
 }
