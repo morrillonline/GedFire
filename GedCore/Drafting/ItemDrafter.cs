@@ -13,21 +13,18 @@ namespace GedCore.Drafting;
 internal sealed class ItemDrafter
 {
     readonly AssertionExpander _assertions;
-    readonly CitationBuilder _citationBuilder;
     readonly RelationOpDrafter _relations;
     readonly VitalOpDrafter _vitals;
     readonly WithdrawalOpDrafter _withdrawals;
-    readonly CitationOpDrafter _citationOps;
+    readonly CitationOpDrafter _citationOps = new();
 
     public ItemDrafter(
         SourcePlan sources, IRecordHistory history, CitableFindings citable, IReadOnlyDictionary<string, DraftPerson> newPeople)
     {
         _assertions = new AssertionExpander(sources, history, citable);
-        _citationBuilder = new CitationBuilder(sources, citable);
         _relations = new RelationOpDrafter(newPeople);
         _vitals = new VitalOpDrafter(history);
         _withdrawals = new WithdrawalOpDrafter(history);
-        _citationOps = new CitationOpDrafter(_citationBuilder);
     }
 
     public JsonObject Draft(int number, IReadOnlyList<DraftFinding> group, List<DraftDecision> decisions, List<string> errors)
@@ -36,11 +33,9 @@ internal sealed class ItemDrafter
         var withdrawals = group.SelectMany(f => f.Facts.Where(x => x.Withdraw is not null).Select(x => (Finding: f, Fact: x))).ToList();
         var asserted = group.SelectMany(f => f.Facts.Where(x => x.CitesFinding).SelectMany(x => _assertions.Assert(f, x))).ToList();
         errors.AddRange(_assertions.PagelessCitationErrors(asserted));
-        var noteCites = group.SelectMany(f => f.Notes.SelectMany(n => n.Cites.Select(c => _citationBuilder.NoteClaim(f, c)))).ToList();
         var relations = group.SelectMany(f => f.Relations.Where(r => r.CitesFinding).SelectMany(r => _assertions.AssertRelation(f, r))).ToList();
         var claims = asserted.Select(a => new Claim(a.Finding, a.Cite))
             .Concat(relations.Select(r => new Claim(r.Finding, r.Cite!)))
-            .Concat(noteCites)
             .ToList();
         var citations = CitationBuilder.Build(claims);
 
@@ -55,9 +50,6 @@ internal sealed class ItemDrafter
         foreach (var vital in vitals.Where(op => !sexCorrections.Contains(op))) ops.Add(vital);
         foreach (var citation in _citationOps.FactCitationOps([.. asserted.Where(a => a.Fact.CiteOnly)], citations)) ops.Add(citation);
         foreach (var commentary in CitationOpDrafter.CommentaryOps(group)) ops.Add(commentary);
-        foreach (var withdrawal in _withdrawals.NoteWithdrawals(group, decisions)) ops.Add(withdrawal);
-        foreach (var finding in group)
-            foreach (var note in finding.Notes.Where(n => !n.IsWithdrawal)) ops.Add(_citationOps.NoteOp(note, finding, citations));
 
         var item = new JsonObject { ["item"] = number, ["target"] = Label(group[0].Target) };
         if (_relations.PeopleDeclarations() is { } people) item["people"] = people;

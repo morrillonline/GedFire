@@ -20,5 +20,5 @@ internal sealed class CitableFindings
     public DraftFinding? Find(string id) => _byId.GetValueOrDefault(id);
 
     /// <summary>The finding a cite names: <paramref name="owner"/> itself when the cite names none.</summary>
-    public DraftFinding? Cited(DraftFinding owner, DraftCite cite) => cite.Finding is null ? owner : Find(cite.Finding);
+    public DraftFinding? Cited(DraftFinding? owner, DraftCite cite) => cite.Finding is null ? owner : Find(cite.Finding);
 }

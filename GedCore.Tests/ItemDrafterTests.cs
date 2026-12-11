@@ -132,12 +132,10 @@ public class ItemDrafterTests
     {
         var finding = PeopleFinding(
             [Person("@NewI1@", "Mary /Test/", "F")], [Spouse("@I1@", "@NewI1@", "@NewF1@")],
-            [RecordFact("@I1@", "BIRT", "1800", null), RecordFact("@I1@", "SEX", null, null) with { Value = "M" }]) with
-        {
-            Notes = [new DraftNote("@I1@", "A plain note.")],
-        };
+            [RecordFact("@I1@", "BIRT", "1800", null), RecordFact("@I1@", "SEX", null, null) with { Value = "M" }]);
+        DraftNote note = new("@I1@", "A cited note.") { Cites = [new DraftCite("F-1", 2, null)] };
 
-        var result = new ChangesetDrafter(new FakeLookup()).Draft([finding]);
+        var result = new ChangesetDrafter(new FakeLookup()).Draft([finding], notes: [note]);
 
         Assert.True(result.Success, string.Join("; ", result.Errors));
         var ops = Ops(result);

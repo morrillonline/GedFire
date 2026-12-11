@@ -102,7 +102,7 @@ public class ValidateFindingToolTests : IDisposable
     }
 
     [Fact]
-    public async Task ABatchWhoseNoteCitesAnotherFileOfIt_IsValid_AsDraftChangesetCompilesIt()
+    public async Task ABatchWhoseFactCitesAnotherFileOfIt_IsValid_AsDraftChangesetCompilesIt()
     {
         var session = _sessions.Open(Ged);
         string[] paths = [WriteFixture("F-105.json"), WriteFixture("F-106.json")];
@@ -117,7 +117,7 @@ public class ValidateFindingToolTests : IDisposable
     }
 
     [Fact]
-    public async Task ASingleFileWhoseNoteCitesTheFileBesideIt_IsValid()
+    public async Task ASingleFileWhoseFactCitesTheFileBesideIt_IsValid()
     {
         WriteFixture("F-105.json");
 
@@ -127,7 +127,7 @@ public class ValidateFindingToolTests : IDisposable
     }
 
     [Fact]
-    public async Task ANoteCitingAFindingAboutAnotherPersonStagedBesideIt_IsValid_AndDraftsAsACitationOnly()
+    public async Task AFactCitingAFindingAboutAnotherPersonStagedBesideIt_IsValid_AndDraftsAsACitationOnly()
     {
         File.WriteAllText(Path.Combine(_dir, "F-105.json"), FindingFixtures.Read("F-105.json")
             .Replace("\"target\": { \"xref\": \"@I1@\", \"card\": \"enrich-life\" }", "\"target\": { \"xref\": \"@I2@\", \"card\": \"new-spouse\" }")
@@ -150,7 +150,7 @@ public class ValidateFindingToolTests : IDisposable
     }
 
     [Fact]
-    public async Task ANoteCitingAFindingNotStaged_IsRefusedByBothTools_InTheSameWords()
+    public async Task ACiteOfAFindingNotStaged_IsRefusedByBothTools_InTheSameWords()
     {
         var session = _sessions.Open(Ged);
         string[] paths = [WriteFixture("F-106.json")];
@@ -159,7 +159,7 @@ public class ValidateFindingToolTests : IDisposable
         var drafted = Structured(await new DraftChangesetTool(session, new ToolGate()).HandleAsync(
             new DraftChangesetArguments(default, default, Arg(JsonSerializer.Serialize(paths)), default, default), CancellationToken.None));
 
-        const string error = "notes[0].cites[1].finding \"F-105\" is not a finding of this draft, nor a finding file beside it (F-105.json).";
+        const string error = "facts[0].cites[0].finding \"F-105\" is not a finding of this draft, nor a finding file beside it (F-105.json).";
         Assert.EndsWith(error, Assert.Single(validated.GetProperty("findings")[0].GetProperty("errors").EnumerateArray()).GetString());
         Assert.EndsWith(error, Assert.Single(drafted.GetProperty("errors").EnumerateArray()).GetString());
     }

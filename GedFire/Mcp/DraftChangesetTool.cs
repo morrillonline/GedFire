@@ -44,11 +44,18 @@ public sealed class DraftChangesetTool
         "removes the previous name and its citations; it writes no note about them. Relations use " +
         "the finding's citation. A new parent, spouse or child is refused when the person it attaches to already has a " +
         "parent in that role, or a spouse or child of an agreeing name; the error names that relative's xref, to use in " +
-        "place of the placeholder or to list in the relation's notDuplicateOf. A note may rewrite an existing note (match), delete it (match and withdraw, a reason), " +
-        "and cite findings (cites); a fact may cite other findings too (cites), keeping its own citation. A cite may name any " +
-        "finding, whatever its target: one of the draft, or with findingPaths one staged as <id>.json beside the citing " +
-        "file, which lends only its source and locator and is not drafted; " +
-        "a biography note must cite at least one; " +
+        "place of the placeholder or to list in the relation's notDuplicateOf. A biography is given as notes beside the findings " +
+        "(notes or notesPath), never inside a finding: each entry is one note on a person, with the author's text exactly as written " +
+        "(never joined with another; a blank line starts another paragraph of the same note) and the findings that support it (cites, " +
+        "at least one). replace, the start of a held note, rewrites that note in place, its text and cites given in full and its old " +
+        "citations dropped; after, the start of a note held or written earlier, places the note directly after it, else it goes after " +
+        "the person's other notes; withdraw (a reason) with match, the start of a held note, deletes the note and its citations. A start " +
+        "must name exactly one note, or the draft is refused listing the notes it starts; the changeset carries each named note's exact " +
+        "text. A source that a replaced or withdrawn note's citations leave cited nowhere is deleted with them. A person's notes join the " +
+        "item of their Biography card, else another item of theirs, else an item of their own. A fact may cite other findings too " +
+        "(cites), keeping its own citation. A cite may name any finding, whatever its target: one of the draft, or one staged as " +
+        "<id>.json beside a finding file or the notes file, which lends only its source and locator and is not drafted; a finding that " +
+        "asserts nothing is only cited; " +
         "a fact may carry substructures, a replacedCitations disposition, citeOnly to cite a fact already held, " +
         "commentary (a sentence or two on its record's evidence, written on its citation and printed in the fact's footnote; " +
         "every cite, on a fact or a note, takes its own; evidence discussion belongs in commentary, a note holds the life story), " +
@@ -84,7 +91,7 @@ public sealed class DraftChangesetTool
             "findings": {
               "type": "array",
               "minItems": 1,
-              "description": "The findings to compile; required unless inputPath or findingPaths is given. Unrecognized fields are rejected.",
+              "description": "The findings to compile; required unless inputPath, findingPaths, notes or notesPath is given. Unrecognized fields are rejected.",
               "items": {}
             },
             "inputPath": {
@@ -97,7 +104,18 @@ public sealed class DraftChangesetTool
               "type": "array",
               "minItems": 1,
               "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
-              "description": "Paths to finding files (gedfire schema finding-file). Each holds the finding's complete entry under \"draft\" (the same shape as one findings item); an optional \"argument\" object beside \"draft\" holds the finding's identity argument, which is carried unchanged into the changeset. The caller's own \"meta\" and the \"record\" slot are never compiled; any other top-level key, or a draft.id that differs from the file's name (<id>.json), is refused. The entries are compiled as one set and the notes several findings of one item wrote on the same record are joined, except notes that cite one source page at different grades, which stay separate notes. A file with no draft or a non-empty draftGaps is reported by name instead of being compiled. Give findingPaths, or findings or inputPath, not both."
+              "description": "Paths to finding files (gedfire schema finding-file). Each holds the finding's complete entry under \"draft\" (the same shape as one findings item); an optional \"argument\" object beside \"draft\" holds the finding's identity argument, which is carried unchanged into the changeset. The caller's own \"meta\" and the \"record\" slot are never compiled; any other top-level key, or a draft.id that differs from the file's name (<id>.json), is refused.               The entries are compiled as one set. A file with no draft or a non-empty draftGaps is reported by name instead of being compiled. Give findingPaths, or findings or inputPath, not both."
+                          },
+                          "notes": {
+                            "type": "array",
+                            "description": "The person's biography as note entries, in the order they are written: each the author's own text citing the findings that support it, or the withdrawal of a held note. A finding no longer holds notes. Give notes or notesPath, not both.",
+                            "items": {}
+                          },
+                          "notesPath": {
+                            "type": "string",
+                            "minLength": 1,
+                            "pattern": "\\S",
+                            "description": "Path to a JSON file holding {\"notes\": [...]}, the same array as notes. A note may cite a finding staged as <id>.json beside this file, which is cited and not drafted. Give notes or notesPath, not both."
             },
             "outPath": {
               "type": "string",
@@ -121,7 +139,11 @@ public sealed class DraftChangesetTool
             }
           }
         }
-        """, schema => schema["properties"]!["findings"]!["items"] = JsonNode.Parse(FindingSchemas.FindingJson));
+        """, schema =>
+        {
+            schema["properties"]!["findings"]!["items"] = JsonNode.Parse(FindingSchemas.FindingJson);
+            schema["properties"]!["notes"]!["items"] = JsonNode.Parse(FindingSchemas.NoteEntryJson);
+        });
 
     public const string OutputSchemaJson = """
         {
@@ -189,11 +211,11 @@ public sealed class DraftChangesetTool
     Task<CallToolResult> InvokeAsync(
         JsonElement? findings = null, JsonElement? inputPath = null, JsonElement? findingPaths = null,
         JsonElement? outPath = null, JsonElement? overwrite = null, JsonElement? reportPath = null,
-        JsonElement? verbose = null, CancellationToken cancellationToken = default)
+        JsonElement? verbose = null, JsonElement? notes = null, JsonElement? notesPath = null, CancellationToken cancellationToken = default)
         => HandleAsync(
             new DraftChangesetArguments(
                 findings ?? default, inputPath ?? default, findingPaths ?? default, outPath ?? default, overwrite ?? default,
-                reportPath ?? default, verbose ?? default),
+                reportPath ?? default, verbose ?? default, notes ?? default, notesPath ?? default),
             cancellationToken);
 
     public Task<CallToolResult> HandleAsync(JsonElement findings, JsonElement outPath, JsonElement overwrite, CancellationToken cancellationToken) =>
@@ -223,11 +245,15 @@ public sealed class DraftChangesetTool
 
         var input = ReadFindings(arguments, out error);
         if (error is not null) return CallToolResults.Error(error);
-        if (input.Errors.Count > 0)
-            return Respond(new DraftResult(null, [], input.Errors), null, report);
+        var notes = ReadNotes(arguments, input, out error);
+        if (error is not null) return CallToolResults.Error(error);
+        var inputErrors = input.Errors.Concat(notes.Errors).ToList();
+        if (inputErrors.Count > 0)
+            return Respond(new DraftResult(null, [], inputErrors), null, report);
 
         var snapshot = await _session.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
-        var draft = new ChangesetDrafter(new ModelDraftLookup(snapshot.Model), _policy).Draft(input.Findings, input.Cited);
+        var draft = new ChangesetDrafter(new ModelDraftLookup(snapshot.Model), _policy)
+            .Draft(input.Findings, [.. input.Cited, .. notes.Cited], notes.Notes);
         if (input.Files.Count > 0) draft = draft with { Errors = FindingFileLoader.NameFiles(draft.Errors, input.Files) };
 
         string? writtenTo = null;
@@ -247,16 +273,15 @@ public sealed class DraftChangesetTool
         public IReadOnlyList<DraftFinding> Cited { get; init; } = [];
     }
 
-    // The findings come from exactly one of: the findings argument, the inputPath file, or the finding files.
+    // The findings come from at most one of: the findings argument, the inputPath file, or the finding files. With notes
+    // they may be left out, for a biography that cites only findings staged beside its notes file.
     static FindingInput ReadFindings(DraftChangesetArguments arguments, out string? error)
     {
         error = null;
-        bool hasPaths = arguments.FindingPaths.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null);
+        bool hasPaths = Given(arguments.FindingPaths);
         if (hasPaths)
         {
-            bool hasOther = arguments.Findings.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null)
-                || arguments.InputPath.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null);
-            if (hasOther)
+            if (Given(arguments.Findings) || Given(arguments.InputPath))
             {
                 error = "give findingPaths, or findings or inputPath, not both.";
                 return new FindingInput([], [], []);
@@ -268,9 +293,28 @@ public sealed class DraftChangesetTool
 
         if (!ArgumentFile.TryResolve(arguments.Findings, "findings", arguments.InputPath, "inputPath", out var findings, out error))
             return new FindingInput([], [], []);
+        if (!Given(findings) && (Given(arguments.Notes) || Given(arguments.NotesPath))) return new FindingInput([], [], []);
         var (read, readErrors) = DraftFindingReader.Read(findings);
         return new FindingInput(read, readErrors, []);
     }
+
+    // Notes, and the findings they cite that are staged beside the notes file without being among the findings given.
+    sealed record NoteInput(IReadOnlyList<DraftNote> Notes, IReadOnlyList<string> Errors, IReadOnlyList<DraftFinding> Cited);
+
+    static NoteInput ReadNotes(DraftChangesetArguments arguments, FindingInput findings, out string? error)
+    {
+        if (!ArgumentFile.TryResolve(arguments.Notes, "notes", arguments.NotesPath, "notesPath", out var notes, out error))
+            return new NoteInput([], [], []);
+        var (read, errors) = DraftFindingReader.ReadNotes(notes);
+        if (!ToolArguments.TryReadOptionalString(arguments.NotesPath, "notesPath", out string? path, out _) || path is null)
+            return new NoteInput(read, errors, []);
+
+        var known = findings.Findings.Concat(findings.Cited).Select(f => f.Id);
+        var ids = read.SelectMany(n => n.Cites).Select(c => c.Finding!).Distinct(StringComparer.Ordinal);
+        return new NoteInput(read, errors, StagedFindings.NamedBeside(Path.GetFullPath(path.Trim()), ids, known));
+    }
+
+    static bool Given(JsonElement element) => element.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null);
 
     static string? TryWrite(string fullPath, JsonObject changeset, bool replace, out string? error) =>
         ChangesetFileWriter.TryWrite(fullPath, ChangesetFileWriter.Serialize(changeset), replace, out error);
@@ -296,7 +340,7 @@ public sealed class DraftChangesetTool
 
 public sealed record DraftChangesetArguments(
     JsonElement Findings, JsonElement InputPath, JsonElement FindingPaths, JsonElement OutPath, JsonElement Overwrite,
-    JsonElement ReportPath = default, JsonElement Verbose = default);
+    JsonElement ReportPath = default, JsonElement Verbose = default, JsonElement Notes = default, JsonElement NotesPath = default);
 
 public sealed record DraftChangesetResult(
     bool Success, JsonObject? Changeset, IReadOnlyList<DraftDecision> Decisions, IReadOnlyList<string> Errors, string? WrittenTo)

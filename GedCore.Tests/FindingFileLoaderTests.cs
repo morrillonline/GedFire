@@ -12,7 +12,7 @@ public class FindingFileLoaderTests
           "source": { "name": "Obituary", "locator": "p. 1", "class": "derivative", "information": "primary" },
           "target": { "xref": "@I1@", "card": "enrich-death" },
           "facts": [ { "record": "@I1@", "fact": "DEAT", "date": "3 JAN 1850", "quay": 2 } ],
-          "people": [], "relations": [], "notes": [] }
+          "people": [], "relations": [] }
         """;
 
     static string Finding(string tail = "") => "{ " + Draft + tail + " }";

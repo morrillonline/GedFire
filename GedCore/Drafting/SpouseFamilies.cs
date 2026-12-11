@@ -87,7 +87,6 @@ internal static class SpouseFamilies
         return finding with
         {
             Facts = [.. finding.Facts.Select(f => f with { Record = Swap(f.Record) })],
-            Notes = [.. finding.Notes.Select(n => n with { Record = Swap(n.Record) })],
             Relations = [.. finding.Relations.Select(r => r with { Family = SwapOptional(r.Family), From = SwapOptional(r.From) })],
         };
     }

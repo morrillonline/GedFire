@@ -375,13 +375,12 @@ public class DraftChangesetToolTests : IDisposable
         Assert.Contains("is not a child of @F3@", refused.GetProperty("errors")[0].GetString());
     }
 
-    static string FindingFile(string id, string note) => $$"""
+    static string FindingFile(string id) => $$"""
         { "draft": { "id": "{{id}}", "extract": "DEATH 26 Mar 2013",
             "source": { "name": "Find a Grave", "locator": "Memorial #{{id}}", "class": "derivative", "information": "primary" },
             "target": { "xref": "@I1@", "card": "enrich-death" },
             "facts": [ { "record": "@I1@", "fact": "DEAT", "date": "26 Mar 2013", "place": "Rugby", "quay": 2 } ],
-            "people": [], "relations": [],
-            "notes": [ { "record": "@I1@", "text": "{{note}}", "cites": [ { "quay": 2 } ] } ] },
+            "people": [], "relations": [] },
           "draftGaps": [] }
         """;
 
@@ -395,27 +394,66 @@ public class DraftChangesetToolTests : IDisposable
     static DraftChangesetArguments Paths(params string[] paths) =>
         new(default, default, Arg(JsonSerializer.Serialize(paths)), default, default);
 
-    [Fact]
-    public async Task FindingPaths_CompileTheFindingFilesAsOneSetAndJoinTheirNotes()
-    {
-        string one = WriteFinding("F-1.json", FindingFile("F-1", "Died in Rugby."));
-        string two = WriteFinding("F-2.json", FindingFile("F-2", "Buried in Rugby."));
+    const string TwoNotes = """
+        [ { "record": "@I1@", "text": "She died in Rugby.", "cites": [ { "finding": "F-1", "quay": 2 } ] },
+          { "record": "@I1@", "text": "She was buried in Rugby.\n\nHer stone stands by the chapel.", "cites": [ { "finding": "F-2", "quay": 2 } ] } ]
+        """;
 
-        var result = await Tool().HandleAsync(Paths(one, two), CancellationToken.None);
+    static List<JsonElement> NoteOps(JsonElement structured) =>
+        [.. structured.GetProperty("changeset").GetProperty("items").EnumerateArray()
+            .SelectMany(i => i.GetProperty("ops").EnumerateArray()).Where(o => o.GetProperty("op").GetString() == "createOrUpdateNote")];
+
+    [Fact]
+    public async Task FindingPaths_CompileTheFindingFilesAsOneSet_AndEachNoteStaysItsOwnNote()
+    {
+        string one = WriteFinding("F-1.json", FindingFile("F-1"));
+        string two = WriteFinding("F-2.json", FindingFile("F-2"));
+
+        var result = await Tool().HandleAsync(Paths(one, two) with { Notes = Arg(TwoNotes) }, CancellationToken.None);
 
         var structured = Structured(result);
         Assert.True(structured.GetProperty("success").GetBoolean(), structured.GetRawText());
-        var ops = structured.GetProperty("changeset").GetProperty("items")[0].GetProperty("ops").EnumerateArray().ToList();
-        var note = Assert.Single(ops, o => o.GetProperty("op").GetString() == "createOrUpdateNote");
-        Assert.Equal("Died in Rugby. Buried in Rugby.", note.GetProperty("text").GetString());
-        Assert.Equal(2, note.GetProperty("citations").GetArrayLength());
+        var notes = NoteOps(structured);
+        Assert.Equal(["She died in Rugby.", "She was buried in Rugby.\n\nHer stone stands by the chapel."], notes.Select(n => n.GetProperty("text").GetString()));
+        Assert.Equal(["Memorial #F-1", "Memorial #F-2"], notes.Select(n => Assert.Single(n.GetProperty("citations").EnumerateArray()).GetProperty("page").GetString()));
+    }
+
+    [Fact]
+    public async Task NotesPath_DraftsANoteCitingAFindingStagedBesideIt_WithoutDraftingThatFinding()
+    {
+        WriteFinding("F-2.json", FindingFile("F-2"));
+        string notesPath = WriteFinding("notes.json", """
+            { "notes": [ { "record": "@I1@", "text": "She was buried in Rugby.", "cites": [ { "finding": "F-2", "quay": 2 } ] } ] }
+            """);
+
+        var result = await Tool().HandleAsync(
+            new DraftChangesetArguments(default, default, default, default, default, NotesPath: Arg(JsonSerializer.Serialize(notesPath))), CancellationToken.None);
+
+        var structured = Structured(result);
+        Assert.True(structured.GetProperty("success").GetBoolean(), structured.GetRawText());
+        var item = Assert.Single(structured.GetProperty("changeset").GetProperty("items").EnumerateArray());
+        Assert.Equal("@I1@ Gladys Giedd Biography", item.GetProperty("target").GetString());
+        Assert.Equal("createOrUpdateNote", Assert.Single(item.GetProperty("ops").EnumerateArray()).GetProperty("op").GetString());
+        var cited = Assert.Single(structured.GetProperty("changeset").GetProperty("findings").EnumerateArray());
+        Assert.False(cited.TryGetProperty("item", out _));
+    }
+
+    [Fact]
+    public async Task NotesAndNotesPathTogether_AreRefused()
+    {
+        var result = await Tool().HandleAsync(
+            new DraftChangesetArguments(Arg(Findings), default, default, default, default, Notes: Arg(TwoNotes), NotesPath: Arg("\"notes.json\"")),
+            CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.Contains("give notes or notesPath, not both.", string.Join(" ", result.Content.OfType<TextContentBlock>().Select(c => c.Text)));
     }
 
     [Fact]
     public async Task FindingPaths_ADraftGapsFileIsReportedAndNothingIsDrafted()
     {
-        string ready = WriteFinding("F-1.json", FindingFile("F-1", "Died."));
-        string gap = WriteFinding("F-2.json", FindingFile("F-2", "Buried.").Replace("\"draftGaps\": []", "\"draftGaps\": [\"needsSex: Mary\"]"));
+        string ready = WriteFinding("F-1.json", FindingFile("F-1"));
+        string gap = WriteFinding("F-2.json", FindingFile("F-2").Replace("\"draftGaps\": []", "\"draftGaps\": [\"needsSex: Mary\"]"));
 
         var result = await Tool().HandleAsync(Paths(ready, gap), CancellationToken.None);
 
@@ -477,7 +515,7 @@ public class DraftChangesetToolTests : IDisposable
     [InlineData("status", "\"new\"")]
     public async Task FindingPaths_AnUnknownTopLevelKeyIsRefusedByName(string key, string value)
     {
-        string path = WriteFinding("F-1.json", FindingFile("F-1", "Died.").TrimEnd().TrimEnd('}') + $", \"{key}\": {value} }}");
+        string path = WriteFinding("F-1.json", FindingFile("F-1").TrimEnd().TrimEnd('}') + $", \"{key}\": {value} }}");
 
         var structured = Structured(await Tool().HandleAsync(Paths(path), CancellationToken.None));
 
@@ -572,14 +610,17 @@ public class DraftChangesetToolTests : IDisposable
               { "record": "@NewF1@", "fact": "MARR", "date": "1900", "quay": 2, "excerpt": "wife Mary" },
               { "record": "@I1@", "fact": "NAME", "value": "Gladys /Giedd/", "quay": 2 },
               { "record": "@I1@", "fact": "EVEN", "date": "1950", "quay": 2, "substructures": [ { "tag": "TYPE", "value": "Pension" } ] },
-              { "record": "@I1@", "fact": "DEAT", "quay": 2, "citeOnly": true } ],
-            "notes": [ { "record": "@I1@", "text": "A cited note.", "cites": [ { "quay": 2 } ] } ] } ]
+              { "record": "@I1@", "fact": "DEAT", "quay": 2, "citeOnly": true } ] } ]
         """;
+
+    const string RichNotes = """[ { "record": "@I1@", "text": "A cited note.", "cites": [ { "finding": "F-1", "quay": 2 } ] } ]""";
+
+    static DraftChangesetArguments Rich => new(Arg(RichFindings), default, default, default, default, Notes: Arg(RichNotes));
 
     [Fact]
     public async Task EveryNewInputField_ReachesTheChangesetThroughTheTool()
     {
-        var result = await Tool().HandleAsync(Arg(RichFindings), Arg(null), default, CancellationToken.None);
+        var result = await Tool().HandleAsync(Rich, CancellationToken.None);
 
         var structured = Structured(result);
         Assert.True(structured.GetProperty("success").GetBoolean(), structured.GetProperty("errors").GetRawText());
@@ -588,6 +629,7 @@ public class DraftChangesetToolTests : IDisposable
         Assert.Contains("createOrUpdateSpouse", verbs);
         Assert.Contains("createOrUpdateChild", verbs);
         Assert.Contains("createOrUpdateCitation", verbs);
+        Assert.Contains("createOrUpdateNote", verbs);
         Assert.Contains(ops, o => o.TryGetProperty("substructures", out _));
         Assert.Contains(ops, o => o.TryGetProperty("notDuplicateOf", out _));
         Assert.Contains(ops, o => o.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.String);
@@ -598,7 +640,7 @@ public class DraftChangesetToolTests : IDisposable
     [Fact]
     public async Task TheDraftedChangeset_IsCanonical_AndTheChangesetSchemaAcceptsIt()
     {
-        var result = await Tool().HandleAsync(Arg(RichFindings), Arg(null), default, CancellationToken.None);
+        var result = await Tool().HandleAsync(Rich, CancellationToken.None);
 
         var changeset = Structured(result).GetProperty("changeset");
         Assert.False(changeset.TryGetProperty("schemaVersion", out _));

@@ -74,6 +74,12 @@ internal sealed class ApplyState(GedDocument doc)
     }
 
     /// <summary>
+    /// Sources whose citations ops removed and asked to delete once nothing cites them. They are judged only after every
+    /// op has applied, because a later op of the run may cite one again.
+    /// </summary>
+    public List<string> SourcesToDeleteIfUncited { get; } = [];
+
+    /// <summary>
     /// SOUR citation node → the field values (PAGE/DATA.TEXT/QUAY) written to
     /// it so far in this run. One citation per source per structure holds by
     /// construction, so two ops that both cite the same source on the same

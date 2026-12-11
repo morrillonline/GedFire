@@ -31,6 +31,9 @@ internal sealed class ResolutionContext(GedDocument doc)
     /// </summary>
     public List<PlannedMarriage> PlannedMarriages { get; } = [];
 
+    /// <summary>The notes earlier ops will write, as (record, exact text), so a later op may be placed after one.</summary>
+    public HashSet<(string Record, string Text)> PlannedNotes { get; } = [];
+
     public bool Known(string xref) => doc.ByXref.ContainsKey(xref) || Planned.Contains(xref);
 
     public GedRecord? Existing(string xref) =>

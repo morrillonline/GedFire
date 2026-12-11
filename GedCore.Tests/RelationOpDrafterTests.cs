@@ -210,7 +210,7 @@ public class RelationOpDrafterTests
     public void ASpouseRelationsCite_AddsTheCitedFindingsCitation_WithItsPageAndCommentary()
     {
         var memorial = new DraftFinding("F-2", new DraftSource("Find a Grave", null, null, "Memorial 77", null, "derivative", "primary"),
-            "Edith Pryce, wife of Walter", new DraftTarget("@I2@", "enrich", null), [], []);
+            "Edith Pryce, wife of Walter", new DraftTarget("@I2@", "enrich", null), []);
         var spouse = PryceSpouse() with { Cites = [new DraftCite("F-2", 1, null, "Her memorial names him as her husband.")] };
 
         var result = PryceDrafter().Draft([PryceFinding("F-1", spouse)], cited: [memorial]);

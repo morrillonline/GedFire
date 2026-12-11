@@ -23,10 +23,10 @@ internal sealed class CitationBuilder(SourcePlan sources, CitableFindings citabl
         return new CitationSet(result);
     }
 
-    /// <summary>The claim a note makes by citing another finding.</summary>
-    public Claim NoteClaim(DraftFinding owner, DraftCite cite)
+    /// <summary>The claim a note makes by citing a finding.</summary>
+    public Claim NoteClaim(DraftCite cite)
     {
-        var cited = citable.Cited(owner, cite)!;
+        var cited = citable.Find(cite.Finding!)!;
         return new Claim(cited, new CiteKey(sources.RefFor(cited), cited.Source.Locator, cite.Quay));
     }
 }

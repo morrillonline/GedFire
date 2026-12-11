@@ -53,7 +53,7 @@ internal static class HeldCitationFixtures
 
     public static DraftFinding HeldCitationFinding(string? sourceRef, string? locator, params DraftFact[] facts) =>
         new("F-1", new DraftSource(Title, null, null, locator, null, "original", "primary") { Ref = sourceRef },
-            "Hiram born 1 June 1800.", new DraftTarget("@I1@", "enrich", null), facts, []);
+            "Hiram born 1 June 1800.", new DraftTarget("@I1@", "enrich", null), facts);
 
     public static DraftFact CiteOnlyFact(string tag, string date, string? commentary = null) =>
         new("@I1@", tag, date, null, 2, null, null, null) { CiteOnly = true, Commentary = commentary };

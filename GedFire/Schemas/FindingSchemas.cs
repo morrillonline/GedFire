@@ -225,48 +225,6 @@ public static class FindingSchemas
                 "if": { "properties": { "commentaryOnly": { "const": true } }, "required": ["commentaryOnly"] },
                 "then": { "required": ["commentary"] }
               }
-            },
-            "notes": {
-              "type": "array",
-              "description": "Notes you wrote, passed through unchanged and checked against the policy.",
-              "items": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "record": { "type": "string", "pattern": "^@[^@]+@$" },
-                  "text": { "type": "string" },
-                  "match": { "type": "string", "description": "The exact text of an existing note on the record, to rewrite instead of adding a new note, or to delete with withdraw." },
-                  "withdraw": { "type": "string", "minLength": 1, "description": "The reason to delete the note match names, with nothing in its place. Takes match and no text, cites or purpose; a match the record does not hold drafts nothing and is reported as an open decision." },
-                  "purpose": { "type": "string", "enum": ["biography"], "description": "biography: the note is the person's cited biographical prose (service, occupation, migration, probate...), compiled to a createOrUpdateNote with purpose biography so the new information it adds (a citation or text none of the person's notes carried) earns biography credit. A biography note needs at least one cite. Biography notes are joined only with other biography notes." },
-                  "cites": {
-                    "type": "array",
-                    "description": "Citations on the note. Each cites a finding by id (the note's own finding when finding is omitted), graded on its own: any finding, whatever its target or status, either drafted with this one or staged as <id>.json beside this file. A cited finding lends only its source and locator; it is not drafted because it is cited.",
-                    "items": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "properties": {
-                        "finding": { "type": "string", "description": "The id of the finding cited; default the note's own." },
-                        "quay": { "type": "integer", "minimum": 0, "maximum": 3 },
-                        "excerpt": { "type": "string", "description": "The words of the cited finding's extract that support this claim, quoted word for word from it. It is not copied into the tree." },
-                        "commentary": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*$", "description": "A sentence or two on what this cited record shows, printed after its source in the note's footnote. No record ids." }
-                      },
-                      "required": ["quay"]
-                    }
-                  }
-                },
-                "required": ["record"],
-                "allOf": [
-                  {
-                    "if": { "properties": { "purpose": { "const": "biography" } }, "required": ["purpose"] },
-                    "then": { "properties": { "cites": { "minItems": 1 } }, "required": ["cites"] }
-                  },
-                  {
-                    "if": { "required": ["withdraw"] },
-                    "then": { "required": ["match"], "not": { "anyOf": [{ "required": ["text"] }, { "required": ["cites"] }, { "required": ["purpose"] }] } },
-                    "else": { "required": ["text"] }
-                  }
-                ]
-              }
             }
           },
           "required": ["id", "extract", "source", "target"]
@@ -276,6 +234,43 @@ public static class FindingSchemas
     /// <summary>One draft_changeset findings entry, including its argument.</summary>
     public static readonly string FindingJson = SchemaComposer.Compose(FindingWithoutArgumentJson, finding =>
         finding["properties"]!["argument"] = JsonNode.Parse(ArgumentJson));
+
+    /// <summary>One draft_changeset notes entry: a biography note the author wrote, or the withdrawal of a held note.</summary>
+    public const string NoteEntryJson = """
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "One note of a person's biography, in the order written: the author's text, exactly as it is to stand, citing the findings that support it; or the withdrawal of a note the record holds. A note is usually one paragraph; a blank line in text starts another paragraph of the same note, and the note's footnotes print after its last paragraph. A held note is named by the start of its text (replace, after, match): enough of it to name exactly one note on the record, compared with runs of spaces and line breaks as one space.",
+          "properties": {
+            "record": { "type": "string", "pattern": "^@[^@]+@$", "description": "The person the note is on; for a withdrawal, the person or family holding the note." },
+            "text": { "type": "string", "minLength": 1, "description": "The note's full text, as the author wrote it; never joined with another note. Refer to people and sources by name, not record id." },
+            "cites": {
+              "type": "array",
+              "minItems": 1,
+              "description": "The findings that support this note, each cited at its own grade: a finding of the draft, or one staged as <id>.json beside a finding file or the notes file. A cited finding lends only its source and locator; it is not drafted because it is cited.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "finding": { "type": "string", "minLength": 1, "description": "The id of the finding cited." },
+                  "quay": { "type": "integer", "minimum": 0, "maximum": 3 },
+                  "excerpt": { "type": "string", "description": "The words of the cited finding's extract that support this note, quoted word for word from it. It is not copied into the tree." },
+                  "commentary": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*$", "description": "A sentence or two on what this cited record shows, printed after its source in the note's footnote. No record ids." }
+                },
+                "required": ["finding", "quay"]
+              }
+            },
+            "replace": { "type": "string", "minLength": 1, "description": "The start of a held note this one rewrites. The note keeps its place; its citations are dropped, and a source left cited nowhere is deleted; text and cites are given in full, as for a new note." },
+            "after": { "type": "string", "minLength": 1, "description": "The start of the note this one then stands directly after: a held note, or one an earlier entry writes. Entries after the same note stand in the order given. Without it a new note goes after the person's other notes." },
+            "withdraw": { "type": "string", "minLength": 1, "description": "The reason to delete the held note match names, with its citations and nothing in its place; a source left cited nowhere is deleted. Takes match and no text, cites, replace or after." },
+            "match": { "type": "string", "minLength": 1, "description": "With withdraw: the start of the held note to delete." }
+          },
+          "required": ["record"],
+          "if": { "required": ["withdraw"] },
+          "then": { "required": ["match"], "not": { "anyOf": [{ "required": ["text"] }, { "required": ["cites"] }, { "required": ["replace"] }, { "required": ["after"] }] } },
+          "else": { "required": ["text", "cites"], "not": { "required": ["match"] } }
+        }
+        """;
 
     /// <summary>match_record's persons: every person the record names.</summary>
     public const string RecordPersonsJson = """

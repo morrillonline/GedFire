@@ -8,7 +8,7 @@ public class DraftReferencesTests
 
     static DraftFinding Finding(params DraftRelation[] relations) =>
         new("F-1", Source, "x", new DraftTarget("@I1@", null, null),
-            [new DraftFact("@NewF1@", "MARR", "1850", null, 3, null, null, null)], [new DraftNote("@I1@", "A note.")])
+            [new DraftFact("@NewF1@", "MARR", "1850", null, 3, null, null, null)])
         {
             People = [new DraftPerson("@NewI1@", "Hester /Ambrose/", "F")],
             ExistingPeople = ["@I2@"],
@@ -24,7 +24,7 @@ public class DraftReferencesTests
 
         Assert.Equal(
             ["target.xref", "existingPeople[0]", "facts[0].record", "relations[0].person", "relations[0].spouse",
-             "relations[0].family", "relations[0].notDuplicateOf[0]", "notes[0].record"],
+             "relations[0].family", "relations[0].notDuplicateOf[0]"],
             references.Select(r => r.Path));
     }
 

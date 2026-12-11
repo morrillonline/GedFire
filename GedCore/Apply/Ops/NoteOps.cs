@@ -3,10 +3,11 @@ using System.Text.Json;
 namespace GedCore.Apply;
 
 /// <summary>
-/// CreateOrUpdate for the Note noun: research reasoning and conflict analysis
+/// CreateOrUpdate for the Note noun: a person's cited biographical prose, or research reasoning
 /// (never a dated fact assertion). Key: (record, exact full text). A note with the
 /// exact requested text → no-op; "note" naming an existing note's full text →
-/// that note is rewritten; otherwise → create.
+/// that note is rewritten in place; otherwise → create, after the record's last child.
+/// "after" names, by exact text, the note this one then stands directly after.
 ///
 /// Optional <c>citations</c> attach SOUR structures beneath the NOTE (GEDCOM 7
 /// allows a citation under a NOTE). This is the narrative-biography form: the
@@ -30,9 +31,11 @@ public sealed class CreateOrUpdateNoteOp : ChangeOp
     public required string Record { get; init; }
     public required string Text { get; init; }
     public string? ExistingNote { get; init; }
+    public string? After { get; init; }
     public string? Mime { get; init; }
     public string? Purpose { get; init; }
     public string ReplacedCitations { get; init; } = "keep";
+    public bool DeleteUncitedSources { get; init; }
     public IReadOnlyList<Citation> Citations { get; init; } = [];
 
     bool IsBiography => string.Equals(Purpose?.Trim(), BiographyPurpose, StringComparison.OrdinalIgnoreCase);
@@ -44,9 +47,11 @@ public sealed class CreateOrUpdateNoteOp : ChangeOp
         Record = JsonRead.Req(el, "record", "createOrUpdateNote"),
         Text = JsonRead.Req(el, "text", "createOrUpdateNote"),
         ExistingNote = JsonRead.Str(el, "note"),
+        After = JsonRead.Str(el, "after"),
         Mime = JsonRead.Str(el, "mime"),
         Purpose = JsonRead.Str(el, "purpose"),
         ReplacedCitations = JsonRead.Str(el, "replacedCitations") ?? "keep",
+        DeleteUncitedSources = JsonRead.Bool(el, "deleteUncitedSources"),
         Citations = Citation.ReadAll(el),
     };
 
@@ -65,14 +70,29 @@ public sealed class CreateOrUpdateNoteOp : ChangeOp
             errors.Add($"{Kind} on {Record}: a biography note belongs on a person");
         // Citations are optional on a note, but any given must name a known source.
         OpChecks.CitationsValid(ctx, $"{Kind} on {Record}", Citations, errors);
+        string requestedText = NodeBuilder.NormalizeText(Text);
+        ValidateAfter(ctx, requestedText, errors);
+        ctx.PlannedNotes.Add((Record, requestedText));
+
         var target = ctx.Existing(Record);
         if (target is null || ExistingNote is null) return;
         string existingText = NodeBuilder.NormalizeText(ExistingNote);
-        string requestedText = NodeBuilder.NormalizeText(Text);
         bool found = target.ChildrenByTag("NOTE").Any(note =>
             note.FullValue() == existingText || note.FullValue() == requestedText);
         if (!found)
             errors.Add($"{Kind} on {Record}: no note matches \"note\" (and none already has the new text)");
+    }
+
+    // The note to follow is one the record holds, or one an earlier op of this changeset writes.
+    void ValidateAfter(ResolutionContext ctx, string requestedText, List<string> errors)
+    {
+        if (After is null) return;
+        string afterText = NodeBuilder.NormalizeText(After);
+        if (afterText == requestedText)
+            errors.Add($"{Kind} on {Record}: \"after\" names the note itself");
+        else if (ctx.Existing(Record)?.ChildrenByTag("NOTE").Any(note => note.FullValue() == afterText) != true
+                 && !ctx.PlannedNotes.Contains((Record, afterText)))
+            errors.Add($"{Kind} on {Record}: no note matches \"after\", on the record or written by an earlier op");
     }
 
     internal override void Apply(ApplyState state, List<string> log)
@@ -87,19 +107,55 @@ public sealed class CreateOrUpdateNoteOp : ChangeOp
         }
 
         var heldCitations = BiographyNotes.CitationsOf(note).ToHashSet();
+        var heldSources = UncitedSources.CitedBy(note);
 
         string? disposition = action == RewrittenAction
             ? NodeBuilder.DisposeCitations(state, target, note, ReplacedCitations)
-            : null;
+            : RestatedInPlace(note) ? DropUnrestated(state, target, note) : null;
         var citeChanges = CitationReconciler.Upsert(state, note, state.ResolveCitations(Citations), Kind);
         if (IsBiography)
         {
             state.AddBiographyCitations(target.Xref!, BiographyNotes.CitationsOf(note).Where(c => !heldCitations.Contains(c)));
             state.AddBiographyText(target.Xref!, note.FullValue());
         }
+        string? placement = Place(state, target, note);
 
-        var parts = new[] { action, disposition }.OfType<string>().Concat(citeChanges).ToList();
+        var parts = new[] { action, placement, disposition }.OfType<string>().Concat(citeChanges).ToList();
         log.Add($"{Kind} on {target.Xref}: {(parts.Count == 0 ? "no-op (already present)" : string.Join("; ", parts))}");
+        if (DeleteUncitedSources) state.SourcesToDeleteIfUncited.AddRange(heldSources);
+    }
+
+    // A note "rewritten" to its own text: the text stands, but the citations are still replaced.
+    bool RestatedInPlace(GedRecord note) =>
+        ExistingNote is not null && ReplacedCitations == "drop"
+        && NodeBuilder.NormalizeText(ExistingNote) == note.FullValue() && NodeBuilder.NormalizeText(Text) == note.FullValue();
+
+    // Only the citations the op does not restate go, so applying the same op again changes nothing.
+    string? DropUnrestated(ApplyState state, GedRecord target, GedRecord note)
+    {
+        var restated = state.ResolveCitations(Citations).Select(c => (c.Source, c.Page)).ToHashSet();
+        var dropped = note.ChildrenByTag("SOUR").Where(s => !restated.Contains((s.Value, s.FirstChild("PAGE")?.Value))).ToList();
+        if (dropped.Count == 0) return null;
+        foreach (var citation in dropped) note.Children.Remove(citation);
+        Changed(state, target);
+        return "replacedCitations=drop: dropped " +
+            string.Join(", ", dropped.Select(c => c.FirstChild("PAGE")?.Value is { Length: > 0 } page ? $"{c.Value} ({page})" : c.Value));
+    }
+
+    // The note to follow is found as the record now stands, so it may be one an earlier op wrote.
+    string? Place(ApplyState state, GedRecord target, GedRecord note)
+    {
+        if (After is null) return null;
+        string afterText = NodeBuilder.NormalizeText(After);
+        var anchor = target.ChildrenByTag("NOTE").FirstOrDefault(n => !ReferenceEquals(n, note) && n.FullValue() == afterText)
+            ?? throw new InvalidOperationException($"{Kind} on {target.Xref}: no note matches \"after\"");
+        int at = target.Children.IndexOf(anchor) + 1;
+        if (at < target.Children.Count && ReferenceEquals(target.Children[at], note)) return null;
+
+        target.Children.Remove(note);
+        NodeBuilder.Attach(target, note, target.Children.IndexOf(anchor) + 1);
+        Changed(state, target);
+        return "placed after the note named by \"after\"";
     }
 
     // The note with the requested text, else the named note rewritten, else a new note; the action is null when the text was already present.
@@ -143,18 +199,23 @@ public sealed class CreateOrUpdateNoteOp : ChangeOp
         || mime.Trim().Equals("text/html", StringComparison.OrdinalIgnoreCase);
 }
 
-/// <summary>Delete for the Note noun, keyed by the note's exact full text. Absent → no-op.</summary>
+/// <summary>
+/// Delete for the Note noun, keyed by the note's exact full text. Absent → no-op. Its citations go with it;
+/// with "deleteUncitedSources" so does each source they named that nothing in the file cites once every op has applied.
+/// </summary>
 public sealed class DeleteNoteOp : ChangeOp
 {
     public override string Kind => "deleteNote";
 
     public required string Record { get; init; }
     public required string Note { get; init; }
+    public bool DeleteUncitedSources { get; init; }
 
     internal static DeleteNoteOp Read(JsonElement el) => new()
     {
         Record = JsonRead.Req(el, "record", "deleteNote"),
         Note = JsonRead.Req(el, "note", "deleteNote"),
+        DeleteUncitedSources = JsonRead.Bool(el, "deleteUncitedSources"),
     };
 
     internal override void Validate(ResolutionContext ctx, List<string> errors)
@@ -181,5 +242,27 @@ public sealed class DeleteNoteOp : ChangeOp
         state.Mutated();
         state.Touch(target);
         log.Add($"{Kind} on {record}: deleted");
+        if (DeleteUncitedSources) state.SourcesToDeleteIfUncited.AddRange(UncitedSources.CitedBy(note));
+    }
+}
+
+/// <summary>
+/// Deletes the sources a note's removed citations named, once nothing left in the file cites them. Ops only nominate
+/// them; <see cref="Delete"/> runs after every op of the run has applied, so a source a later op cites again stays.
+/// </summary>
+internal static class UncitedSources
+{
+    public static IReadOnlyList<string> CitedBy(GedRecord note) =>
+        [.. note.ChildrenByTag("SOUR").Select(c => c.Value).Where(x => x != GedRecord.VoidPointer).Distinct(StringComparer.Ordinal)];
+
+    public static void Delete(ApplyState state, List<string> log)
+    {
+        foreach (string xref in state.SourcesToDeleteIfUncited.Distinct(StringComparer.Ordinal))
+        {
+            if (state.Doc.ByXref.GetValueOrDefault(xref) is not { Tag: "SOUR" } source) continue;
+            if (SourceCitations.Count(state.Doc.Records, xref) > 0) continue;
+            state.RemoveRecord(source);
+            log.Add($"deleteUncitedSources: source {xref} deleted, now cited nowhere");
+        }
     }
 }

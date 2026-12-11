@@ -16,7 +16,7 @@ internal static class OpSummary
             "createOrUpdateSpouse" => $"Link {Text(op, "person")} to spouse {PersonRef(op, "spouse", people)}{FamilyOf(op)}",
             "createOrUpdateChild" => $"Add child {PersonRef(op, "child", people)} to {Text(op, "family")}",
             "createOrUpdateParent" => $"Add {Text(op, "role")} {PersonRef(op, "parent", people)} to {Text(op, "person")}",
-            "createOrUpdateNote" => $"{(Has(op, "note") ? "Rewrite" : "Add")} a {(Has(op, "purpose") ? "biography " : "")}note on {Text(op, "record")}: \"{OneLine(Text(op, "text"))}\"",
+            "createOrUpdateNote" => $"{(Has(op, "note") ? "Rewrite" : "Add")} a {(Has(op, "purpose") ? "biography " : "")}note on {Text(op, "record")}{AfterOf(op)}: \"{OneLine(Text(op, "text"))}\"",
             "deleteChild" => $"Remove child {Text(op, "child")} from {Text(op, "family")}",
             "deleteParent" => $"Remove the {Text(op, "role")} of {Text(op, "person")}",
             "deleteVital" => $"Withdraw {Text(op, "fact")} on {Text(op, "record")}{MatchOf(op)}",
@@ -58,6 +58,14 @@ internal static class OpSummary
     }
 
     static string FamilyOf(JsonElement op) => Text(op, "family") is { } family ? $" in {family}" : "";
+
+    // A note's place is shown by the start of the note it follows.
+    static string AfterOf(JsonElement op)
+    {
+        if (Text(op, "after") is not { } after) return "";
+        string flat = OneLine(after);
+        return $", after \"{(flat.Length <= 40 ? flat : flat[..40].TrimEnd() + "…")}\"";
+    }
 
     // A new person is named by xref and declared in the item's people.
     static string PersonRef(JsonElement op, string field, JsonElement people)

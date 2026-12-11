@@ -9,26 +9,28 @@ namespace GedCore.Drafting;
 /// </summary>
 internal static class DraftChecks
 {
+    /// <param name="notes">The biography's note entries, which cite the findings that support them.</param>
     /// <param name="complete">False for a finding still open (draftGaps): a new person nothing links yet, or a finding with nothing to compile, is then not yet complete rather than wrong.</param>
-    public static IEnumerable<string> Check(IReadOnlyList<DraftFinding> findings, IDraftLookup? lookup, CitableFindings citable, bool complete = true)
+    public static IEnumerable<string> Check(
+        IReadOnlyList<DraftFinding> findings, IReadOnlyList<DraftNote> notes, IDraftLookup? lookup, CitableFindings citable, bool complete = true)
     {
         // Each rule's refusals, in the order they are reported.
         IEnumerable<string>[] rules =
         [
             FindingErrors(findings, lookup),
             SourceRefErrors(findings, citable, lookup),
-            PagelessErrors(findings, citable),
+            PagelessErrors(findings, notes, citable),
             NewRecordErrors(findings, complete),
             RemovalErrors(findings, lookup),
             HeldLinkErrors(findings, lookup),
-            BiographyNoteErrors(findings),
-            CiteErrors(findings, citable),
+            NoteRecordErrors(findings, notes, lookup),
+            CiteErrors(findings, notes, citable),
             PageCorrections.Errors(findings),
-            complete ? EmptyFindingErrors(findings) : [],
+            complete ? EmptyFindingErrors(findings, notes) : [],
             NameErrors(findings, lookup),
             MissingRecordErrors(findings, lookup),
-            ExcerptErrors(findings, citable),
-            GradeErrors(findings, citable),
+            ExcerptErrors(findings, notes, citable),
+            GradeErrors(findings, notes, citable),
             RepeatableFacts.Errors(findings, lookup),
             SpouseFamilies.Errors(findings, lookup),
             FamilyEventPlacement.Errors(findings, lookup),
@@ -73,7 +75,7 @@ internal static class DraftChecks
     }
 
     // A finding without a locator cites a held citation that has no page, so only a citeOnly fact may cite it.
-    static IEnumerable<string> PagelessErrors(IReadOnlyList<DraftFinding> findings, CitableFindings citable)
+    static IEnumerable<string> PagelessErrors(IReadOnlyList<DraftFinding> findings, IReadOnlyList<DraftNote> notes, CitableFindings citable)
     {
         const string Remedy = "a finding without source.locator can only add to a held citation that has no page, through a citeOnly fact";
         for (int f = 0; f < findings.Count; f++)
@@ -96,20 +98,45 @@ internal static class DraftChecks
                 for (int c = 0; c < finding.Relations[r].Cites.Count; c++)
                     if (citable.Find(finding.Relations[r].Cites[c].Finding!) is { Source.Locator: null } cited)
                         yield return $"findings[{f}].relations[{r}].cites[{c}] cites finding \"{cited.Id}\", which has no locator; {Remedy}.";
-            for (int n = 0; n < finding.Notes.Count; n++)
-                for (int c = 0; c < finding.Notes[n].Cites.Count; c++)
-                    if (citable.Cited(finding, finding.Notes[n].Cites[c]) is { Source.Locator: null } cited)
-                        yield return $"findings[{f}].notes[{n}].cites[{c}] cites finding \"{cited.Id}\", which has no locator; {Remedy}.";
         }
+        for (int n = 0; n < notes.Count; n++)
+            for (int c = 0; c < notes[n].Cites.Count; c++)
+                if (citable.Find(notes[n].Cites[c].Finding!) is { Source.Locator: null } cited)
+                    yield return $"notes[{n}].cites[{c}] cites finding \"{cited.Id}\", which has no locator; {Remedy}.";
     }
 
-    // A biography note is cited prose; without a citation it would publish as an uncited note.
-    static IEnumerable<string> BiographyNoteErrors(IReadOnlyList<DraftFinding> findings)
+    // A biography note is cited prose on a person; a withdrawal deletes a note a record already holds.
+    static IEnumerable<string> NoteRecordErrors(IReadOnlyList<DraftFinding> findings, IReadOnlyList<DraftNote> notes, IDraftLookup? lookup)
     {
-        for (int f = 0; f < findings.Count; f++)
-            for (int n = 0; n < findings[f].Notes.Count; n++)
-                if (findings[f].Notes[n].Purpose == CreateOrUpdateNoteOp.BiographyPurpose && findings[f].Notes[n].Cites.Count == 0)
-                    yield return $"findings[{f}].notes[{n}] is a biography note with no cites; a biography note cites the findings that support it.";
+        var declared = findings.SelectMany(f => f.People).Select(p => p.Xref).ToHashSet(StringComparer.Ordinal);
+        for (int n = 0; n < notes.Count; n++)
+        {
+            var note = notes[n];
+            string path = $"notes[{n}]";
+            if (note.IsWithdrawal)
+            {
+                if (Placeholder.IsPlaceholder(note.Record))
+                    yield return $"{path}.record {note.Record} is a record this draft creates, so it holds no note to withdraw.";
+                else if (lookup?.HasRecord(note.Record) == false)
+                    yield return $"{path}.record {note.Record} is not a record in the document.";
+                continue;
+            }
+
+            if (note.Cites.Count == 0)
+                yield return $"{path} has no cites; a biography note cites the findings that support it.";
+            if (Placeholder.IsPlaceholder(note.Record))
+            {
+                if (!declared.Contains(note.Record))
+                    yield return $"{path}.record {note.Record} is not declared in any finding's people.";
+                else if (note.Replace is not null)
+                    yield return $"{path}.replace: {note.Record} is a person this draft creates, so it holds no note to replace.";
+            }
+            else if (lookup?.HasRecord(note.Record) is { } held)
+            {
+                if (!held) yield return $"{path}.record {note.Record} is not a record in the document.";
+                else if (!lookup.HasPerson(note.Record)) yield return $"{path}.record {note.Record} is not a person; a biography note belongs on a person.";
+            }
+        }
     }
     // existingPeople and NAME fact records are checked, in person terms, by NameErrors.
     static IEnumerable<string> MissingRecordErrors(IReadOnlyList<DraftFinding> findings, IDraftLookup? lookup)
@@ -192,24 +219,28 @@ internal static class DraftChecks
 
     static string Fold(string name) => string.Join(' ', name.Replace("/", " ").Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
-    // A finding may exist only to be cited by another finding's note or fact.
-    static IEnumerable<string> EmptyFindingErrors(IReadOnlyList<DraftFinding> findings)
+    // A finding may exist only to be cited by a note or another finding's fact.
+    static IEnumerable<string> EmptyFindingErrors(IReadOnlyList<DraftFinding> findings, IReadOnlyList<DraftNote> notes)
     {
-        var cited = findings.SelectMany(f => f.CitedIds).ToHashSet(StringComparer.Ordinal);
+        var cited = CitedIds(findings, notes);
         for (int f = 0; f < findings.Count; f++)
         {
             var finding = findings[f];
-            if (finding.Facts.Count == 0 && finding.Notes.Count == 0 && finding.Relations.Count == 0 && !cited.Contains(finding.Id))
-                yield return $"findings[{f}] has no facts, relations or notes, and no note or fact cites it.";
+            if (!finding.HasClaims && !cited.Contains(finding.Id))
+                yield return $"findings[{f}] has no facts or relations, and no note or fact cites it.";
         }
     }
 
+    /// <summary>The ids of the findings the draft's notes, facts and relations cite.</summary>
+    public static HashSet<string> CitedIds(IReadOnlyList<DraftFinding> findings, IReadOnlyList<DraftNote> notes) =>
+        [.. findings.SelectMany(f => f.CitedIds).Concat(notes.SelectMany(n => n.Cites).Select(c => c.Finding).OfType<string>())];
+
     // A cite may name any finding, whatever its target; the cited finding lends its record and is graded by its source.
-    static IEnumerable<string> CiteErrors(IReadOnlyList<DraftFinding> findings, CitableFindings citable)
+    static IEnumerable<string> CiteErrors(IReadOnlyList<DraftFinding> findings, IReadOnlyList<DraftNote> notes, CitableFindings citable)
     {
-        foreach (var (owner, cite, path, citedBy) in Cites(findings))
+        foreach (var (owner, cite, path, citedBy) in Cites(findings, notes))
         {
-            if (citedBy is not null && cite.Finding == owner.Id)
+            if (citedBy is not null && cite.Finding == owner!.Id)
                 yield return $"{path}.finding \"{cite.Finding}\" is the {citedBy}'s own finding, which the {citedBy} already cites at its quay; a {citedBy}'s cites name other findings.";
             else if (citable.Cited(owner, cite) is not { } cited)
                 yield return $"{path}.finding \"{cite.Finding}\" is not a finding of this draft, nor a finding file beside it ({cite.Finding}.json).";
@@ -218,15 +249,13 @@ internal static class DraftChecks
         }
     }
 
-    // Every cite of the draft, with the finding that wrote it, its path, and what cites its own finding besides ("fact" or
-    // "relation"; null for a note, whose cites name the findings it rests on).
-    static IEnumerable<(DraftFinding Owner, DraftCite Cite, string Path, string? CitedBy)> Cites(IReadOnlyList<DraftFinding> findings)
+    // Every cite of the draft, with the finding that wrote it (none for a note), its path, and what cites its own finding
+    // besides ("fact" or "relation"; null for a note, whose cites name the findings it rests on).
+    static IEnumerable<(DraftFinding? Owner, DraftCite Cite, string Path, string? CitedBy)> Cites(
+        IReadOnlyList<DraftFinding> findings, IReadOnlyList<DraftNote> notes)
     {
         for (int f = 0; f < findings.Count; f++)
         {
-            for (int n = 0; n < findings[f].Notes.Count; n++)
-                for (int c = 0; c < findings[f].Notes[n].Cites.Count; c++)
-                    yield return (findings[f], findings[f].Notes[n].Cites[c], $"findings[{f}].notes[{n}].cites[{c}]", null);
             for (int i = 0; i < findings[f].Facts.Count; i++)
                 for (int c = 0; c < findings[f].Facts[i].Cites.Count; c++)
                     yield return (findings[f], findings[f].Facts[i].Cites[c], $"findings[{f}].facts[{i}].cites[{c}]", "fact");
@@ -234,6 +263,9 @@ internal static class DraftChecks
                 for (int c = 0; c < findings[f].Relations[r].Cites.Count; c++)
                     yield return (findings[f], findings[f].Relations[r].Cites[c], $"findings[{f}].relations[{r}].cites[{c}]", "relation");
         }
+        for (int n = 0; n < notes.Count; n++)
+            for (int c = 0; c < notes[n].Cites.Count; c++)
+                yield return (null, notes[n].Cites[c], $"notes[{n}].cites[{c}]", null);
     }
 
     // A comment citing no source goes on the family of a link the tree already holds; it never creates the link.
@@ -366,7 +398,7 @@ internal static class DraftChecks
     }
 
     // A citation quotes the record: an excerpt must be the finding's extract, or part of it, word for word.
-    static IEnumerable<string> ExcerptErrors(IReadOnlyList<DraftFinding> findings, CitableFindings citable)
+    static IEnumerable<string> ExcerptErrors(IReadOnlyList<DraftFinding> findings, IReadOnlyList<DraftNote> notes, CitableFindings citable)
     {
         for (int f = 0; f < findings.Count; f++)
         {
@@ -377,7 +409,7 @@ internal static class DraftChecks
             for (int r = 0; r < finding.Relations.Count; r++)
                 if (NotQuoted(finding.Relations[r].Excerpt, finding)) yield return $"{path}.relations[{r}].excerpt is not part of the finding's extract; an excerpt quotes the extract word for word.";
         }
-        foreach (var (owner, cite, path, _) in Cites(findings))
+        foreach (var (owner, cite, path, _) in Cites(findings, notes))
             if (citable.Cited(owner, cite) is { } cited && NotQuoted(cite.Excerpt, cited))
                 yield return $"{path}.excerpt is not part of the extract of finding \"{cited.Id}\"; an excerpt quotes the extract word for word.";
     }
@@ -387,7 +419,7 @@ internal static class DraftChecks
 
     // The same quoted text becomes one citation, which carries one QUAY. A finding that is only cited grades its text by its
     // own claims; a conflict is reported on the drafted claim, never on the cited finding, which is checked on its own.
-    static IEnumerable<string> GradeErrors(IReadOnlyList<DraftFinding> findings, CitableFindings citable)
+    static IEnumerable<string> GradeErrors(IReadOnlyList<DraftFinding> findings, IReadOnlyList<DraftNote> notes, CitableFindings citable)
     {
         var claims = new List<(string Finding, string Text, int Quay, string Path, bool Drafted)>();
         foreach (var cited in citable.CitedOnly)
@@ -396,7 +428,7 @@ internal static class DraftChecks
         for (int f = 0; f < findings.Count; f++)
             foreach (var (text, quay, path) in OwnClaims(findings[f], $"findings[{f}]"))
                 claims.Add((findings[f].Id, text, quay, path, true));
-        foreach (var (owner, cite, path, _) in Cites(findings))
+        foreach (var (owner, cite, path, _) in Cites(findings, notes))
             if (citable.Cited(owner, cite) is { } cited)
                 claims.Add((cited.Id, cite.Excerpt ?? cited.Extract, cite.Quay, path, true));
 
