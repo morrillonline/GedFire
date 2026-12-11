@@ -252,8 +252,8 @@ writes the GEDCOM. The work runs in four steps:
    the tree. A person's biography is given beside the findings as notes the
    author writes, each citing the findings that support it; a note can be
    placed after another, rewritten, or retracted by quoting the start of its
-   text, and a citation text the page prints as a paragraph is retracted the
-   same way. Media entries create, update and link media objects and mark an
+   text. Any paragraph the biography area prints is retracted the same way,
+   wherever the file holds it. Media entries create, update and link media objects and mark an
    image as its person's portrait. When validation finds a defect, fix the
    finding and draft again.
 3. **Package it for review.** Run `validate_changeset` and

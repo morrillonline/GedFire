@@ -14,14 +14,11 @@ internal sealed partial class NoteWriter(SourceWriter sources)
     // The theme styles the paragraphs of a biography section.
     const string BiographyParagraph = "<p>";
 
-    // The prose of one note on a name, with every citation of that note.
-    sealed record NameNote(string Text, IReadOnlyList<GedSourceRef> Sources);
-
     /// <summary>A person's notes and the notes on their name, as the muted paragraphs of a card.</summary>
     public void WritePersonNotes(GedIndividual indi, WebPage page)
     {
         WriteNarrativeNotes(indi.NarrativeNotes, page);
-        foreach (var nameNote in NameNotes(indi))
+        foreach (var nameNote in indi.NameNotes())
         {
             page.Write(CardParagraph + LineBreaks(Escape(nameNote.Text)) + " ");
             WriteFootnotes(nameNote, page);
@@ -37,41 +34,21 @@ internal sealed partial class NoteWriter(SourceWriter sources)
     public void WriteBiography(IEnumerable<GedNarrativeNote> notes, WebPage page) =>
         WriteNotes(notes, page, BiographyParagraph);
 
-    public static bool HasBiography(GedIndividual indi) => indi.NarrativeNotes.Count > 0 || NameNotes(indi).Count > 0;
+    public static bool HasBiography(GedIndividual indi) => indi.NarrativeNotes.Count > 0 || indi.NameNotes().Count > 0;
 
     /// <summary>A person's notes, then the notes on their name, as the paragraphs of a biography section.</summary>
     public void WriteBiography(GedIndividual indi, WebPage page)
     {
         WriteBiography(indi.NarrativeNotes, page);
-        foreach (var nameNote in NameNotes(indi))
+        foreach (var nameNote in indi.NameNotes())
             WriteParagraphs(PlainParagraphs(nameNote.Text), BiographyParagraph, page, () => WriteFootnotes(nameNote, page));
     }
 
     // The note's own text is its prose, so its footnotes leave it out.
-    void WriteFootnotes(NameNote nameNote, WebPage page)
+    void WriteFootnotes(GedNameNote nameNote, WebPage page)
     {
         foreach (var sref in nameNote.Sources)
             sources.WriteProseFootnote(sref, page);
-    }
-
-    // A "note" name source carries prose: the personal-note pseudo-source, or a note on the name. A note on the
-    // name with several citations is read as its prose on the first and further note sources with no text.
-    static List<NameNote> NameNotes(GedIndividual indi)
-    {
-        var notes = new List<NameNote>();
-        List<GedSourceRef>? current = null;
-        foreach (var sref in indi.NameSources)
-        {
-            if (!sref.IsNote) { current = null; continue; }
-            string text = sref.DataText.Trim();
-            if (text.Length > 0)
-            {
-                current = [sref];
-                notes.Add(new NameNote(text, current));
-            }
-            else current?.Add(sref);
-        }
-        return notes;
     }
 
     void WriteNotes(IEnumerable<GedNarrativeNote> notes, WebPage page, string paragraphTag)

@@ -148,4 +148,107 @@ public class NoteOpsTests
         Assert.False(doc.ByXref.ContainsKey("@S1@"));
         Assert.True(doc.ByXref.ContainsKey("@S2@"));
     }
+
+    // ---- a note under a fact, and a shared note ----
+
+    const string NameAndSharedNotes = """
+        0 HEAD
+        1 GEDC
+        2 VERS 7.0
+        0 @I1@ INDI
+        1 NAME Nathaniel /Ash/
+        2 SOUR @S2@
+        3 PAGE p. 3
+        2 NOTE He was called Nat.
+        3 SOUR @S1@
+        4 PAGE p. 1
+        2 NOTE He signed with a mark.
+        1 NOTE He was called Nat.
+        1 SNOTE @N1@
+        0 @I2@ INDI
+        1 NAME Mercy /Ash/
+        1 SNOTE @N1@
+        0 @N1@ SNOTE The Ash family kept the mill.
+        1 SOUR @S3@
+        0 @S1@ SOUR
+        1 TITL Mills of the Valley
+        0 @S2@ SOUR
+        1 TITL Town Register
+        0 @S3@ SOUR
+        1 TITL Family Bible
+        0 TRLR
+        """;
+
+    static ApplyResult RunOn(string document, string ops) =>
+        ChangesetApplier.Run(Encoding.UTF8.GetBytes(document), Changeset.Parse($$"""{ "items": [ { "item": 1, "ops": [ {{ops}} ] } ] }"""), [1], dryRun: false);
+
+    static GedDocument AppliedTo(string document, string ops)
+    {
+        var result = RunOn(document, ops);
+        Assert.True(result.Success, string.Join("; ", result.Errors));
+        return Ged70Parser.Read(new MemoryStream(result.OutputBytes!));
+    }
+
+    static string[] Tags(GedRecord structure) => [.. structure.Children.Select(c => $"{c.Tag} {c.Value}")];
+
+    [Fact]
+    public void Fact_DeletesTheNoteUnderTheName_WithItsCitations_AndLeavesTheNamesOwnCitationAndThePersonsNote()
+    {
+        var doc = AppliedTo(NameAndSharedNotes,
+            """{ "op": "deleteNote", "record": "@I1@", "fact": "NAME", "note": "He was called Nat.", "deleteUncitedSources": true }""");
+
+        var person = doc.ByXref["@I1@"];
+        Assert.Equal(["SOUR @S2@", "NOTE He signed with a mark."], Tags(person.FirstChild("NAME")!));
+        Assert.Equal("He was called Nat.", person.FirstChild("NOTE")!.FullValue());
+        Assert.False(doc.ByXref.ContainsKey("@S1@"));
+    }
+
+    [Fact]
+    public void WithoutFact_TheNoteUnderTheNameStays()
+    {
+        var doc = AppliedTo(NameAndSharedNotes, """{ "op": "deleteNote", "record": "@I1@", "note": "He was called Nat." }""");
+
+        var person = doc.ByXref["@I1@"];
+        Assert.Null(person.FirstChild("NOTE"));
+        Assert.Equal(3, person.FirstChild("NAME")!.Children.Count);
+    }
+
+    [Fact]
+    public void Fact_TwoNotesWithTheText_AreRefused_AndANoteNoFactHoldsIsANoOp()
+    {
+        var twice = RunOn(NameAndSharedNotes.Replace("He signed with a mark.", "He was called Nat."),
+            """{ "op": "deleteNote", "record": "@I1@", "fact": "NAME", "note": "He was called Nat." }""");
+        var absent = RunOn(NameAndSharedNotes, """{ "op": "deleteNote", "record": "@I1@", "fact": "NAME", "note": "He kept bees." }""");
+
+        Assert.Contains("deleteNote NAME on @I1@: 2 notes under the record's NAME facts have that text", string.Join("; ", twice.Errors));
+        Assert.Null(twice.OutputBytes);
+        Assert.Contains("deleteNote NAME on @I1@: no-op (absent)", absent.Log);
+    }
+
+    [Fact]
+    public void ASharedNote_LosesThePointer_AndStaysWhileAnotherRecordPointsToIt()
+    {
+        var doc = AppliedTo(NameAndSharedNotes,
+            """{ "op": "deleteNote", "record": "@I1@", "note": "The Ash family kept the mill.", "deleteUncitedSources": true }""");
+
+        Assert.Null(doc.ByXref["@I1@"].FirstChild("SNOTE"));
+        Assert.Equal("@N1@", doc.ByXref["@I2@"].FirstChild("SNOTE")!.Value);
+        Assert.True(doc.ByXref.ContainsKey("@N1@"));
+        Assert.True(doc.ByXref.ContainsKey("@S3@"));
+    }
+
+    [Fact]
+    public void ASharedNoteNothingPointsToAnyMore_IsDeleted_WithASourceItLeavesUncited()
+    {
+        var result = RunOn(NameAndSharedNotes, """
+            { "op": "deleteNote", "record": "@I1@", "note": "The Ash family kept the mill.", "deleteUncitedSources": true },
+            { "op": "deleteNote", "record": "@I2@", "note": "The Ash family kept the mill.", "deleteUncitedSources": true }
+            """);
+
+        Assert.True(result.Success, string.Join("; ", result.Errors));
+        var doc = Ged70Parser.Read(new MemoryStream(result.OutputBytes!));
+        Assert.False(doc.ByXref.ContainsKey("@N1@"));
+        Assert.False(doc.ByXref.ContainsKey("@S3@"));
+        Assert.Contains("deleteNote: shared note @N1@ deleted, now pointed to nowhere", result.Log);
+    }
 }

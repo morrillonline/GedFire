@@ -172,6 +172,7 @@ public static class ChangesetApplier
             }
             ApplyFamsBackLinks(state, result.Log);
             ApplyFamcBackLinks(state, result.Log);
+            SharedNotes.DeleteUnused(state, result.Log);
             UncitedSources.Delete(state, result.Log);
         }
         catch (InvalidOperationException ex)

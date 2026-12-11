@@ -594,7 +594,7 @@ a biography note; 2.0
 tightened date, tag, excerpt, grade and sex rules), `finding-file` 5.1 (embeds
 `finding` 5.1 and `record` 1.3; 2.0 refused unknown keys and a mismatched `draft.id`),
 `record` 1.3 (a person takes `deceased` and `minAge`, and `deathYear` is scored, request G51; 1.2 documents `match_record`'s `weak` verdict; 1.1 added optional
-`persons[].xref`), `argument` 1.2 (as `finding` 4.6), `changeset` 4.7 (`text` on `deleteCitation`, which selects the one citation of the source that holds that `DATA.TEXT`, request G60; 4.6: `after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
+`persons[].xref`), `argument` 1.2 (as `finding` 4.6), `changeset` 4.8 (`fact` on `deleteNote`, which names the fact that holds the note, such as a note on the `NAME`, request G64; 4.7: `text` on `deleteCitation`, which selects the one citation of the source that holds that `DATA.TEXT`, request G60; 4.6: `after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
 anchors and an exclusion's `contradiction`; 4.1: a citation takes `findings`, the ids
 of the findings-table entries it was drafted from; 4.0, breaking: `note` always names an
 existing note by its exact text and `text` is always new text, so `createOrUpdateNote`
@@ -620,7 +620,7 @@ legacy shape, including the `schemaVersion` key; 1.1 let `createOrUpdateParent` 
 `deleteCitationPagePart` ops, request G59; 2.2: `stripOnly`, `strippedCitations` and `strippedCharacters`
 for a changeset made only of `deleteCitationText` ops, request G57; 2.1: a `closed` or `notClosed` entry of `pointsPreview`
 repeats the card's `family`; 2.0 dropped `warnings`) and
-`draft-report` 4.7 (embeds `changeset` 4.7, and adds the `also-prints` decision kind, request G60; 4.6 embedded `changeset` 4.6; 4.5 embedded `changeset` 4.5; 4.4: the `merged-citation` decision kind is no
+`draft-report` 4.8 (embeds `changeset` 4.8; 4.7 embedded `changeset` 4.7 and added the `also-prints` decision kind, request G60; 4.6 embedded `changeset` 4.6; 4.5 embedded `changeset` 4.5; 4.4: the `merged-citation` decision kind is no
 longer emitted; 3.0 dropped the `verification-note`
 decision kind). A schema
 document states structure only. `validate_finding` is the full check. In its default
@@ -926,15 +926,21 @@ never inside one, so one note can rest on several findings:
   nowhere. It takes no `text`, `cites`, `replace` or `after`. The reason is
   reported as a `resolved` decision and is never written to the tree. The
   record may be a person or a family.
-- What prints as a note is withdrawn as a note. A citation text on a person's
-  name that the family page prints as a biography paragraph (text marked
-  `Inline: TRUE|`, or any text of a citation of a source marked `NOCITATION`,
-  such as a "Personal note" source) is named by its start like a note. A
-  citation of a `NOCITATION` source is deleted whole (`deleteCitation` with
-  `text`); a real source's citation keeps its source, page and grade and loses
-  only its text (`deleteCitationText`). A start that names several such texts,
-  or both a note and such a text, is refused, listing them.
-- Every such citation text still left on a person the entries write for is
+- What prints as a note is withdrawn as a note. A withdrawal reaches every
+  paragraph the biography area prints, wherever it is held, each named by its
+  start:
+
+  | Where the paragraph is held | What the withdrawal drafts |
+  |---|---|
+  | A note on the person or family | `deleteNote`: the note goes with its citations. |
+  | A shared note the person or family points to | `deleteNote`: the pointer goes, and the shared note itself once nothing in the file points to it. |
+  | A note under the person's name | `deleteNote` with `fact: "NAME"`: the note goes with its citations; the name's own citations stay. |
+  | Text of a citation of a `NOCITATION` source on the name, such as a "Personal note" source | `deleteCitation` with `text`: the citation goes whole. |
+  | Text marked `Inline: TRUE\|` on a real source's citation of the name | `deleteCitationText`: the citation keeps its source, page and grade and loses only its text. |
+
+  A source the removed citations leave cited nowhere is deleted. A start that
+  names several paragraphs is refused, listing them.
+- Every paragraph the name still prints on a person the entries write for is
   reported as an `also-prints` decision, so the author and reviewer see every
   paragraph the page will print.
 - Retracting a biography is a withdrawal of each of its notes; replacing one

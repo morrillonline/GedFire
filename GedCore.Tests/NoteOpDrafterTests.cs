@@ -385,7 +385,7 @@ public class NoteOpDrafterTests
         var draft = DraftPrinted(DraftNote.Withdrawal("@I1@", "Abel", "rewritten"));
 
         Assert.Equal("notes[0].match: \"Abel\" starts 2 paragraphs on @I1@: the note \"Abel kept the mill.\"; " +
-                     "the citation text of @S3@ \"Abel Thorne died in Roxbury.\"; quote more of the one you mean.", Assert.Single(draft.Errors));
+                     "the citation text of @S3@ on the name \"Abel Thorne died in Roxbury.\"; quote more of the one you mean.", Assert.Single(draft.Errors));
     }
 
     [Fact]
@@ -393,8 +393,8 @@ public class NoteOpDrafterTests
     {
         var draft = DraftPrinted(DraftNote.Withdrawal("@I1@", "We", "rewritten"));
 
-        Assert.Equal("notes[0].match: \"We\" starts 2 paragraphs on @I1@: the citation text of @S2@ \"We do not know for sure where Abel was born.\"; " +
-                     "the citation text of @S2@ \"We find that by 1640 Abel became a freeman.\"; quote more of the one you mean.", Assert.Single(draft.Errors));
+        Assert.Equal("notes[0].match: \"We\" starts 2 paragraphs on @I1@: the citation text of @S2@ on the name \"We do not know for sure where Abel was born.\"; " +
+                     "the citation text of @S2@ on the name \"We find that by 1640 Abel became a freeman.\"; quote more of the one you mean.", Assert.Single(draft.Errors));
     }
 
     [Fact]
@@ -403,5 +403,103 @@ public class NoteOpDrafterTests
         var draft = DraftPrinted(DraftNote.Withdrawal("@I1@", "We do not know", "x"), DraftNote.Withdrawal("@I1@", "We do not know", "x"));
 
         Assert.Equal("notes[1].match: @I1@ holds no note that starts \"We do not know\".", Assert.Single(draft.Errors));
+    }
+
+    // ---- notes under the name, and shared notes ----
+
+    const string Freed = "By 1640, Abel became a freeman.";
+    const string CalledAbe = "He was called Abe.";
+    const string Ferry = "The Thornes kept the ferry.";
+
+    const string NameAndSharedNotes = $"""
+        0 HEAD
+        1 GEDC
+        2 VERS 7.0
+        0 @I1@ INDI
+        1 NAME Abel /Thorne/
+        2 SOUR @S1@
+        3 PAGE p. 4
+        2 NOTE {Freed}
+        3 SOUR @S3@
+        4 PAGE p. 9
+        2 NOTE {CalledAbe}
+        1 SEX M
+        1 SNOTE @N1@
+        1 FAMS @F1@
+        0 @I2@ INDI
+        1 NAME Ruth /Thorne/
+        1 FAMC @F1@
+        0 @F1@ FAM
+        1 HUSB @I1@
+        1 CHIL @I2@
+        0 @N1@ SNOTE {Ferry}
+        0 @S1@ SOUR
+        1 TITL Town Book
+        0 @S3@ SOUR
+        1 TITL Roxbury Records
+        0 TRLR
+        """;
+
+    static DraftResult DraftOn(string document, params DraftNote[] notes) =>
+        new ChangesetDrafter(new GedFire.Mcp.ModelDraftLookup(SiteTestSupport.Build70(document))).Draft([], notes: notes);
+
+    static GedDocument AppliedTo(string document, DraftResult draft)
+    {
+        Assert.True(draft.Success, string.Join("; ", draft.Errors));
+        Assert.Empty(GedCore.Contract.ChangesetContract.Check(ChangesetOf(draft)).Errors);
+        var changeset = Changeset.Parse(draft.Changeset!.ToJsonString());
+        var applied = ChangesetApplier.Run(Encoding.UTF8.GetBytes(document), changeset, [.. changeset.Items.Select(i => i.Number)], dryRun: false);
+        Assert.True(applied.Success, string.Join("; ", applied.Errors));
+        return Ged70Parser.Read(new MemoryStream(applied.OutputBytes!));
+    }
+
+    static string PageOf(GedDocument doc) => SiteTestSupport.FamilyPage(SiteTestSupport.Generate(GedFire.Gen.ModelBuilder.Build(doc)));
+
+    [Fact]
+    public void AWithdrawal_ReachesACitedNoteUnderTheName_DeletingItWithItsCitations_AndTheNamesOwnCitationStays()
+    {
+        Assert.Contains(Freed, PageOf(Ged70Parser.Parse(NameAndSharedNotes)));
+
+        var draft = DraftOn(NameAndSharedNotes, DraftNote.Withdrawal("@I1@", "By 1640, Abel", "rewritten"));
+
+        var op = Assert.Single(Ops(draft));
+        Assert.Equal(("deleteNote", "NAME", Freed), (Verb(op), Str(op, "fact"), Str(op, "note")));
+        Assert.True(op.GetProperty("deleteUncitedSources").GetBoolean());
+        Assert.Contains(draft.Decisions, d => d.Kind == "resolved" && d.Detail == $"withdrawn: the note on the name \"{Freed}\" of @I1@, rewritten");
+        Assert.Equal([$"@I1@'s page also prints the note on the name: \"{CalledAbe}\""],
+            draft.Decisions.Where(d => d.Kind == DraftDecisionKinds.AlsoPrints).Select(d => d.Detail));
+
+        var doc = AppliedTo(NameAndSharedNotes, draft);
+        Assert.Equal(["SOUR", "NOTE"], doc.ByXref["@I1@"].FirstChild("NAME")!.Children.Select(c => c.Tag));
+        Assert.False(doc.ByXref.ContainsKey("@S3@"));
+        string page = PageOf(doc);
+        Assert.DoesNotContain("By 1640", page);
+        Assert.Contains(CalledAbe, page);
+    }
+
+    [Fact]
+    public void AWithdrawal_ReachesAnUncitedNoteUnderTheName()
+    {
+        var draft = DraftOn(NameAndSharedNotes, DraftNote.Withdrawal("@I1@", "He was called", "rewritten"));
+
+        Assert.Equal(("deleteNote", "NAME", CalledAbe), (Verb(Ops(draft)[0]), Str(Ops(draft)[0], "fact"), Str(Ops(draft)[0], "note")));
+        string page = PageOf(AppliedTo(NameAndSharedNotes, draft));
+        Assert.DoesNotContain(CalledAbe, page);
+        Assert.Contains(Freed, page);
+    }
+
+    [Fact]
+    public void AWithdrawal_ReachesASharedNote_RemovingThePointerAndTheNoteNothingElsePointsTo()
+    {
+        Assert.Contains(Ferry, PageOf(Ged70Parser.Parse(NameAndSharedNotes)));
+
+        var draft = DraftOn(NameAndSharedNotes, DraftNote.Withdrawal("@I1@", "The Thornes kept", "rewritten"));
+
+        var op = Assert.Single(Ops(draft));
+        Assert.Equal(("deleteNote", null, Ferry), (Verb(op), Str(op, "fact"), Str(op, "note")));
+        var doc = AppliedTo(NameAndSharedNotes, draft);
+        Assert.Null(doc.ByXref["@I1@"].FirstChild("SNOTE"));
+        Assert.False(doc.ByXref.ContainsKey("@N1@"));
+        Assert.DoesNotContain(Ferry, PageOf(doc));
     }
 }

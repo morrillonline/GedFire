@@ -20,7 +20,7 @@ internal static class OpSummary
             "deleteChild" => $"Remove child {Text(op, "child")} from {Text(op, "family")}",
             "deleteParent" => $"Remove the {Text(op, "role")} of {Text(op, "person")}",
             "deleteVital" => $"Withdraw {Text(op, "fact")} on {Text(op, "record")}{MatchOf(op)}",
-            "deleteNote" => $"Delete a note on {Text(op, "record")}: \"{OneLine(Text(op, "note"))}\"",
+            "deleteNote" => $"Delete a note on {(Has(op, "fact") ? $"the {Text(op, "fact")} of " : "")}{Text(op, "record")}: \"{OneLine(Text(op, "note"))}\"",
             _ => $"{kind} on {Text(op, "record") ?? Text(op, "person") ?? Text(op, "xref") ?? "the document"}",
         };
     }

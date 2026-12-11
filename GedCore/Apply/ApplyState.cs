@@ -80,6 +80,12 @@ internal sealed class ApplyState(GedDocument doc)
     public List<string> SourcesToDeleteIfUncited { get; } = [];
 
     /// <summary>
+    /// Shared notes whose pointer an op removed, each with whether the sources it cites go too. They are judged only
+    /// after every op has applied, because another record may still point to one.
+    /// </summary>
+    public List<(string Xref, bool DeleteUncitedSources)> SharedNotesToDeleteIfUnused { get; } = [];
+
+    /// <summary>
     /// SOUR citation node → the field values (PAGE/DATA.TEXT/QUAY) written to
     /// it so far in this run. One citation per source per structure holds by
     /// construction, so two ops that both cite the same source on the same
