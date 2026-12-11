@@ -178,6 +178,9 @@ public static class DraftDecisionKinds
     public const string Resolved = "resolved";
     public const string Open = "open";
 
+    /// <summary>A citation text the page still prints as a paragraph of the biography of a person the draft writes notes for.</summary>
+    public const string AlsoPrints = "also-prints";
+
     public static readonly IReadOnlyList<string> All =
-        [ReusedSource, MintedSource, MintedPerson, MergedCitation, KeptCitation, DroppedSeed, Resolved, Open];
+        [ReusedSource, MintedSource, MintedPerson, MergedCitation, KeptCitation, DroppedSeed, Resolved, Open, AlsoPrints];
 }

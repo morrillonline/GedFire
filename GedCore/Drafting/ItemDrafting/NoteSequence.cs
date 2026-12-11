@@ -65,6 +65,13 @@ internal sealed class NoteSequence(string record, IEnumerable<string> held)
         return _slots[at - 1].Text;
     }
 
+    /// <summary>The held notes that start with <paramref name="start"/>.</summary>
+    public IReadOnlyList<string> HeldStarting(string start)
+    {
+        string wanted = Collapse(start);
+        return [.. _slots.Where(s => s.Held && Collapse(s.Text).StartsWith(wanted, StringComparison.Ordinal)).Select(s => s.Text)];
+    }
+
     /// <summary>The start of a note's text, enough to recognise it in a message.</summary>
     public static string Opening(string text)
     {
@@ -90,5 +97,5 @@ internal sealed class NoteSequence(string record, IEnumerable<string> held)
         return null;
     }
 
-    static string Collapse(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    internal static string Collapse(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }

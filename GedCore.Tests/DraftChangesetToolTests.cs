@@ -459,6 +459,27 @@ public class DraftChangesetToolTests : IDisposable
     }
 
     [Fact]
+    public async Task Media_AloneDraftsAMediaItem_AndAMalformedEntryIsRefusedByPath()
+    {
+        const string media = """
+            [ { "xref": "@NewM1@", "title": "Rugby churchyard",
+                "files": [ { "path": "https://example.org/rugby.jpg", "mediaType": "image/jpeg" } ],
+                "attachTo": [ { "person": "@I1@" } ] } ]
+            """;
+
+        var drafted = Structured(await Tool().HandleAsync(
+            new DraftChangesetArguments(default, default, default, default, default, Media: Arg(media)), CancellationToken.None));
+        var refused = Structured(await Tool().HandleAsync(
+            new DraftChangesetArguments(default, default, default, default, default, Media: Arg("""[ { "xref": "@NewM1@" } ]""")), CancellationToken.None));
+
+        Assert.True(drafted.GetProperty("success").GetBoolean(), drafted.GetRawText());
+        var item = Assert.Single(drafted.GetProperty("changeset").GetProperty("items").EnumerateArray());
+        Assert.Equal("@NewM1@ media: Rugby churchyard", item.GetProperty("target").GetString());
+        Assert.Equal("createOrUpdateMedia", Assert.Single(item.GetProperty("ops").EnumerateArray()).GetProperty("op").GetString());
+        Assert.StartsWith("media[0].files is required", Assert.Single(refused.GetProperty("errors").EnumerateArray()).GetString());
+    }
+
+    [Fact]
     public async Task NotesAndNotesPathTogether_AreRefused()
     {
         var result = await Tool().HandleAsync(

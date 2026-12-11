@@ -11,11 +11,15 @@ internal sealed record NoteOp(string Record, JsonObject Op);
 /// Drafts a biography's note entries in order: each text entry is one biography note with exactly the author's text and only
 /// its own cites; a replacement drops the old note's citations and keeps its place; a withdrawal deletes the note with its
 /// citations. A source left cited nowhere goes too. Each note an entry names by the start of its text is written into the op
-/// as its exact full text, so the reviewer sees the whole note and apply matches exact text.
+/// as its exact full text, so the reviewer sees the whole note and apply matches exact text. A withdrawal also reaches a
+/// citation text the page prints as a paragraph, and every such text left on a person the entries write for is reported.
 /// </summary>
 internal sealed class NoteOpDrafter(CitationBuilder citations, IRecordHistory history)
 {
+    const string NameTag = "NAME";
+
     readonly Dictionary<string, NoteSequence> _sequences = new(StringComparer.Ordinal);
+    readonly Dictionary<string, PrintedTextSet> _printed = new(StringComparer.Ordinal);
 
     public IReadOnlyList<NoteOp> Draft(IReadOnlyList<DraftNote> notes, List<DraftDecision> decisions, List<string> errors)
     {
@@ -29,6 +33,7 @@ internal sealed class NoteOpDrafter(CitationBuilder citations, IRecordHistory hi
                 : Written(note, sequence, $"notes[{n}]", decisions, errors);
             if (op is not null) ops.Add(new NoteOp(note.Record, op));
         }
+        decisions.AddRange(StillPrinted(notes));
         return ops;
     }
 
@@ -39,7 +44,65 @@ internal sealed class NoteOpDrafter(CitationBuilder citations, IRecordHistory hi
         return sequence;
     }
 
-    static JsonObject? Withdrawal(DraftNote note, NoteSequence sequence, string path, List<DraftDecision> decisions, List<string> errors)
+    PrintedTextSet PrintedOn(string record)
+    {
+        if (!_printed.TryGetValue(record, out var printed))
+            _printed[record] = printed = new PrintedTextSet(Placeholder.IsPlaceholder(record) ? [] : history.CitationTextsOn(record));
+        return printed;
+    }
+
+    // What prints as a note is withdrawn as a note: the start names one held note or one printed citation text.
+    JsonObject? Withdrawal(DraftNote note, NoteSequence sequence, string path, List<DraftDecision> decisions, List<string> errors)
+    {
+        var printed = PrintedOn(note.Record);
+        var texts = printed.Starting(note.Match!);
+        if (texts.Count == 0) return NoteWithdrawal(note, sequence, path, decisions, errors);
+
+        var heldNotes = sequence.HeldStarting(note.Match!);
+        string wanted = NoteSequence.Collapse(note.Match!);
+        var wholeTexts = texts.Where(t => NoteSequence.Collapse(t.Text) == wanted).ToList();
+        bool wholeNote = heldNotes.Any(n => NoteSequence.Collapse(n) == wanted);
+        if (wholeNote && wholeTexts.Count == 0) return NoteWithdrawal(note, sequence, path, decisions, errors);
+
+        var chosen = wholeTexts.Count == 1 && !wholeNote ? wholeTexts[0]
+            : texts.Count == 1 && heldNotes.Count == 0 ? texts[0]
+            : null;
+        if (chosen is null)
+        {
+            var named = heldNotes.Select(n => $"the note \"{NoteSequence.Opening(n)}\"")
+                .Concat(texts.Select(t => $"the citation text of {t.Source} \"{NoteSequence.Opening(t.Text)}\""));
+            errors.Add($"{path}.match: \"{note.Match}\" starts {heldNotes.Count + texts.Count} paragraphs on {note.Record}: " +
+                       $"{string.Join("; ", named)}; quote more of the one you mean.");
+            return null;
+        }
+
+        printed.Remove(chosen);
+        decisions.Add(new DraftDecision(DraftDecisionKinds.Resolved,
+            $"withdrawn: the citation text \"{NoteSequence.Opening(chosen.Text)}\" of {chosen.Source} on the name of {note.Record}, {note.Withdraw}", []));
+        return CitationTextWithdrawal(note.Record, chosen);
+    }
+
+    // A citation that exists only to carry its text goes whole; a real source's citation keeps its source and loses its text.
+    static JsonObject CitationTextWithdrawal(string record, PrintedCitationText text)
+    {
+        var op = new JsonObject
+        {
+            ["op"] = text.PersonalNote ? "deleteCitation" : "deleteCitationText",
+            ["record"] = record, ["fact"] = NameTag, ["source"] = text.Source,
+        };
+        if (text.Page is not null) op["page"] = text.Page;
+        if (text.Quay is { } quay) op["quay"] = quay;
+        op["text"] = text.HeldText;
+        return op;
+    }
+
+    IEnumerable<DraftDecision> StillPrinted(IReadOnlyList<DraftNote> notes) =>
+        from record in notes.Select(n => n.Record).Distinct(StringComparer.Ordinal)
+        from text in PrintedOn(record).Remaining
+        select new DraftDecision(DraftDecisionKinds.AlsoPrints,
+            $"{record}'s page also prints the citation text of {text.Source} on the name: \"{NoteSequence.Opening(text.Text)}\"", []);
+
+    static JsonObject? NoteWithdrawal(DraftNote note, NoteSequence sequence, string path, List<DraftDecision> decisions, List<string> errors)
     {
         if (sequence.FindHeld(note.Match!, out string? problem) is not { } index)
         {

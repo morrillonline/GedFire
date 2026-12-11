@@ -252,7 +252,10 @@ writes the GEDCOM. The work runs in four steps:
    the tree. A person's biography is given beside the findings as notes the
    author writes, each citing the findings that support it; a note can be
    placed after another, rewritten, or retracted by quoting the start of its
-   text. When validation finds a defect, fix the finding and draft again.
+   text, and a citation text the page prints as a paragraph is retracted the
+   same way. Media entries create, update and link media objects and mark an
+   image as its person's portrait. When validation finds a defect, fix the
+   finding and draft again.
 3. **Package it for review.** Run `validate_changeset` and
    `check_plausibility`, both of which accept `after`, the changesets approved
    ahead of this one. Give `check_plausibility` the finding files as
@@ -262,6 +265,9 @@ writes the GEDCOM. The work runs in four steps:
 4. **Apply what review accepts.** `apply_changeset` validates and verifies the
    selected items again before writing. `gedfire generate` then publishes
    family pages showing every fact a changeset can write, with its citations.
+   An image whose medium is `_PORTRAIT` shows on its person's card; every other
+   media object prints in the biography section, a landscape image at its full
+   width and a tall one narrower and centered.
 
 Source and information classes cap a citation's grade; they do not prove a
 claim. The [drafting reference](docs/mcp-reference.md#drafting-a-changeset)
@@ -270,7 +276,7 @@ covers QUAY ceilings, name corrections, and the full contract.
 | Tool | Purpose |
 |---|---|
 | `validate_finding` | Check finding files for shape, readiness, and xref bindings without drafting, with the evidence warnings a finding alone decides. |
-| `draft_changeset` | Compile findings and biography notes into cited changesets and report unresolved decisions. |
+| `draft_changeset` | Compile findings, biography notes and media into cited changesets and report unresolved decisions. |
 | `draft_package` | Write a review proposal from finished changesets. |
 | `validate_changeset` | Preview selected edits, optionally after earlier changesets, and enforce policy. |
 | `check_plausibility` | Report chronological and biological issues the edits would introduce, and check each write against the text and records it cites (pass `findingPaths`), optionally after earlier changesets. |

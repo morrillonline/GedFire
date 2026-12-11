@@ -13,6 +13,26 @@ public class ConformanceCheckerTests
 {
     private static GedDocument Parse(string ged) => Ged70Parser.Parse(ged.Replace("\r\n", "\n"));
 
+    [Fact]
+    public void APortraitMediumExtension_IsNotFlagged()
+    {
+        var doc = Parse("""
+            0 HEAD
+            1 GEDC
+            2 VERS 7.0
+            0 @I1@ INDI
+            1 NAME Asa /Thorne/
+            1 OBJE @M1@
+            0 @M1@ OBJE
+            1 FILE media/asa.jpg
+            2 FORM image/jpeg
+            3 MEDI _PORTRAIT
+            0 TRLR
+            """);
+
+        Assert.Empty(ConformanceChecker.Check(doc));
+    }
+
     private static GedDiagnostic Single(GedDocument doc, string code)
     {
         var diags = ConformanceChecker.Check(doc);

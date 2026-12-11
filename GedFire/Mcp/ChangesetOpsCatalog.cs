@@ -154,7 +154,9 @@ public static class ChangesetOpsCatalog
             "Remove one source's citation from a fact, from a note (named by its exact text via \"note\"), or — with " +
             "\"recordLevel\": true, on a family record — from the family's own citations; name exactly one of the three. " +
             "When the structure cites the source on several pages, \"page\" says which; when it cites one page at several " +
-            "grades, \"quay\" too. Source \"@VOID@\" with \"commentary\" " +
+            "grades, \"quay\" too. \"text\", the citation's DATA.TEXT exactly as held, selects the one citation of the source " +
+            "that holds it, sought across every fact the selector matches; a text two selected citations hold is refused. " +
+            "Source \"@VOID@\" with \"commentary\" " +
             "(its exact text) removes that commentary. Absent structure or absent citation → no-op.",
             """{ "op": "deleteCitation", "record": "@I2@", "fact": "BIRT", "source": "@S1@" }"""),
         new("deleteCitationText", "delete", "CitationText",
@@ -202,11 +204,13 @@ public static class ChangesetOpsCatalog
             """{ "op": "deleteNote", "record": "@I4@", "note": "Superseded by the 1870 death certificate." }"""),
         new("createOrUpdateMedia", "createOrUpdate", "Media",
             "Create or update an OBJE record (one or more files) and optionally attach it to people/families. Keyed by " +
-            "\"xref\" when given, otherwise by the exact set of \"files\" paths.",
+            "\"xref\" when given, otherwise by the exact set of \"files\" paths. On the family page an image file whose " +
+            "\"medium\" is \"_PORTRAIT\" is its person's portrait, small on their card; every other media object prints " +
+            "in the biography section (a landscape image at its full width, a tall one narrower and centered), with its person's biography or, for a family's, after the couple's.",
             """
             { "op": "createOrUpdateMedia",
-              "files": [ { "path": "photos/mercy-ash.jpg", "mediaType": "image/jpeg", "title": "Portrait, c. 1855" } ],
-              "attachTo": [ { "person": "@I2@", "portrait": true } ] }
+              "files": [ { "path": "photos/mercy-ash.jpg", "mediaType": "image/jpeg", "medium": "_PORTRAIT", "title": "Portrait, c. 1855" } ],
+              "attachTo": [ { "person": "@I2@" } ] }
             """),
         new("deleteMedia", "delete", "Media",
             "Remove an OBJE record and every link to it across the file. Absent → no-op.",

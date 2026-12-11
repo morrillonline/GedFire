@@ -57,6 +57,7 @@ internal sealed class NoteParser(PendingReferences pending, SourceRefParser sour
         foreach (var sref in citations)
         {
             sref.IsNote = true;
+            sref.OnNameNote = true;
             sref.DataText = prose;
             prose = "";   // prose renders once; extra citations footnote only
             indi.NameSources.Add(sref);

@@ -62,7 +62,11 @@ public sealed class DraftChangesetTool
         "commentaryOnly with commentary to add only a comment citing no source (SOUR @VOID@) to a fact already held, with no quay, " +
         "replaceHeld (a reason) to write over the record's value, or withdraw (a reason) to delete it. A spouse, child or parent " +
         "relation takes cites and commentary the same way, on its family's citations, and commentaryOnly on a link the tree " +
-        "already holds. A record's date gives " +
+        "already holds. Media are given as media entries (media or mediaPath), each drafted as one createOrUpdateMedia op in an " +
+        "item of its own: a new object (a @New<token>@ xref, or none, with its files) or an existing one by xref, whose held files are " +
+        "restated when files is omitted; attachTo links it to people and families; title sets its title; portrait true marks its " +
+        "images MEDI _PORTRAIT, the one image the family page shows on the person's card, and false clears the mark (every other " +
+        "media object prints in the biography section, a landscape image at its full width and a tall one narrower and centered). A record's date gives " +
         "way to a finding's date or bound that contradicts it only when uncited or every citation is graded below the finding; " +
         "a citation without a QUAY holds it. Otherwise the record's date is kept and an open decision names it, its citations " +
         "(source and page) and the finding's conflicting date, so you can write a conflict note or pass replaceHeld; a more " +
@@ -91,7 +95,7 @@ public sealed class DraftChangesetTool
             "findings": {
               "type": "array",
               "minItems": 1,
-              "description": "The findings to compile; required unless inputPath, findingPaths, notes or notesPath is given. Unrecognized fields are rejected.",
+              "description": "The findings to compile; required unless inputPath, findingPaths, notes, notesPath, media or mediaPath is given. Unrecognized fields are rejected.",
               "items": {}
             },
             "inputPath": {
@@ -116,6 +120,17 @@ public sealed class DraftChangesetTool
                             "minLength": 1,
                             "pattern": "\\S",
                             "description": "Path to a JSON file holding {\"notes\": [...]}, the same array as notes. A note may cite a finding staged as <id>.json beside this file, which is cited and not drafted. Give notes or notesPath, not both."
+            },
+            "media": {
+              "type": "array",
+              "description": "Media objects to create or update, link to people and families, and mark or unmark as a portrait, each drafted as a createOrUpdateMedia op in an item of its own. Give media or mediaPath, not both.",
+              "items": {}
+            },
+            "mediaPath": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S",
+              "description": "Path to a JSON file holding {\"media\": [...]}, the same array as media. Give media or mediaPath, not both."
             },
             "outPath": {
               "type": "string",
@@ -143,6 +158,7 @@ public sealed class DraftChangesetTool
         {
             schema["properties"]!["findings"]!["items"] = JsonNode.Parse(FindingSchemas.FindingJson);
             schema["properties"]!["notes"]!["items"] = JsonNode.Parse(FindingSchemas.NoteEntryJson);
+            schema["properties"]!["media"]!["items"] = JsonNode.Parse(FindingSchemas.MediaEntryJson);
         });
 
     public const string OutputSchemaJson = """
@@ -161,7 +177,7 @@ public sealed class DraftChangesetTool
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                  "kind": { "type": "string", "enum": ["reused-source", "minted-source", "minted-person", "merged-citation", "kept-citation", "dropped-seed", "resolved", "open"] },
+                  "kind": { "type": "string", "enum": ["reused-source", "minted-source", "minted-person", "merged-citation", "kept-citation", "dropped-seed", "resolved", "open", "also-prints"] },
                   "detail": { "type": "string" },
                   "findings": { "type": "array", "items": { "type": "string" } }
                 },
@@ -211,11 +227,12 @@ public sealed class DraftChangesetTool
     Task<CallToolResult> InvokeAsync(
         JsonElement? findings = null, JsonElement? inputPath = null, JsonElement? findingPaths = null,
         JsonElement? outPath = null, JsonElement? overwrite = null, JsonElement? reportPath = null,
-        JsonElement? verbose = null, JsonElement? notes = null, JsonElement? notesPath = null, CancellationToken cancellationToken = default)
+        JsonElement? verbose = null, JsonElement? notes = null, JsonElement? notesPath = null,
+        JsonElement? media = null, JsonElement? mediaPath = null, CancellationToken cancellationToken = default)
         => HandleAsync(
             new DraftChangesetArguments(
                 findings ?? default, inputPath ?? default, findingPaths ?? default, outPath ?? default, overwrite ?? default,
-                reportPath ?? default, verbose ?? default, notes ?? default, notesPath ?? default),
+                reportPath ?? default, verbose ?? default, notes ?? default, notesPath ?? default, media ?? default, mediaPath ?? default),
             cancellationToken);
 
     public Task<CallToolResult> HandleAsync(JsonElement findings, JsonElement outPath, JsonElement overwrite, CancellationToken cancellationToken) =>
@@ -247,13 +264,16 @@ public sealed class DraftChangesetTool
         if (error is not null) return CallToolResults.Error(error);
         var notes = ReadNotes(arguments, input, out error);
         if (error is not null) return CallToolResults.Error(error);
-        var inputErrors = input.Errors.Concat(notes.Errors).ToList();
+        if (!ArgumentFile.TryResolve(arguments.Media, "media", arguments.MediaPath, "mediaPath", out var mediaElement, out error))
+            return CallToolResults.Error(error!);
+        var media = DraftFindingReader.ReadMedia(mediaElement);
+        var inputErrors = input.Errors.Concat(notes.Errors).Concat(media.Errors).ToList();
         if (inputErrors.Count > 0)
             return Respond(new DraftResult(null, [], inputErrors), null, report);
 
         var snapshot = await _session.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
         var draft = new ChangesetDrafter(new ModelDraftLookup(snapshot.Model), _policy)
-            .Draft(input.Findings, [.. input.Cited, .. notes.Cited], notes.Notes);
+            .Draft(input.Findings, [.. input.Cited, .. notes.Cited], notes.Notes, media.Media);
         if (input.Files.Count > 0) draft = draft with { Errors = FindingFileLoader.NameFiles(draft.Errors, input.Files) };
 
         string? writtenTo = null;
@@ -293,7 +313,8 @@ public sealed class DraftChangesetTool
 
         if (!ArgumentFile.TryResolve(arguments.Findings, "findings", arguments.InputPath, "inputPath", out var findings, out error))
             return new FindingInput([], [], []);
-        if (!Given(findings) && (Given(arguments.Notes) || Given(arguments.NotesPath))) return new FindingInput([], [], []);
+        if (!Given(findings) && (Given(arguments.Notes) || Given(arguments.NotesPath) || Given(arguments.Media) || Given(arguments.MediaPath)))
+            return new FindingInput([], [], []);
         var (read, readErrors) = DraftFindingReader.Read(findings);
         return new FindingInput(read, readErrors, []);
     }
@@ -340,7 +361,8 @@ public sealed class DraftChangesetTool
 
 public sealed record DraftChangesetArguments(
     JsonElement Findings, JsonElement InputPath, JsonElement FindingPaths, JsonElement OutPath, JsonElement Overwrite,
-    JsonElement ReportPath = default, JsonElement Verbose = default, JsonElement Notes = default, JsonElement NotesPath = default);
+    JsonElement ReportPath = default, JsonElement Verbose = default, JsonElement Notes = default, JsonElement NotesPath = default,
+    JsonElement Media = default, JsonElement MediaPath = default);
 
 public sealed record DraftChangesetResult(
     bool Success, JsonObject? Changeset, IReadOnlyList<DraftDecision> Decisions, IReadOnlyList<string> Errors, string? WrittenTo)

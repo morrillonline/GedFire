@@ -46,6 +46,7 @@ internal sealed class SourceRefParser(PendingReferences pending)
         var text = sourRec.FirstChild("DATA")?.FirstChild("TEXT")?.FullValue() ?? "";
         if (text.Length == 0) return;
 
+        sref.HeldText = text;
         sref.DataText = FtmCitationText.ParsePropertyList(text, out bool inline, out bool noCitation, out string shortCitation);
         if (inline) sref.IsNote = true;
         if (noCitation) sref.NoCitation = true;

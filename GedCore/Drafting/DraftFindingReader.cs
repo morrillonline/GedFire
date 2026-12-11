@@ -5,7 +5,7 @@ using GedCore.Apply;
 namespace GedCore.Drafting;
 
 /// <summary>Strict reader for the findings a draft is compiled from; every rejection names the field by path.</summary>
-public sealed class DraftFindingReader
+public sealed partial class DraftFindingReader
 {
     static readonly string[] SourceClasses = ["original", "image copy", "derivative", "authored", "user-contributed"];
     static readonly string[] InformationClasses = ["primary", "secondary", "undetermined"];

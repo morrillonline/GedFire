@@ -33,7 +33,19 @@ public interface IRecordHistory
 
     /// <summary>The text of every note already on a record.</summary>
     IReadOnlyList<string> NotesOn(string record);
+
+    /// <summary>The citation texts on a person's name that the family page prints as biography paragraphs, in page order.</summary>
+    IReadOnlyList<PrintedCitationText> CitationTextsOn(string record) => [];
 }
+
+/// <summary>
+/// A citation text on a person's name that the family page prints as a paragraph of the biography: text marked to print
+/// inline, or any text of a citation of a source marked NOCITATION, such as the Personal note.
+/// </summary>
+/// <param name="HeldText">The citation's DATA.TEXT exactly as held, markers included.</param>
+/// <param name="Text">The paragraph as the page prints it.</param>
+/// <param name="PersonalNote">The cited source is marked NOCITATION: the citation exists only to carry the text.</param>
+public sealed record PrintedCitationText(string Source, string? Page, int? Quay, string HeldText, string Text, bool PersonalNote);
 
 /// <summary>What the document says about families: who is a child of one, and which families a couple share.</summary>
 public interface IFamilyRecords
@@ -66,7 +78,13 @@ public interface IDraftLookup : ISourceCatalog, IPersonNames, IRecordHistory, IF
 {
     /// <summary>Whether the document holds a record with this xref; null when the lookup cannot say.</summary>
     bool? HasRecord(string xref) => null;
+
+    /// <summary>The media object with this xref, or null when the document holds none or the lookup cannot say.</summary>
+    ExistingMedia? MediaRecord(string xref) => null;
 }
+
+/// <summary>A media object the document holds: its own title and its files, each path unescaped as an op names it.</summary>
+public sealed record ExistingMedia(string? Title, IReadOnlyList<DraftMediaFile> Files);
 
 /// <summary>One fact instance the document already holds, with the citations on it.</summary>
 public sealed record ExistingFact(string? Date, string? Place, IReadOnlyList<ExistingCitation> Citations);

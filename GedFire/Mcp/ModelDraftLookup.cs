@@ -1,3 +1,4 @@
+using GedCore;
 using GedCore.Apply;
 using GedCore.Drafting;
 using GedFire.Gen;
@@ -27,7 +28,13 @@ public sealed class ModelDraftLookup(GedModel model) : IDraftLookup
     public bool HasPerson(string xref) => model.Individuals.ContainsKey(xref);
 
     public bool? HasRecord(string xref) =>
-        model.Individuals.ContainsKey(xref) || model.Families.ContainsKey(xref) || model.Sources.ContainsKey(xref);
+        model.Individuals.ContainsKey(xref) || model.Families.ContainsKey(xref) || model.Sources.ContainsKey(xref) || model.Media.ContainsKey(xref);
+
+    public ExistingMedia? MediaRecord(string xref) =>
+        model.Media.TryGetValue(xref, out var media)
+            ? new ExistingMedia(media.Title, [.. media.Files.Select(f =>
+                new DraftMediaFile(MediaPaths.UnescapeFilePath(f.Path), f.MediaType, f.Medium, f.Title))])
+            : null;
 
     public bool? IsFamily(string xref) => model.Families.ContainsKey(xref);
 
@@ -47,6 +54,20 @@ public sealed class ModelDraftLookup(GedModel model) : IDraftLookup
         model.Individuals.TryGetValue(record, out var person) ? [.. person.NarrativeNotes.Select(n => n.Text)]
         : model.Families.TryGetValue(record, out var family) ? [.. family.NarrativeNotes.Select(n => n.Text)]
         : [];
+
+    public IReadOnlyList<PrintedCitationText> CitationTextsOn(string record) =>
+        model.Individuals.TryGetValue(record, out var person)
+            ? [.. person.NameSources
+                .Where(s => s.IsNote && !s.OnNameNote && s.GlobalSource is not null && s.DataText.Trim().Length > 0)
+                .Select(s => new PrintedCitationText(
+                    s.GlobalSource!.Xref, NullIfEmpty(s.Page), s.Quay, s.HeldText, s.DataText.Trim(), IsNoCitation(s.GlobalSource)))]
+            : [];
+
+    static bool IsNoCitation(GedSourceRecord source)
+    {
+        FtmCitationText.ParseSourceNote(source.NoteRaw, out bool noCitation, out _);
+        return noCitation;
+    }
 
     public bool? IsChildOf(string child, string family) =>
         model.Families.TryGetValue(family, out var fam) && model.Individuals.ContainsKey(child)

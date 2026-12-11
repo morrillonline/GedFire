@@ -35,7 +35,10 @@ public sealed class GedSourceRef
     // From the inline reference itself:
     public string Page     { get; set; } = "";
     public string DataText { get; set; } = "";  // 3 DATA / 4 TEXT, after ParsePropertyList
+    public string HeldText { get; set; } = "";  // 3 DATA / 4 TEXT exactly as held, markers included
     public int?   Quay     { get; set; }        // 3 QUAY, 0-3; null when absent or out of range
+    // A citation of a NOTE under NAME: the note's prose, not this citation's own text, is in DataText.
+    public bool   OnNameNote { get; set; }
     // 3 NOTE: the author's commentary, printed after the source in the footnote.
     public string Commentary { get; set; } = "";
     // SOUR @VOID@: no source is cited, only Commentary; never evidence.
@@ -72,7 +75,12 @@ public sealed class GedEvent
 // One file within a media object (a record may carry several, e.g. multiple
 // scans of the same document). Path is the raw FILE payload — a URL or a
 // percent-escaped relative path.
-public sealed record GedMediaFile(string Path, string MediaType, string? Medium, string? Title);
+public sealed record GedMediaFile(string Path, string MediaType, string? Medium, string? Title)
+{
+    public bool IsImage => MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsPortrait => IsImage && string.Equals(Medium, MediaMedium.Portrait, StringComparison.OrdinalIgnoreCase);
+}
 
 // A record-level multimedia object ("0 @M1@ OBJE"), addressed by pointer from
 // INDI/FAM/event OBJE links.
@@ -81,6 +89,9 @@ public sealed class GedMediaObject
     public string Xref { get; init; } = "";
     public List<GedMediaFile> Files { get; } = [];
     public string? Title { get; set; }        // record-level TITL
+
+    /// <summary>The image marked as a portrait, or null when the object is not one.</summary>
+    public GedMediaFile? PortraitFile => Files.FirstOrDefault(f => f.IsPortrait);
 }
 
 // A CROP region (pixels of the source image); any/all sides may be absent.
@@ -139,9 +150,22 @@ public sealed class GedIndividual
     public GedFamily?       FamChild  { get; set; }
     public List<GedFamily>  FamSpouse { get; } = [];
 
-    // OBJE links in document order; the first is this person's portrait
-    // ('preferred first' rule).
+    // OBJE links in document order. The first whose object holds an image
+    // marked MEDI _PORTRAIT is this person's portrait; the rest print with
+    // their biography.
     public List<GedMediaLink> Media { get; } = [];
+
+    public GedMediaLink? Portrait => Media.FirstOrDefault(l => l.Target.PortraitFile is not null);
+
+    /// <summary>The media that print with this person's biography: every link but the portrait.</summary>
+    public IEnumerable<GedMediaLink> BiographyMedia
+    {
+        get
+        {
+            var portrait = Portrait;
+            return Media.Where(l => !ReferenceEquals(l, portrait));
+        }
+    }
 
     // -----------------------------------------------------------------------
     // Computed display properties (mirror VB Individual members)

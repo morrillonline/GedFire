@@ -3,12 +3,12 @@ using static GedFire.Gen.Html;
 namespace GedFire.Gen;
 
 /// <summary>
-/// Lays out one family's page: print buttons, breadcrumb, title, couple cards, the parents' biographies, children and
-/// gallery, and after the page's sources the family's Register sketch, which only Print Document shows.
+/// Lays out one family's page: print buttons, breadcrumb, title, couple cards, the parents' biographies with their media,
+/// and children, and after the page's sources the family's Register sketch, which only Print Document shows.
 /// </summary>
 internal sealed class FamilyPageWriter(
     ParentCardWriter parents, ParentBiographyWriter biographies, ChildCardWriter children, SourceWriter sources,
-    MediaRenderer media, RegisterWriter register)
+    RegisterWriter register)
 {
     public void Write(GedIndividual anchor, WebPage page, GedFamily fam)
     {
@@ -31,9 +31,6 @@ internal sealed class FamilyPageWriter(
 
         biographies.WriteSection(fam, page);
         children.WriteSection(fam, page);
-
-        // Family/spouse photos not already shown as a parent's portrait.
-        media.WriteGallery(fam, page);
 
         // The sketch numbers its notes apart from the page's, under ids of its own.
         var document = new WebPage { Url = page.Url, NoteIdPrefix = "d", NotesHeading = "Notes" };
