@@ -35,7 +35,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "4.6";
+    public const string SchemaVersion = "4.7";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -156,7 +156,8 @@ public static class ChangesetDialect
             Xref("source", "The cited source's xref to remove, or @VOID@ to remove commentary named by commentary.", required: true),
             Str("page", "Which citation to remove when the fact cites the source on several pages; required only then."),
             new DialectField("quay", DialectType.Integer, "Which citation to remove when the structure cites the source's page at several grades; required only then.") { Minimum = 0, Maximum = 3 },
-            Str("commentary", "With source @VOID@: the exact text of the commentary to remove.")),
+            Str("commentary", "With source @VOID@: the exact text of the commentary to remove."),
+            Str("text", "The citation's DATA.TEXT exactly as held, to remove the one citation of the source that holds it; it is sought across every fact the selector matches. A text two selected citations hold is refused.")),
         OpShape("deleteCitationText",
             Xref("record", "The person or family xref holding the citation.", required: true),
             CitedFact, CitedNote, RecordLevel,
@@ -190,7 +191,7 @@ public static class ChangesetDialect
         OpShape("createOrUpdateMedia",
             Xref("xref", "An existing media object's xref, or a new @New<token>@ placeholder to create one; omit to key by files instead."),
             Str("title", "The OBJE record's own title. On an existing object an empty string removes it."),
-            Objs("files", "mediaFile", "At least one file. A differing list on an existing object replaces it wholesale.", required: true, minItems: 1),
+            Objs("files", "mediaFile", "At least one file. On an existing object, the same paths in the same order update each FILE in place (substructures the op does not name stay); any other differing list replaces the files wholesale.", required: true, minItems: 1),
             Objs("attachTo", "mediaLink", "The people and families to link the object to.")),
         OpShape("deleteMedia",
             Xref("xref", "The media object's xref. Absent is a no-op. Every link to the object is removed with it.", required: true)),
@@ -285,7 +286,7 @@ public static class ChangesetDialect
         [
             Str("path", "The file's path; media/ is prefixed to a relative path that lacks it.", required: true),
             Str("mediaType", "The MIME type, e.g. image/jpeg.", required: true),
-            Str("medium", "The GEDCOM MEDI value, e.g. photo."),
+            Str("medium", "The GEDCOM MEDI value, e.g. photo. _PORTRAIT, an extension value, marks an image as its person's portrait, shown on their card on the family page; every other image prints with the biography, full width when landscape and narrower and centered when tall."),
             Str("title", "The file's own title."),
         ]),
         new("mediaLink", "One person or family a media object is linked to: give person or family.",
@@ -293,7 +294,7 @@ public static class ChangesetDialect
             Xref("person", "A person's xref."),
             Xref("family", "A family's xref."),
             Str("title", "The link's title, overriding the object's. On an existing link an empty string removes it."),
-            new("portrait", DialectType.Boolean, "Move this link first, the generator's portrait slot."),
+            new("portrait", DialectType.Boolean, "Move this link first among the target's media links. The family page's portrait is chosen by medium, not order: an image file whose medium is _PORTRAIT."),
         ]),
         new("mergeFact", "How one conflicting fact is resolved in a merge.",
         [

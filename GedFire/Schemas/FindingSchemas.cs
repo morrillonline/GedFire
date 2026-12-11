@@ -273,6 +273,51 @@ public static class FindingSchemas
         }
         """;
 
+    /// <summary>One draft_changeset media entry: a media object to create or update, its links, and its portrait mark.</summary>
+    public const string MediaEntryJson = """
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "One media object, drafted as a createOrUpdateMedia op in an item of its own. On the family page an image whose medium is _PORTRAIT is its person's portrait, small on their card; every other media object prints in the biography section (a landscape image at its full width, a tall one narrower and centered), a person's with their biography and a family's after the couple's.",
+          "properties": {
+            "xref": { "type": "string", "pattern": "^@[^@]+@$", "description": "An existing media object's xref, or a @New<token>@ placeholder to create one; omit to key a new object by its files." },
+            "title": { "type": "string", "minLength": 1, "description": "The object's own title, printed as its caption when no link title overrides it." },
+            "files": {
+              "type": "array",
+              "minItems": 1,
+              "description": "The object's files, in full. Required for a new object; omitted for an existing one, its held files are restated unchanged, and an existing object whose held path lies outside media/ is refused.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": { "type": "string", "minLength": 1, "description": "The file's path; media/ is prefixed to a relative path that lacks it." },
+                  "mediaType": { "type": "string", "minLength": 1, "description": "The MIME type, e.g. image/jpeg." },
+                  "medium": { "type": "string", "minLength": 1, "description": "The GEDCOM MEDI value, e.g. photo, or _PORTRAIT." },
+                  "title": { "type": "string", "minLength": 1, "description": "The file's own title." }
+                },
+                "required": ["path", "mediaType"]
+              }
+            },
+            "attachTo": {
+              "type": "array",
+              "description": "The people and families to link the object to.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "person": { "type": "string", "pattern": "^@[^@]+@$" },
+                  "family": { "type": "string", "pattern": "^@[^@]+@$" },
+                  "title": { "type": "string", "minLength": 1, "description": "The link's title, overriding the object's." }
+                },
+                "oneOf": [{ "required": ["person"] }, { "required": ["family"] }]
+              }
+            },
+            "portrait": { "type": "boolean", "description": "true marks every image file of the object MEDI _PORTRAIT; false clears that mark. Refused for an object with no image." }
+          },
+          "anyOf": [{ "required": ["files"] }, { "required": ["xref"] }]
+        }
+        """;
+
     /// <summary>match_record's persons: every person the record names.</summary>
     public const string RecordPersonsJson = """
         {

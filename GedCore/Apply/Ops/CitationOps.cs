@@ -139,7 +139,8 @@ public sealed class CreateOrUpdateCitationOp : ChangeOp
 /// Delete for the Citation noun: remove one source's citation from a fact, a
 /// note, or a family record itself. Absent structure or absent citation →
 /// no-op. When the structure cites the source on several pages, "page" says
-/// which citation to remove.
+/// which citation to remove; "text" selects the one that holds that DATA.TEXT,
+/// sought across every fact the selector matches.
 /// </summary>
 public sealed class DeleteCitationOp : ChangeOp
 {
@@ -159,6 +160,9 @@ public sealed class DeleteCitationOp : ChangeOp
     /// <summary>Selects which commentary-only (<see cref="GedRecord.VoidPointer"/>) citation to remove, by its exact text.</summary>
     public string? Commentary { get; init; }
 
+    /// <summary>Selects the citation whose DATA.TEXT is exactly this, as held.</summary>
+    public string? Text { get; init; }
+
     internal static DeleteCitationOp Read(JsonElement el) => new()
     {
         Record = JsonRead.Req(el, "record", "deleteCitation"),
@@ -170,6 +174,7 @@ public sealed class DeleteCitationOp : ChangeOp
         Page = JsonRead.Str(el, "page"),
         Quay = JsonRead.Int(el, "quay"),
         Commentary = JsonRead.Str(el, "commentary"),
+        Text = JsonRead.Str(el, "text"),
     };
 
     private bool RemovesCommentary => Source == GedRecord.VoidPointer;
@@ -189,10 +194,20 @@ public sealed class DeleteCitationOp : ChangeOp
                 : $"{Context}: \"commentary\" selects a {GedRecord.VoidPointer} citation; to remove a source's citation name its page");
             return;
         }
-        if (RemovesCommentary) return;
+        if (RemovesCommentary)
+        {
+            if (Text is not null) errors.Add($"{Context}: a {GedRecord.VoidPointer} citation holds no text; select it by its \"commentary\"");
+            return;
+        }
 
         var target = ctx.Existing(Record);
         if (target is null) return;
+        if (Text is not null)
+        {
+            if (Text.Trim().Length == 0) errors.Add($"{Context}: \"text\" is blank; name the text the citation holds");
+            else if (Holding(target, Source) is { Count: > 1 } holding) errors.Add(AmbiguousText(holding.Count));
+            return;
+        }
         if (Fact is not null && Resolve.Fact(target, Fact, Match) is { Ambiguous: true })
         {
             errors.Add($"{Context}: ambiguous — multiple {Fact} facts match; refine \"match\"");
@@ -208,6 +223,17 @@ public sealed class DeleteCitationOp : ChangeOp
         [.. cited.Where(c => (Page is null || c.FirstChild("PAGE")?.Value == Page)
                              && (Quay is null || c.FirstChild("QUAY")?.Value == Quay.Value.ToString()))];
 
+    // The selected citations, across every structure the address names, that hold the text.
+    private List<GedRecord> Holding(GedRecord target, string source)
+    {
+        string wanted = NodeBuilder.NormalizeText(Text!);
+        return [.. Selected([.. Address.Structures(target).SelectMany(s => Resolve.CitationsOnStructure(s, source))])
+            .Where(c => DeleteCitationTextOp.TextsOf(c).Any(t => t.FullValue() == wanted))];
+    }
+
+    private string AmbiguousText(int count) =>
+        $"{Context}: {count} citations of {Source} hold that text; add \"page\" or \"quay\" to say which to remove";
+
     private string AmbiguousCitation(IReadOnlyList<GedRecord> cited) =>
         $"{Context}: {Source} is cited {cited.Count} times " +
         $"(pages: {CitationReconciler.DescribePages(cited)}); add \"page\", and \"quay\" for a page cited at several grades, to say which to remove";
@@ -222,6 +248,11 @@ public sealed class DeleteCitationOp : ChangeOp
         var record = state.Resolve(Record);
         var source = state.Resolve(Source);
         var target = state.Doc.ByXref[record];
+        if (Text is not null)
+        {
+            RemoveHolding(state, target, source, log);
+            return;
+        }
         var structure = Address.Resolve(target);
         if (RemovesCommentary)
         {
@@ -241,6 +272,21 @@ public sealed class DeleteCitationOp : ChangeOp
             return;
         }
         structure!.Children.Remove(citation);
+        state.Mutated();
+        state.Touch(target);
+        log.Add($"{Context}: removed citation {source}");
+    }
+
+    private void RemoveHolding(ApplyState state, GedRecord target, string source, List<string> log)
+    {
+        var holding = Holding(target, source);
+        if (holding.Count > 1) throw new InvalidOperationException(AmbiguousText(holding.Count));
+        if (holding.Count == 0)
+        {
+            log.Add($"{Context}: no-op (no citation of {source} holds that text)");
+            return;
+        }
+        holding[0].Parent!.Children.Remove(holding[0]);
         state.Mutated();
         state.Touch(target);
         log.Add($"{Context}: removed citation {source}");

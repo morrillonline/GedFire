@@ -591,4 +591,48 @@ public class DraftFindingReaderTests
         Assert.Equal((0, 0), (DraftFindingReader.ReadNotes(default).Notes.Count, DraftFindingReader.ReadNotes(default).Errors.Count));
         Assert.Equal("notes must be an array of note entries.", Assert.Single(ReadNotes("{}").Errors));
     }
+
+    // ---- media entries ----
+
+    static (IReadOnlyList<DraftMedia> Media, IReadOnlyList<string> Errors) ReadMedia(string mediaJson) =>
+        DraftFindingReader.ReadMedia(JsonDocument.Parse(mediaJson).RootElement);
+
+    [Fact]
+    public void AMediaEntry_IsReadWithItsFilesLinksAndPortraitMark()
+    {
+        var (media, errors) = ReadMedia("""
+            [ { "xref": "@NewM1@", "title": "House lots", "portrait": false,
+                "files": [ { "path": "maps/lots.jpg", "mediaType": "image/jpeg", "medium": "map" } ],
+                "attachTo": [ { "family": "@F1@", "title": "Salisbury lots" } ] } ]
+            """);
+
+        Assert.Empty(errors);
+        var entry = Assert.Single(media);
+        Assert.Equal(("@NewM1@", "House lots", false), (entry.Xref, entry.Title, entry.Portrait));
+        Assert.Equal([new DraftMediaFile("maps/lots.jpg", "image/jpeg", "map", null)], entry.Files);
+        Assert.Equal([new DraftMediaLink(null, "@F1@", "Salisbury lots")], entry.AttachTo);
+    }
+
+    [Fact]
+    public void AMediaEntryForAHeldObject_MayOmitItsFiles()
+    {
+        var (media, errors) = ReadMedia("""[ { "xref": "@M3@", "portrait": true } ]""");
+
+        Assert.Empty(errors);
+        Assert.Null(Assert.Single(media).Files);
+    }
+
+    [Theory]
+    [InlineData("\"xref\": \"@NewM1@\"", "media[0].files is required for a new media object")]
+    [InlineData("\"xref\": \"@M3@\"", "media[0] changes nothing")]
+    [InlineData("\"xref\": \"@M3@\", \"files\": []", "media[0].files must hold at least one file")]
+    [InlineData("\"xref\": \"@M3@\", \"attachTo\": [ { \"person\": \"@I1@\", \"family\": \"@F1@\" } ]", "media[0].attachTo[0] links exactly one of person and family")]
+    [InlineData("\"files\": [ { \"path\": \"a.jpg\" } ]", "media[0].files[0].mediaType is required")]
+    [InlineData("\"xref\": \"@M3@\", \"portrait\": \"yes\"", "media[0].portrait must be true or false")]
+    public void AMalformedMediaEntry_IsRefusedByPath(string fields, string error)
+    {
+        var (_, errors) = ReadMedia($"[ {{ {fields} }} ]");
+
+        Assert.StartsWith(error, Assert.Single(errors));
+    }
 }

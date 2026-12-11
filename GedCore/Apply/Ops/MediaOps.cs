@@ -9,14 +9,15 @@ namespace GedCore.Apply;
 /// to people/families. Key: <see cref="Xref"/> when given; otherwise the
 /// exact set of <see cref="Files"/> paths (so re-submitting the same photo
 /// without an xref is still idempotent). Absent → create; present with equal
-/// title and files → no-op; a differing title is replaced and a differing
-/// files list replaces the FILE substructures wholesale — both logged.
+/// title and files → no-op; a differing title is replaced; the same file paths
+/// in the same order with other fields update each FILE in place, and any
+/// other differing files list replaces the FILE substructures wholesale — all logged.
 /// Each <see cref="AttachTo"/> entry upserts a <c>1 OBJE</c> link on the
 /// named person or family — already linked → no-op (title/portrait changes
 /// still apply); not yet linked → attach. <c>portrait: true</c> moves the
-/// link before any other <c>OBJE</c> link already on that target, since the
-/// generator treats an individual's first media link as their portrait
-/// ("preferred first", Subproject H).
+/// link before any other <c>OBJE</c> link already on that target. The family
+/// page's portrait is an image file whose MEDI is <c>_PORTRAIT</c>, not the
+/// first link.
 /// </summary>
 public sealed class CreateOrUpdateMediaOp : ChangeOp
 {
@@ -150,7 +151,11 @@ public sealed class CreateOrUpdateMediaOp : ChangeOp
             media = existing;
             var changes = new List<string>();
             if (Title is not null) UpsertTitle(media, Title, changes);
-            if (!FilesMatch(media)) ReplaceFiles(media, changes);
+            if (!FilesMatch(media))
+            {
+                if (SamePaths(media)) UpdateFiles(media, changes);
+                else ReplaceFiles(media, changes);
+            }
             if (changes.Count > 0) { state.Mutated(); state.Touch(media); }
             log.Add(changes.Count > 0
                 ? $"{Kind} {media.Xref}: updated ({string.Join("; ", changes)})"
@@ -179,6 +184,52 @@ public sealed class CreateOrUpdateMediaOp : ChangeOp
                           Medium: f.FirstChild("FORM")?.FirstChild("MEDI")?.Value,
                           Title: f.FirstChild("TITL")?.FullValue()))
             .SequenceEqual(Files.Select(f => (f.Path, f.MediaType, f.Medium, f.Title)));
+
+    private bool SamePaths(GedRecord media) =>
+        media.ChildrenByTag("FILE").Select(f => MediaPaths.UnescapeFilePath(f.FullValue())).SequenceEqual(Files.Select(f => f.Path));
+
+    /// <summary>
+    /// The same files in the same order with other fields: each FILE is updated in place, so substructures the op does
+    /// not name (a TRAN, a PHRASE) stay.
+    /// </summary>
+    private void UpdateFiles(GedRecord media, List<string> changes)
+    {
+        foreach (var (node, file) in media.ChildrenByTag("FILE").ToList().Zip(Files))
+        {
+            var form = node.FirstChild("FORM");
+            if (form is null) NodeBuilder.Attach(node, form = NodeBuilder.NewNode(node.Level + 1, "FORM", file.MediaType), at: 0);
+            else if (form.Value != file.MediaType)
+            {
+                changes.Add($"FILE {file.Path}: FORM '{form.Value}' \u2192 '{file.MediaType}'");
+                form.SetValue(file.MediaType);
+            }
+            Upsert(form, "MEDI", file.Medium, $"FILE {file.Path}", changes);
+            Upsert(node, "TITL", file.Title, $"FILE {file.Path}", changes);
+        }
+    }
+
+    // Sets, adds or removes one tag under a FILE structure, logging what changed.
+    private static void Upsert(GedRecord parent, string tag, string? value, string context, List<string> changes)
+    {
+        var held = parent.FirstChild(tag);
+        string? was = held?.FullValue();
+        if (was == value) return;
+        if (value is null)
+        {
+            parent.Children.Remove(held!);
+            changes.Add($"{context}: {tag} '{was}' removed");
+        }
+        else if (held is null)
+        {
+            NodeBuilder.Attach(parent, NodeBuilder.NewNode(parent.Level + 1, tag, value));
+            changes.Add($"{context}: {tag} added '{value}'");
+        }
+        else
+        {
+            held.SetValue(value);
+            changes.Add($"{context}: {tag} '{was}' \u2192 '{value}'");
+        }
+    }
 
     /// <summary>
     /// createOrUpdate contract: a differing <c>files</c> list replaces the FILE

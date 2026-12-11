@@ -121,6 +121,26 @@ public class ApplyMediaTests : ApplyTestBase
     }
 
     [Fact]
+    public void Update_SameFilePaths_UpdatesEachFileInPlace_KeepingWhatTheOpDoesNotName()
+    {
+        var lines = BaseLines.ToList();
+        lines.InsertRange(lines.IndexOf("0 TRLR"),
+            ["0 @M00001@ OBJE", "1 FILE media/allen.jpg", "2 FORM image/jpeg", "3 MEDI PHOTO", "2 TITL Allen", "2 TRAN media/allen-small.jpg", "3 FORM image/jpeg"]);
+        WriteFile(lines);
+
+        var result = RunExpectSuccess("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "createOrUpdateMedia", "xref": "@M00001@",
+                "files": [ { "path": "media/allen.jpg", "mediaType": "image/jpeg", "medium": "_PORTRAIT", "title": "Allen" } ] } ] } ] }
+            """);
+
+        var file = Assert.Single(ReadDoc().ByXref["@M00001@"].ChildrenByTag("FILE"));
+        Assert.Equal("_PORTRAIT", file.FirstChild("FORM")!.FirstChild("MEDI")!.Value);
+        Assert.Equal("media/allen-small.jpg", file.FirstChild("TRAN")!.Value);
+        Assert.Contains(result.Log, l => l.Contains("FILE media/allen.jpg: MEDI 'PHOTO' → '_PORTRAIT'"));
+    }
+
+    [Fact]
     public void Portrait_MovesLinkBeforeAnyExistingObjeLink()
     {
         WriteBaseFile();

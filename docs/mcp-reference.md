@@ -439,7 +439,14 @@ and, beside them, at most one form of notes (see [Biography notes](#biography-no
 | `notes` | An array of note entries, in the order they are written. |
 | `notesPath` | A JSON file containing `{"notes": [...]}`. A note may cite a finding staged as `<id>.json` beside it. |
 
-Findings may be left out when notes are given.
+and at most one form of media (see [Media](#media)):
+
+| Input | Content |
+|---|---|
+| `media` | An array of media entries. |
+| `mediaPath` | A JSON file containing `{"media": [...]}`. |
+
+Findings may be left out when notes or media are given.
 
 The compiler rejects unrecognized fields by path. File-based errors name the
 file. A missing `draft` or a non-empty `draftGaps` prevents drafting. A
@@ -587,7 +594,7 @@ a biography note; 2.0
 tightened date, tag, excerpt, grade and sex rules), `finding-file` 5.1 (embeds
 `finding` 5.1 and `record` 1.3; 2.0 refused unknown keys and a mismatched `draft.id`),
 `record` 1.3 (a person takes `deceased` and `minAge`, and `deathYear` is scored, request G51; 1.2 documents `match_record`'s `weak` verdict; 1.1 added optional
-`persons[].xref`), `argument` 1.2 (as `finding` 4.6), `changeset` 4.6 (`after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
+`persons[].xref`), `argument` 1.2 (as `finding` 4.6), `changeset` 4.7 (`text` on `deleteCitation`, which selects the one citation of the source that holds that `DATA.TEXT`, request G60; 4.6: `after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
 anchors and an exclusion's `contradiction`; 4.1: a citation takes `findings`, the ids
 of the findings-table entries it was drafted from; 4.0, breaking: `note` always names an
 existing note by its exact text and `text` is always new text, so `createOrUpdateNote`
@@ -613,7 +620,7 @@ legacy shape, including the `schemaVersion` key; 1.1 let `createOrUpdateParent` 
 `deleteCitationPagePart` ops, request G59; 2.2: `stripOnly`, `strippedCitations` and `strippedCharacters`
 for a changeset made only of `deleteCitationText` ops, request G57; 2.1: a `closed` or `notClosed` entry of `pointsPreview`
 repeats the card's `family`; 2.0 dropped `warnings`) and
-`draft-report` 4.6 (embeds `changeset` 4.6; 4.5 embedded `changeset` 4.5; 4.4: the `merged-citation` decision kind is no
+`draft-report` 4.7 (embeds `changeset` 4.7, and adds the `also-prints` decision kind, request G60; 4.6 embedded `changeset` 4.6; 4.5 embedded `changeset` 4.5; 4.4: the `merged-citation` decision kind is no
 longer emitted; 3.0 dropped the `verification-note`
 decision kind). A schema
 document states structure only. `validate_finding` is the full check. In its default
@@ -919,6 +926,17 @@ never inside one, so one note can rest on several findings:
   nowhere. It takes no `text`, `cites`, `replace` or `after`. The reason is
   reported as a `resolved` decision and is never written to the tree. The
   record may be a person or a family.
+- What prints as a note is withdrawn as a note. A citation text on a person's
+  name that the family page prints as a biography paragraph (text marked
+  `Inline: TRUE|`, or any text of a citation of a source marked `NOCITATION`,
+  such as a "Personal note" source) is named by its start like a note. A
+  citation of a `NOCITATION` source is deleted whole (`deleteCitation` with
+  `text`); a real source's citation keeps its source, page and grade and loses
+  only its text (`deleteCitationText`). A start that names several such texts,
+  or both a note and such a text, is refused, listing them.
+- Every such citation text still left on a person the entries write for is
+  reported as an `also-prints` decision, so the author and reviewer see every
+  paragraph the page will print.
 - Retracting a biography is a withdrawal of each of its notes; replacing one
   is a withdrawal or `replace` of each held note and new entries for the rest.
   A source uncited before the changeset is never deleted.
@@ -926,6 +944,36 @@ never inside one, so one note can rest on several findings:
   of theirs, else an item of their own, `<xref> <name> Biography`.
 - Biography credit is earned as described under [points preview](#points-preview);
   a withdrawal leaves credit already earned unchanged.
+
+### Media
+
+Each entry of `media` (or the `mediaPath` file) is drafted as one
+`createOrUpdateMedia` op in an item of its own, `<xref> media: <title>`:
+
+```json
+{ "xref": "@NewM1@", "title": "Salisbury house lots, 1639",
+  "files": [ { "path": "maps/salisbury-lots.jpg", "mediaType": "image/jpeg" } ],
+  "attachTo": [ { "family": "@F12@" } ] }
+```
+
+- `xref` names an existing media object, or a `@New<token>@` placeholder; a
+  new object may also omit it and be keyed by its files.
+- `files` is required for a new object. For an existing one it may be omitted:
+  its held files are restated unchanged, so only its title, links or portrait
+  mark change. An object whose held path lies outside `media/` is refused, as
+  the op would rewrite that path; give its files in full.
+- `attachTo` links the object to people and families, each with an optional
+  link `title`.
+- `portrait: true` marks every image file of the object `MEDI _PORTRAIT`;
+  `false` clears the mark. A `resolved` decision reports it.
+
+On the family page, an image whose medium is `_PORTRAIT` is its person's
+portrait, small on their card. Every other media object of the couple and their
+family prints in the biography section with its caption beneath: a person's
+after their biography, and the family's after the couple's biographies. An
+image wider than it is tall prints the full width of the section; one at least
+as tall as it is wide prints at 60% of that width, centered. The browser
+decides which when the image loads. Each object prints once.
 
 ### Correcting an existing person's name
 
@@ -1334,7 +1382,11 @@ references resolve to the same allocated xref. Library callers receive
   the citation names the page it corrects with `replacesPage`, such as
   `{"source": "@S1@", "page": "p. 121", "replacesPage": "p. 112"}`; naming a
   page the structure does not cite is an error. `deleteCitation` can select a
-  page, and with `quay` one grade of a page cited at several.
+  page, and with `quay` one grade of a page cited at several. With `text`, the
+  citation's `DATA.TEXT` exactly as held, it removes the one citation of the
+  source that holds that text, sought across every fact the selector matches;
+  a text two selected citations hold is refused, and a text none holds is a
+  no-op.
 - Omit `fact` to edit a family-level citation with `createOrUpdateCitation`
   or `deleteCitation`. Use exact `note` text to address note citations. A
   family's own citations print as footnotes on its family page's title.

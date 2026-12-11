@@ -4,8 +4,8 @@ using static GedCore.Tests.SiteTestSupport;
 namespace GedCore.Tests;
 
 /// <summary>
-/// MediaRenderer, reached through <c>SiteGenerator.Generate</c>: parent-card portraits, the family/spouse
-/// gallery, and missing-file, absolute-URL and path-traversal handling.
+/// MediaRenderer, reached through <c>SiteGenerator.Generate</c>: parent-card portraits, the full-width figures of the
+/// biography section, and missing-file, absolute-URL and path-traversal handling.
 /// </summary>
 public class MediaRendererTests : IDisposable
 {
@@ -36,7 +36,7 @@ public class MediaRendererTests : IDisposable
     }
 
     [Fact]
-    public void NonImageFile_GoesToGalleryAsAnchorNotImg()
+    public void NonImageFile_PrintsWithItsPersonsBiography_AsALinkNotAnImg()
     {
         _dirs.WriteMediaFile("husband.jpg", "jpeg-bytes");
         _dirs.WriteMediaFile("will.pdf", "pdf-bytes");
@@ -44,9 +44,24 @@ public class MediaRendererTests : IDisposable
         GenerateSite(SiteFixtures.MediaGed, _dirs.Options);
 
         string html = _dirs.FamilyHtml();
-        Assert.Contains("class=\"gallery\"", html);
-        Assert.Contains("<a href=\"media/will.pdf\">", html);
+        Assert.Contains("<h3>John Smith</h3>\r\n<figure class=\"bio-media\"><a href=\"media/will.pdf\">Last will</a>", html);
         Assert.DoesNotContain("<img src=\"media/will.pdf\"", html);
+    }
+
+    [Fact]
+    public void AnImageNotMarkedAPortrait_PrintsInTheBiography_FullWidthUnlessTheBrowserFindsItTall_AndNotOnTheCard()
+    {
+        _dirs.WriteMediaFile("husband.jpg", "jpeg-bytes");
+
+        GenerateSite(SiteFixtures.MediaGed.Replace("3 MEDI _PORTRAIT", "3 MEDI map"), _dirs.Options);
+
+        string html = _dirs.FamilyHtml();
+        Assert.DoesNotContain("class=\"portrait\"", html);
+        Assert.Contains("<figure class=\"bio-media\"><img src=\"media/husband.jpg\" alt=\"Wedding &amp; family portrait\"" +
+                        " onload=\"if(this.naturalHeight>=this.naturalWidth)this.parentNode.classList.add('tall')\">" +
+                        "<figcaption>Wedding &amp; family portrait</figcaption></figure>", html);
+        Assert.Contains("figure.bio-media img{display:block;width:100%;height:auto}", html);
+        Assert.Contains("figure.bio-media.tall{width:60%;min-width:min(100%,20em);margin-left:auto;margin-right:auto}", html);
     }
 
     [Fact]
@@ -62,16 +77,16 @@ public class MediaRendererTests : IDisposable
     }
 
     [Fact]
-    public void SharedMediaObject_LinkedFromBothSpousesAndFam_RendersOnceInGallery()
+    public void SharedMediaObject_LinkedFromBothSpousesAndFam_PrintsOnce()
     {
         // A couple photo is typically linked from both spouses (and here the
-        // FAM too): three links, one gallery figure. Each spouse's portrait
-        // slot is taken by their own first link.
+        // FAM too): three links, one figure, with the first partner who links it.
         const string ged = """
             0 @M1@ OBJE
             1 TITL His portrait
             1 FILE him.jpg
             2 FORM image/jpeg
+            3 MEDI _PORTRAIT
             0 @M2@ OBJE
             1 TITL Couple photo
             1 FILE couple.jpg
@@ -105,10 +120,10 @@ public class MediaRendererTests : IDisposable
         GenerateSite(ged, _dirs.Options);
 
         string html = _dirs.FamilyHtml();
-        // Wife's portrait slot renders couple.jpg once; the husband's second
-        // link and the FAM link to the same object add nothing more.
         Assert.Equal(1, Count(html, "src=\"media/couple.jpg\""));
-        Assert.Equal(1, Count(html, "src=\"media/him.jpg\""));
+        Assert.Contains("<h3>John Smith</h3>\r\n<figure class=\"bio-media\"><img src=\"media/couple.jpg\"", html);
+        Assert.DoesNotContain("<h3>Jane Doe</h3>", html);
+        Assert.Contains("<figure class=\"portrait\"><img src=\"media/him.jpg\"", html);
     }
 
     [Fact]
@@ -241,6 +256,6 @@ public class MediaRendererTests : IDisposable
 
         string html = _dirs.FamilyHtml();
         Assert.DoesNotContain("class=\"portrait\"", html);
-        Assert.DoesNotContain("class=\"gallery\"", html);
+        Assert.DoesNotContain("class=\"bio-media\"", html);
     }
 }

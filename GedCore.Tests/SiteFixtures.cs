@@ -251,13 +251,14 @@ internal static class SiteFixtures
         0 TRLR
         """;
 
-    // A husband with a portrait (@M1@) and a second, non-image OBJE (@M2@, which goes to the gallery since it
-    // isn't the first link); a wife with no media; one child so the family page actually gets written.
+    // A husband with a portrait (@M1@, marked MEDI _PORTRAIT) and a non-image OBJE (@M2@, which prints with his
+    // biography); a wife with no media; one child so the family page actually gets written.
     public const string MediaGed = """
         0 @M1@ OBJE
         1 TITL Wedding & family portrait
         1 FILE husband.jpg
         2 FORM image/jpeg
+        3 MEDI _PORTRAIT
         0 @M2@ OBJE
         1 TITL Last will
         1 FILE will.pdf

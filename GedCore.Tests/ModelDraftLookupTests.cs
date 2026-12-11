@@ -177,6 +177,46 @@ public class ModelDraftLookupTests
     }
 
     [Fact]
+    public void CitationTextsOn_ListsTheNameCitationTextsThePagePrints_WithTheirHeldTextAndWhetherTheSourceIsAPersonalNote()
+    {
+        var model = ModelBuilder.Build(GedCore.Ged70.Ged70Parser.Parse("""
+            0 HEAD
+            1 GEDC
+            2 VERS 7.0
+            0 @I1@ INDI
+            1 NAME Abel /Thorne/
+            2 SOUR @S1@
+            3 PAGE p. 4
+            3 DATA
+            4 TEXT A quoted line.
+            2 SOUR @S2@
+            3 DATA
+            4 TEXT He was unsure.
+            2 SOUR @S1@
+            3 PAGE p. 9
+            3 QUAY 2
+            3 DATA
+            4 TEXT Inline: TRUE|He died at sea.
+            2 NOTE He was a Friend.
+            3 SOUR @S1@
+            4 DATA
+            5 TEXT Inline: TRUE|Not printed.
+            0 @S1@ SOUR
+            1 TITL Town Book
+            0 @S2@ SOUR
+            1 TITL Personal note
+            1 NOTE Personal note
+            2 CONT NoCitation: TRUE|
+            0 TRLR
+            """));
+
+        Assert.Equal(
+            [new PrintedCitationText("@S2@", null, null, "He was unsure.", "He was unsure.", true),
+             new PrintedCitationText("@S1@", "p. 9", 2, "Inline: TRUE|He died at sea.", "He died at sea.", false)],
+            new ModelDraftLookup(model).CitationTextsOn("@I1@"));
+    }
+
+    [Fact]
     public void Relatives_AreReadFromTheModelsFamilies()
     {
         var model = new GedModel();

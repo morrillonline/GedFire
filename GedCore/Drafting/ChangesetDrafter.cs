@@ -19,6 +19,7 @@ public sealed record DraftResult(JsonObject? Changeset, IReadOnlyList<DraftDecis
 public sealed class ChangesetDrafter(IDraftLookup lookup, ChangesetPolicy? policy = null)
 {
     const string BiographyCard = "Biography";
+    const string MediaCard = "Media";
 
     /// <summary>The refusals the findings and notes earn before compiling against the document, without compiling them.</summary>
     /// <param name="complete">False for findings still open: a new person nothing links yet, or a finding with nothing to compile, is then not refused.</param>
@@ -54,7 +55,10 @@ public sealed class ChangesetDrafter(IDraftLookup lookup, ChangesetPolicy? polic
     /// The biography's note entries, in the order they are written. Every finding with a biography purpose must be cited by one;
     /// null drafts the findings without their biography, and leaves that unchecked.
     /// </param>
-    public DraftResult Draft(IReadOnlyList<DraftFinding> findings, IReadOnlyList<DraftFinding>? cited = null, IReadOnlyList<DraftNote>? notes = null)
+    /// <param name="media">Media objects to create or update and link, each drafted into an item of its own after the others.</param>
+    public DraftResult Draft(
+        IReadOnlyList<DraftFinding> findings, IReadOnlyList<DraftFinding>? cited = null, IReadOnlyList<DraftNote>? notes = null,
+        IReadOnlyList<DraftMedia>? media = null)
     {
         var decisions = new List<DraftDecision>();
         var citable = new CitableFindings(findings, cited ?? []);
@@ -87,6 +91,10 @@ public sealed class ChangesetDrafter(IDraftLookup lookup, ChangesetPolicy? polic
         var noteDrafter = new NoteOpDrafter(new CitationBuilder(sources, citable), lookup);
         foreach (var noteOp in noteDrafter.Draft(notes, decisions, errors))
             ((JsonArray)ItemFor(noteOp.Record, items)["ops"]!).Add(noteOp.Op);
+
+        foreach (var mediaOp in new MediaOpDrafter(lookup).Draft(media ?? [], decisions, errors))
+            items.Add((new DraftTarget("", MediaCard, null),
+                new JsonObject { ["item"] = items.Count + 1, ["target"] = mediaOp.Label, ["ops"] = new JsonArray(mediaOp.Op) }));
 
         var changeset = new JsonObject();
         if (sources.NewSources.Count > 0) changeset["newSources"] = sources.NewSources;
