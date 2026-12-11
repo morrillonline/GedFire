@@ -4,7 +4,7 @@ using GedCore.Drafting;
 namespace GedFire.Mcp;
 
 // ---------------------------------------------------------------------------
-// The other findings a finding's notes and facts cite, checked with it so a
+// The other findings a finding's facts and relations cite, checked with it so a
 // cite of another finding of the batch (or the file beside it) is judged as
 // draft_changeset judges it. Only the checked finding is drafted; the cited
 // ones lend their records and are checked on their own.

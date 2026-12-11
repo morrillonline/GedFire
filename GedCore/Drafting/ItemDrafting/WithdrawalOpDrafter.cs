@@ -4,7 +4,7 @@ using static GedCore.Drafting.ItemDrafting.DraftOps;
 
 namespace GedCore.Drafting.ItemDrafting;
 
-/// <summary>Drafts the deletion of withdrawn facts and notes. Like a removal, a withdrawal's evidence belongs in a cited note.</summary>
+/// <summary>Drafts the deletion of withdrawn facts. Like a removal, a withdrawal's evidence belongs in a cited note.</summary>
 internal sealed class WithdrawalOpDrafter(IRecordHistory history)
 {
     // A withdrawn fact is deleted with its citations kept in a note.
@@ -41,27 +41,6 @@ internal sealed class WithdrawalOpDrafter(IRecordHistory history)
             decisions.Add(new DraftDecision(DraftDecisionKinds.Resolved,
                 $"withdrawn: {tag} on {record} ({Describe(held[0].Date, held[0].Place, null)}), {reasons}", findingIds));
             yield return Backed(op, findingIds);
-        }
-    }
-
-    // A withdrawn note is deleted only when the record holds that exact text, so a misquoted match drafts nothing.
-    public IEnumerable<JsonObject> NoteWithdrawals(IReadOnlyList<DraftFinding> group, List<DraftDecision> decisions)
-    {
-        var withdrawals = group.SelectMany(f => f.Notes.Where(n => n.IsWithdrawal).Select(n => (Finding: f, Note: n)));
-        foreach (var byNote in withdrawals.GroupBy(w => (w.Note.Record, Text: NodeBuilder.NormalizeText(w.Note.Match!))))
-        {
-            var (record, text) = byNote.Key;
-            List<string> findingIds = [.. byNote.Select(w => w.Finding.Id).Distinct()];
-            if (!history.NotesOn(record).Select(NodeBuilder.NormalizeText).Contains(text, StringComparer.Ordinal))
-            {
-                decisions.Add(new DraftDecision(DraftDecisionKinds.Open,
-                    $"{record} holds no note \"{text}\" to withdraw; match must give the note's exact text, so nothing was drafted for it", findingIds));
-                continue;
-            }
-
-            string reasons = string.Join("; ", byNote.Select(w => w.Note.Withdraw).Distinct());
-            decisions.Add(new DraftDecision(DraftDecisionKinds.Resolved, $"withdrawn: the note \"{text}\" on {record}, {reasons}", findingIds));
-            yield return Backed(new JsonObject { ["op"] = "deleteNote", ["record"] = record, ["note"] = text }, findingIds);
         }
     }
 }

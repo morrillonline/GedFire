@@ -31,7 +31,7 @@ internal static class RelationDraftFixtures
     public static DraftFinding PeopleFinding(
         IReadOnlyList<DraftPerson> people, IReadOnlyList<DraftRelation> relations, IReadOnlyList<DraftFact>? facts = null,
         string id = "F-1") =>
-        new(id, CensusSource, "Hiram Test 40, Mary 35, Ann 8", new DraftTarget("@I1@", "new-spouse", null), facts ?? [], [])
+        new(id, CensusSource, "Hiram Test 40, Mary 35, Ann 8", new DraftTarget("@I1@", "new-spouse", null), facts ?? [])
         { People = people, Relations = relations };
 
     // ---- moving and unlinking a child ----
@@ -82,7 +82,7 @@ internal static class RelationDraftFixtures
     static readonly DraftSource MarriageRecord = new("Marriage record", null, null, "p. 2", null, "original", "primary");
 
     public static DraftFinding MoveFinding(params DraftRelation[] relations) =>
-        new("F-1", MarriageRecord, "Son of George and Helen", new DraftTarget("@I4@", null, null), [], [])
+        new("F-1", MarriageRecord, "Son of George and Helen", new DraftTarget("@I4@", null, null), [])
         {
             Relations = relations,
             People = [],
@@ -139,7 +139,7 @@ internal static class RelationDraftFixtures
     public static ChangesetDrafter PryceDrafter() => new(new ModelDraftLookup(ModelBuilder.Build(Ged70Parser.Parse(PryceDocument))));
 
     public static DraftFinding PryceFinding(string id, DraftRelation relation, DraftSource? source = null) =>
-        new(id, source ?? PryceCensus, "Walter Pryce 52, Edith 30, Owen 12", new DraftTarget("@I1@", "family", null), [], [])
+        new(id, source ?? PryceCensus, "Walter Pryce 52, Edith 30, Owen 12", new DraftTarget("@I1@", "family", null), [])
         { Relations = [relation] };
 
     public static DraftRelation PryceSpouse(int quay = 2) => new(DraftRelation.Spouse, "@I1@", "@I2@", "@F1@", null, null, null, quay);
@@ -169,7 +169,7 @@ internal static class RelationDraftFixtures
 
     public static DraftFinding NewFatherFinding(string fatherName, params string[] notDuplicateOf) =>
         new("F-1", new DraftSource("County Register", null, null, "Entry 41", null, "original", "primary"), "son of Seth",
-            new DraftTarget("@I1@", "new-parent", null), [], [])
+            new DraftTarget("@I1@", "new-parent", null), [])
         {
             People = [new DraftPerson("@NewI1@", fatherName, "M")],
             Relations = [new DraftRelation(DraftRelation.Parent, "@I1@", "@NewI1@", null, "father", null, null, 2) { NotDuplicateOf = notDuplicateOf }],

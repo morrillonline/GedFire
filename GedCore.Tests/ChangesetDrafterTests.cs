@@ -186,10 +186,10 @@ public class ChangesetDrafterTests
     [Fact]
     public void AnAuthorsOwnVerificationNote_IsNotDuplicated()
     {
-        var notes = new[] { new DraftNote("@I1@", "Needs independent verification: the birth is from one index.") };
+        DraftNote[] notes = [new("@I1@", "Needs independent verification: the birth is from one index.") { Cites = [new DraftCite("F-1", 1, null)] }];
 
         var result = new ChangesetDrafter(new FakeLookup()).Draft(
-            [Finding("F-1", Memorial(info: "secondary"), "x", [Fact("BIRT", "1924", null, 1)], notes: notes)]);
+            [Finding("F-1", Memorial(info: "secondary"), "x", [Fact("BIRT", "1924", null, 1)])], notes: notes);
 
         Assert.Single(Ops(result), o => o.GetProperty("op").GetString() == "createOrUpdateNote");
     }
@@ -259,10 +259,7 @@ public class ChangesetDrafterTests
     [Fact]
     public void ARecordTheDocumentLacks_IsRefusedAtEachPlaceItIsNamed()
     {
-        var finding = Finding("F-1", Memorial(), "x", [Fact("DEAT", "1 JAN 1900", null, 2, "@I9@")], xref: "@I8@") with
-        {
-            Notes = [new DraftNote("@I1@", "A note.")],
-        };
+        var finding = Finding("F-1", Memorial(), "x", [Fact("DEAT", "1 JAN 1900", null, 2, "@I9@")], xref: "@I8@");
 
         var result = new ChangesetDrafter(new KnownRecordsLookup("@I1@")).Draft([finding]);
 
@@ -351,10 +348,10 @@ public class ChangesetDrafterTests
     public void AuthorProseTheServersPolicyBans_IsRefused()
     {
         var policy = ChangesetPolicy.Load(new MemoryStream(Encoding.UTF8.GetBytes("""{ "bannedPhrases": ["Both readings are kept"] }""")));
-        var notes = new[] { new DraftNote("@I1@", "Both readings are kept in the record.") };
+        DraftNote[] notes = [new("@I1@", "Both readings are kept in the record.") { Cites = [new DraftCite("F-1", 2, null)] }];
 
         var result = new ChangesetDrafter(new FakeLookup(), policy).Draft(
-            [Finding("F-1", Memorial(), "x", [Fact("DEAT", "1900", null, 2)], notes: notes)]);
+            [Finding("F-1", Memorial(), "x", [Fact("DEAT", "1900", null, 2)])], notes: notes);
 
         Assert.False(result.Success);
         Assert.NotNull(result.Changeset);
@@ -400,7 +397,7 @@ public class ChangesetDrafterTests
         new(id, new DraftSource($"Fictional register {id}", null, null, "page 1", null, "original", "primary"),
             "Joseph Wadleigh married Betty Morrill on 27 October 1779.",
             new DraftTarget("@I20@", null, "Betty Morrill"),
-            [Text("NAME", "Joseph /Wadleigh/", 3, "@I10@"), Fact("MARR", "27 OCT 1779", null, 3, "@F1@")], [])
+            [Text("NAME", "Joseph /Wadleigh/", 3, "@I10@"), Fact("MARR", "27 OCT 1779", null, 3, "@F1@")])
         {
             Relations = [new DraftRelation(DraftRelation.Spouse, "@I20@", "@I10@", "@F1@", null, null, null, 3)],
         };
@@ -595,15 +592,15 @@ public class ChangesetDrafterTests
     // ---- one page cited at several grades ----
 
     static DraftNote Note(string text, int quay, string excerpt) =>
-        new("@I1@", text) { Cites = [new DraftCite(null, quay, excerpt)] };
+        new("@I1@", text) { Cites = [new DraftCite("F-1", quay, excerpt)] };
 
     [Fact]
     public void TwoNotesCitingOnePageAtDifferentGrades_DraftAsTwoNotesThatValidationAccepts()
     {
-        var finding = Finding("F-1", Memorial(), "Born in Salem. Died in Salem.", [],
-            notes: [Note("He was born in Salem.", 2, "Born in Salem."), Note("He died in Salem.", 1, "Died in Salem.")]);
+        var finding = Finding("F-1", Memorial(), "Born in Salem. Died in Salem.", []);
 
-        var drafted = new ChangesetDrafter(new FakeLookup()).Draft(DraftNoteJoiner.Join([finding]));
+        var drafted = new ChangesetDrafter(new FakeLookup()).Draft(
+            [], cited: [finding], notes: [Note("He was born in Salem.", 2, "Born in Salem."), Note("He died in Salem.", 1, "Died in Salem.")]);
 
         Assert.True(drafted.Success, string.Join("; ", drafted.Errors));
         var notes = Ops(drafted).Where(o => o.GetProperty("op").GetString() == "createOrUpdateNote").ToList();
@@ -617,11 +614,11 @@ public class ChangesetDrafterTests
     {
         var note = new DraftNote("@I1@", "He was born and died in Salem.")
         {
-            Cites = [new DraftCite(null, 2, "Born in Salem."), new DraftCite(null, 1, "Died in Salem.")],
+            Cites = [new DraftCite("F-1", 2, "Born in Salem."), new DraftCite("F-1", 1, "Died in Salem.")],
         };
 
         var drafted = new ChangesetDrafter(new FakeLookup()).Draft(
-            [Finding("F-1", Memorial(), "Born in Salem. Died in Salem.", [], notes: [note])]);
+            [], cited: [Finding("F-1", Memorial(), "Born in Salem. Died in Salem.", [])], notes: [note]);
 
         Assert.True(drafted.Success, string.Join("; ", drafted.Errors));
         var citations = Assert.Single(Ops(drafted)).GetProperty("citations").EnumerateArray().ToList();
@@ -674,10 +671,12 @@ public class ChangesetDrafterTests
     [Fact]
     public void ANoteCitingAnUnknownFinding_IsRefused()
     {
-        var finding = Finding("F-1", Source("Register", "p. 2"), "x", [],
-            notes: [new DraftNote("@I1@", "N.") { Cites = [new DraftCite("F-9", 1, null)] }]);
+        DraftNote note = new("@I1@", "N.") { Cites = [new DraftCite("F-9", 1, null)] };
 
-        Assert.Contains("findings[0].notes[0].cites[0].finding \"F-9\" is not a finding of this draft", Assert.Single(Draft(finding).Errors));
+        var result = new ChangesetDrafter(new FakeLookup()).Draft(
+            [Finding("F-1", Source("Register", "p. 2"), "x", [Fact("BIRT", "1800", null)])], notes: [note]);
+
+        Assert.Equal("notes[0].cites[0].finding \"F-9\" is not a finding of this draft, nor a finding file beside it (F-9.json).", Assert.Single(result.Errors));
     }
 
     [Fact]
@@ -696,14 +695,13 @@ public class ChangesetDrafterTests
     {
         var marriage = Finding("F-2", Source("Marriage Returns", "Return 88"), "Hiram Test, aged 42, married Ada Vale.",
             [Fact("MARR", "1842", null) with { Record = "@F1@" }], xref: "@I2@");
-        DraftFinding Citing(string? excerpt) => Finding("F-1", Source("Register", "p. 2"), "x", [],
-            notes: [new DraftNote("@I1@", "N.") { Cites = [new DraftCite("F-2", 1, excerpt)] }]);
+        DraftNote Citing(string? excerpt) => new("@I1@", "N.") { Cites = [new DraftCite("F-2", 1, excerpt)] };
         var drafter = new ChangesetDrafter(new FakeLookup());
 
         Assert.Equal(
-            "findings[0].notes[0].cites[0].quay is 1, but finding \"F-2\".facts[0] cites the same text of finding \"F-2\" at 2; one quoted text carries one grade, so give the differently graded claim its own excerpt.",
-            Assert.Single(drafter.Draft([Citing(null)], cited: [marriage]).Errors));
-        Assert.Empty(drafter.Draft([Citing("aged 42")], cited: [marriage]).Errors);
+            "notes[0].cites[0].quay is 1, but finding \"F-2\".facts[0] cites the same text of finding \"F-2\" at 2; one quoted text carries one grade, so give the differently graded claim its own excerpt.",
+            Assert.Single(drafter.Draft([], cited: [marriage], notes: [Citing(null)]).Errors));
+        Assert.Empty(drafter.Draft([], cited: [marriage], notes: [Citing("aged 42")]).Errors);
     }
 
     [Fact]
@@ -721,22 +719,25 @@ public class ChangesetDrafterTests
     [Fact]
     public void ANoteCitationAboveTheCitedSourcesCeiling_IsRefused()
     {
-        var finding = Finding("F-1", Source("Index", "p. 2", cls: "derivative", info: "secondary"), "x", [],
-            notes: [new DraftNote("@I1@", "N.") { Cites = [new DraftCite(null, 2, null)] }]);
+        var index = Finding("F-1", Source("Index", "p. 2", cls: "derivative", info: "secondary"), "x", []);
+        DraftNote note = new("@I1@", "N.") { Cites = [new DraftCite("F-1", 2, null)] };
 
-        Assert.Contains("findings[0].notes[0].cites[0].quay is 2", Assert.Single(Draft(finding).Errors));
+        Assert.Contains("notes[0].cites[0].quay is 2", Assert.Single(new ChangesetDrafter(new FakeLookup()).Draft([index], notes: [note]).Errors));
     }
 
     [Fact]
-    public void AFindingWithNothingOfItsOwn_IsAllowedWhenANoteCitesIt()
+    public void AFindingWithNothingOfItsOwn_IsOnlyCitedWhenANoteCitesIt()
     {
         var supporting = Finding("F-1", Source("Obituaries", "Star obituary"), "Hiram died 1873.", []);
-        var author = Finding("F-2", Source("Register", "Register p. 2"), "Hiram.",
-            [Fact("BIRT", "1800", null)], notes: [new DraftNote("@I1@", "Two sources.") { Cites = [new DraftCite("F-1", 2, null)] }]);
+        var author = Finding("F-2", Source("Register", "Register p. 2"), "Hiram.", [Fact("BIRT", "1800", null)]);
+        DraftNote note = new("@I1@", "Two sources.") { Cites = [new DraftCite("F-1", 2, null)] };
 
-        var result = Draft(supporting, author);
+        var result = new ChangesetDrafter(new FakeLookup()).Draft([supporting, author], notes: [note]);
 
         Assert.True(result.Success, string.Join("; ", result.Errors));
+        var table = Json(result).GetProperty("findings").EnumerateArray().ToDictionary(f => f.GetProperty("id").GetString()!);
+        Assert.False(table["F-1"].TryGetProperty("item", out _));
+        Assert.Equal(1, table["F-2"].GetProperty("item").GetInt32());
     }
 
     [Fact]
@@ -744,7 +745,7 @@ public class ChangesetDrafterTests
     {
         var result = Draft(Finding("F-1", Source("Obituaries", "Star obituary"), "Hiram died 1873.", []));
 
-        Assert.Contains("findings[0] has no facts, relations or notes", Assert.Single(result.Errors));
+        Assert.Equal("findings[0] has no facts or relations, and no note or fact cites it.", Assert.Single(result.Errors));
     }
 
     [Fact]
@@ -1008,6 +1009,6 @@ public class ChangesetDrafterTests
     {
         var result = new ChangesetDrafter(new FamilyLookup()).Draft([MoveFinding(UnlinkChild("@F1@"))]);
 
-        Assert.DoesNotContain(result.Errors, e => e.Contains("has no facts, relations or notes"));
+        Assert.DoesNotContain(result.Errors, e => e.Contains("has no facts or relations"));
     }
 }

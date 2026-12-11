@@ -3,8 +3,8 @@ using static GedCore.Drafting.ItemDrafting.DraftOps;
 
 namespace GedCore.Drafting.ItemDrafting;
 
-/// <summary>Drafts the citation ops that add evidence to facts and notes the record already holds.</summary>
-internal sealed class CitationOpDrafter(CitationBuilder builder)
+/// <summary>Drafts the citation ops that add evidence to facts the record already holds.</summary>
+internal sealed class CitationOpDrafter
 {
     // Citations added to facts the record already holds, one op per fact instance.
     public IEnumerable<JsonObject> FactCitationOps(List<Asserted> asserted, CitationSet citations)
@@ -27,15 +27,5 @@ internal sealed class CitationOpDrafter(CitationBuilder builder)
             AttachCitations(op, [.. byFact.Select(c => c.Fact.Commentary!.Trim()).Distinct().Select(CommentaryCitation)]);
             yield return Backed(op, byFact.Select(c => c.Finding.Id));
         }
-    }
-
-    public JsonObject NoteOp(DraftNote note, DraftFinding owner, CitationSet citations)
-    {
-        var op = new JsonObject { ["op"] = "createOrUpdateNote", ["record"] = note.Record, ["text"] = note.Text };
-        if (note.Match is not null) op["note"] = note.Match;
-        if (note.Purpose is not null) op["purpose"] = note.Purpose;
-        var cites = citations.WithCommentary(note.Cites.Select(c => (builder.NoteClaim(owner, c).Cite, c.Commentary)));
-        AttachCitations(op, cites);
-        return Backed(op, note.Cites.Select(c => c.Finding ?? owner.Id));
     }
 }

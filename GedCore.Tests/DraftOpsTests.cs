@@ -23,21 +23,6 @@ public class DraftOpsTests
     }
 
     [Fact]
-    public void ANoteCitingNothing_CarriesNeitherCitationsNorFindings()
-    {
-        var finding = Finding("F-1", Memorial(), "x", [Fact("DEAT", "1900", null, 2)], notes: [new DraftNote("@I1@", "A plain note.")]);
-
-        var result = new ChangesetDrafter(new FakeLookup()).Draft([finding]);
-
-        var note = Assert.Single(OpsOf(result, "createOrUpdateNote"));
-        Assert.False(note.TryGetProperty("citations", out _));
-        Assert.False(note.TryGetProperty("findings", out _));
-        var vital = Assert.Single(OpsOf(result, "createOrUpdateVital"));
-        Assert.Equal(["F-1"], vital.GetProperty("findings").EnumerateArray().Select(f => f.GetString()));
-        Assert.Equal(1, vital.GetProperty("citations").GetArrayLength());
-    }
-
-    [Fact]
     public void ConflictingValues_AreDescribedByTheirDateAndPlace_OrPlaceAlone_OrText()
     {
         var dated = new ChangesetDrafter(new FakeLookup()).Draft([

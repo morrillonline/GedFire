@@ -243,7 +243,10 @@ writes the GEDCOM. The work runs in four steps:
    their citations, and leaves disagreements as `open` decisions. A citation
    gives the source, page, grade and commentary; the finding's extract stays
    in the changeset's findings table for the reviewer and is not copied into
-   the tree. When validation finds a defect, fix the finding and draft again.
+   the tree. A person's biography is given beside the findings as notes the
+   author writes, each citing the findings that support it; a note can be
+   placed after another, rewritten, or retracted by quoting the start of its
+   text. When validation finds a defect, fix the finding and draft again.
 3. **Package it for review.** Run `validate_changeset` and
    `check_plausibility`, both of which accept `after`, the changesets approved
    ahead of this one. Give `check_plausibility` the finding files as
@@ -261,7 +264,7 @@ covers QUAY ceilings, name corrections, and the full contract.
 | Tool | Purpose |
 |---|---|
 | `validate_finding` | Check finding files for shape, readiness, and xref bindings without drafting, with the evidence warnings a finding alone decides. |
-| `draft_changeset` | Compile findings into cited changesets and report unresolved decisions. |
+| `draft_changeset` | Compile findings and biography notes into cited changesets and report unresolved decisions. |
 | `draft_package` | Write a review proposal from finished changesets. |
 | `validate_changeset` | Preview selected edits, optionally after earlier changesets, and enforce policy. |
 | `check_plausibility` | Report chronological and biological issues the edits would introduce, and check each write against the text and records it cites (pass `findingPaths`), optionally after earlier changesets. |

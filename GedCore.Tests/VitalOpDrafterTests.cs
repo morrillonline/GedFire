@@ -24,7 +24,7 @@ public class VitalOpDrafterTests
     static DraftFinding Finding(string id, string? date, string? place, int quay = 2, string info = "primary", string tag = "BIRT") =>
         new(id, new DraftSource("Find a Grave", null, null, $"Memorial #{id}", null, "derivative", info), $"extract {id}",
             new DraftTarget("@I1@", "enrich", null),
-            [new DraftFact("@I1@", tag, date, place, quay, null, null, null)], []);
+            [new DraftFact("@I1@", tag, date, place, quay, null, null, null)]);
 
     static FakeLookup Holding(string date, string place, params ExistingCitation[] citations) =>
         new(new() { ["@I1@|BIRT"] = [new ExistingFact(date, place, citations)] });

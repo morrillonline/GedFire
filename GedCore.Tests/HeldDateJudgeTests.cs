@@ -24,7 +24,7 @@ public class HeldDateJudgeTests
         string? place = null, string record = "@I1@", string? replacedCitations = null) =>
         new(id, new DraftSource("Probate Records", null, null, $"Case {id}", null, "original", "primary"), $"extract {id}",
             new DraftTarget("@I1@", "enrich", null),
-            [new DraftFact(record, tag, date, place, quay, null, null, null) { ReplaceHeld = replaceHeld, ReplacedCitations = replacedCitations }], []);
+            [new DraftFact(record, tag, date, place, quay, null, null, null) { ReplaceHeld = replaceHeld, ReplacedCitations = replacedCitations }]);
 
     static FakeLookup Holding(string? date, params int?[] citationGrades) => HoldingTag("DEAT", date, citationGrades);
 

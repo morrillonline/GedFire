@@ -11,7 +11,7 @@ namespace GedFire.Mcp;
 public static class StagedFindings
 {
     /// <summary>
-    /// The drafts of the files beside the given finding files, named <c>&lt;id&gt;.json</c>, that their notes and facts cite and
+    /// The drafts of the files beside the given finding files, named <c>&lt;id&gt;.json</c>, that their facts and relations cite and
     /// that are not themselves among the given findings. A file with no draft entry is not a finding that can be cited.
     /// </summary>
     public static IReadOnlyList<DraftFinding> CitedBeside(IEnumerable<(string File, DraftFinding Draft)> findings) =>
@@ -21,17 +21,26 @@ public static class StagedFindings
     public static IReadOnlyList<FindingFile> FilesCitedBeside(IEnumerable<(string File, DraftFinding Draft)> findings)
     {
         var given = findings.ToList();
-        var known = given.Select(g => g.Draft.Id).ToHashSet(StringComparer.Ordinal);
+        return Read(given.Select(g => (g.File, g.Draft.CitedIds)), given.Select(g => g.Draft.Id));
+    }
+
+    /// <summary>The drafts of the files beside <paramref name="file"/> that <paramref name="ids"/> name, other than the <paramref name="known"/> findings.</summary>
+    public static IReadOnlyList<DraftFinding> NamedBeside(string file, IEnumerable<string> ids, IEnumerable<string> known) =>
+        [.. Read([(file, ids)], known).Select(f => f.Draft!)];
+
+    static List<FindingFile> Read(IEnumerable<(string File, IEnumerable<string> Ids)> citers, IEnumerable<string> known)
+    {
+        var seen = known.ToHashSet(StringComparer.Ordinal);
         var found = new List<FindingFile>();
-        foreach (var (file, draft) in given)
+        foreach (var (file, ids) in citers)
         {
             if (Path.GetDirectoryName(file) is not { } folder) continue;
-            foreach (string id in draft.CitedIds.Where(id => !known.Contains(id) && IsFileName(id)))
+            foreach (string id in ids.Where(id => !seen.Contains(id) && IsFileName(id)))
             {
                 string path = Path.Combine(folder, id + ".json");
                 if (!File.Exists(path)) continue;
                 var staged = FindingFileReader.ReadPath(path);
-                if (staged.Draft is { } cited && cited.Id == id && known.Add(id)) found.Add(staged);
+                if (staged.Draft is { } cited && cited.Id == id && seen.Add(id)) found.Add(staged);
             }
         }
         return found;

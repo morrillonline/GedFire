@@ -67,7 +67,7 @@ public class PageCorrectionTests
 
     static DraftFinding Finding(string id, string? locator, string extract, DraftFact[]? facts = null, DraftRelation[]? relations = null) =>
         new(id, new DraftSource("Find a Grave", null, null, locator, null, "original", "primary"), extract,
-            new DraftTarget("@I1@", "enrich", null), facts ?? [], [])
+            new DraftTarget("@I1@", "enrich", null), facts ?? [])
         {
             Relations = relations ?? [],
         };

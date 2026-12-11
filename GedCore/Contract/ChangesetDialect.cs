@@ -35,7 +35,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "4.5";
+    public const string SchemaVersion = "4.6";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -176,14 +176,17 @@ public static class ChangesetDialect
         OpShape("createOrUpdateNote",
             Xref("record", "Target person or family xref; a person for purpose biography.", required: true),
             Str("text", "The note's full text. Refer to people and sources by name; text containing a record id such as @S1@ is refused.", required: true),
-            Str("note", "An existing note's exact current text, to rewrite instead of creating a new one."),
+            Str("note", "An existing note's exact current text, to rewrite instead of creating a new one. The rewritten note keeps its place."),
+            Str("after", "The exact text of the note this one then stands directly after: one the record holds, or one an earlier op writes. Without it a new note goes after the record's other notes."),
             Str("mime", "\"text/plain\" (default) or \"text/html\"."),
             Str("purpose", "\"biography\" to claim biography credit for the new information this note adds: a citation, or text, none of the person's notes carried. Read from the changeset only; nothing extra is written to the file."),
             Citations("They cite the note."),
-            Enum("replacedCitations", "What happens to the citations already on a note this op rewrites: \"keep\" (default) or \"drop\".", "keep", "drop")),
+            Enum("replacedCitations", "What happens to the citations already on a note this op rewrites: \"keep\" (default) or \"drop\".", "keep", "drop"),
+            new DialectField("deleteUncitedSources", DialectType.Boolean, "Delete each source a dropped citation named that nothing in the file cites once every op has applied. A source uncited before the changeset is not touched.")),
         OpShape("deleteNote",
             Xref("record", "Target person or family xref.", required: true),
-            Str("note", "The note's exact current text, to remove.", required: true)),
+            Str("note", "The note's exact current text, to remove. Its citations go with it.", required: true),
+            new DialectField("deleteUncitedSources", DialectType.Boolean, "Delete each source the note's citations named that nothing in the file cites once every op has applied. A source uncited before the changeset is not touched.")),
         OpShape("createOrUpdateMedia",
             Xref("xref", "An existing media object's xref, or a new @New<token>@ placeholder to create one; omit to key by files instead."),
             Str("title", "The OBJE record's own title. On an existing object an empty string removes it."),

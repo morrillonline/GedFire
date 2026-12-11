@@ -118,6 +118,7 @@ public class ProposalWriterTests
             { "op": "createOrUpdateParent", "person": "@I3@", "role": "father", "parent": "@I2@" },
             { "op": "createOrUpdateCitation", "record": "@I1@", "fact": "BIRT", "match": { "date": "1870" } },
             { "op": "createOrUpdateNote", "record": "@I1@", "note": "old", "text": "new" },
+            { "op": "createOrUpdateNote", "record": "@I1@", "text": "later", "after": "He kept the mill." },
             { "op": "deleteChild", "family": "@F1@", "child": "@I4@" },
             { "op": "deleteParent", "person": "@I3@", "role": "mother" },
             { "op": "createOrUpdateVital", "record": "@I1@", "fact": "CENS", "mode": "add", "date": "1900" },
@@ -131,6 +132,7 @@ public class ProposalWriterTests
         Assert.Contains("Add father @I2@ to @I3@", markdown);
         Assert.Contains("Cite BIRT on @I1@ (1870)", markdown);
         Assert.Contains("Rewrite a note on @I1@: \"new\"", markdown);
+        Assert.Contains("Add a note on @I1@, after \"He kept the mill.\": \"later\"", markdown);
         Assert.Contains("Remove child @I4@ from @F1@", markdown);
         Assert.Contains("Remove the mother of @I3@", markdown);
         Assert.Contains("Add CENS on @I1@: 1900", markdown);

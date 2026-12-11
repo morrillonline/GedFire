@@ -185,7 +185,9 @@ public static class ChangesetOpsCatalog
         new("createOrUpdateNote", "createOrUpdate", "Note",
             "Attach research reasoning or conflict analysis to a record (never a dated fact assertion — use " +
             "createOrUpdateVital for those). A note with the exact requested text → no-op; \"note\" naming an existing " +
-            "note's exact text rewrites it (its citations are kept unless \"replacedCitations\" is \"drop\"); otherwise a new note is created. With \"purpose\": \"biography\" the note is a " +
+            "note's exact text rewrites it in place (its citations are kept unless \"replacedCitations\" is \"drop\"); otherwise a new note is created " +
+            "after the record's other notes, or directly after the note whose exact text \"after\" gives. With \"deleteUncitedSources\" a source " +
+            "whose dropped citation was its last in the file, once every op has applied, is deleted too. With \"purpose\": \"biography\" the note is a " +
             "person's cited biographical prose (service, occupation, migration, probate…), written as a plain note with its " +
             "citations: a citation it gains that none of the person's cited notes carried before (same source and page), or " +
             "text that matches none of the person's notes (case, whitespace and punctuation folded), " +
@@ -195,7 +197,8 @@ public static class ChangesetOpsCatalog
               "text": "The barque Corinth was lost with all hands in August 1842; Pratt (p. 131) is the only account naming Levi among the crew." }
             """),
         new("deleteNote", "delete", "Note",
-            "Remove a note, keyed by its exact current text (\"note\"). Absent → no-op.",
+            "Remove a note, keyed by its exact current text (\"note\"), with its citations. Absent → no-op. With " +
+            "\"deleteUncitedSources\" a source those citations named is deleted too, when nothing in the file cites it once every op has applied.",
             """{ "op": "deleteNote", "record": "@I4@", "note": "Superseded by the 1870 death certificate." }"""),
         new("createOrUpdateMedia", "createOrUpdate", "Media",
             "Create or update an OBJE record (one or more files) and optionally attach it to people/families. Keyed by " +

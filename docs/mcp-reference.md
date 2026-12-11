@@ -423,13 +423,23 @@ To price an enrich-person card during validation, use `gap: "enrich-fact"`,
 
 ## Drafting a changeset
 
-`draft_changeset` compiles findings. Supply exactly one input form:
+`draft_changeset` compiles findings and a biography's notes. Supply at most one
+form of findings:
 
 | Input | Content |
 |---|---|
 | `findings` | An array of draft finding entries. |
 | `inputPath` | A JSON file containing `{"findings": [...]}`. |
 | `findingPaths` | Finding files, each with a complete entry under `draft`. |
+
+and, beside them, at most one form of notes (see [Biography notes](#biography-notes)):
+
+| Input | Content |
+|---|---|
+| `notes` | An array of note entries, in the order they are written. |
+| `notesPath` | A JSON file containing `{"notes": [...]}`. A note may cite a finding staged as `<id>.json` beside it. |
+
+Findings may be left out when notes are given.
 
 The compiler rejects unrecognized fields by path. File-based errors name the
 file. A missing `draft` or a non-empty `draftGaps` prevents drafting. A
@@ -482,22 +492,21 @@ drafting, so a harvest is checked before correlation settles its gaps:
   `AFT`, `BET ? AND ?`, `FROM ? TO ?`, calendars and `BCE`.
 - Fact tags. Each `fact` must be a tag the dialect writes; `describe_changeset_ops`
   lists them under `createOrUpdateVital`.
-- The QUAY ceiling of each fact, relation and note citation, using the item's
+- The QUAY ceiling of each fact and relation citation, using the item's
   own `class` and `information`, else the source's.
-- Placeholder declarations. Every `@New?@` person a fact, note or relation
+- Placeholder declarations. Every `@New?@` person a fact or relation
   names is declared in `people`, and every new family is named by a relation.
 - Sex on a new person a relation places as `spouse`, `parent`, `husb` or
   `wife`, so the role can be typed.
-- Verbatim excerpts. An `excerpt` on a fact, relation or note citation must
+- Verbatim excerpts. An `excerpt` on a fact or relation citation must
   be part of the cited finding's `extract`, word for word. It marks the words
   that support the claim; it is not copied into the tree.
 - One grade per quoted text. Two claims that quote the same text of a
   finding, such as the whole extract, must carry the same `quay`. Give a
   differently graded claim its own `excerpt`.
-- Cited notes. A note with `purpose: "biography"` needs at least one entry in
-  `cites`; with none, or an empty array, it is refused as `notes[0] is a
-  biography note with no cites`.
-- Cross-finding cites. A note's or fact's `cites[].finding` is resolved
+- No notes. A finding that holds `notes` is refused: a biography's notes are
+  `draft_changeset` note entries that cite the findings.
+- Cross-finding cites. A fact's or relation's `cites[].finding` is resolved
   against the other findings checked with it (the other `findingPaths` files,
   or the other `findings` entries) and against the file `<id>.json` beside
   the citing file. The cited finding may aim at any target. An `excerpt` must
@@ -506,8 +515,8 @@ drafting, so a harvest is checked before correlation settles its gaps:
   of its own is reported when that finding is checked, not against the cite.
 
 Two checks are about completeness rather than validity: a person declared
-in `people` that no relation links to the tree, and a finding with no facts,
-relations or notes that no note cites. While `draftGaps` is non-empty they
+in `people` that no relation links to the tree, and a finding with no facts
+or relations that no note or fact cites. While `draftGaps` is non-empty they
 only make the finding not ready. Once the gaps close they are errors, worded
 as `draft_changeset` words them.
 
@@ -516,7 +525,7 @@ file with `draftGaps`. Without a
 document (`gedfire tools call validate_finding` with no `--input`), these are
 the only checks, and their text is the document mode's. With a document,
 xrefs are also resolved. A record person's `xref` must name a person. A
-finding that is ready is compiled, with the findings its notes cite, by
+finding that is ready is compiled, with the findings its facts cite, by
 `draft_changeset`'s checks, so its errors match `draft_changeset`'s word for
 word, and `readyToDraft` is true exactly when `draft_changeset` compiles that
 file (with them) without error. A file
@@ -554,7 +563,8 @@ that hold these shapes are built from the same definitions.
   the major version and with it the `$id`.
 - Release notes name every schema version change.
 
-Current versions: `finding` 4.6 (an exclusion's `contradiction.field` may also be `recordPerson`, `recordDeathYear`, `aliveAfter`, `minAge` or `estimatedBirth`, request G51; 4.5: an argument's anchor may be a classed object, an
+Current versions: `finding` 5.0 (breaking: a finding holds no `notes`; a biography is given as `draft_changeset` note entries
+that cite the findings, request G55; 4.6: an exclusion's `contradiction.field` may also be `recordPerson`, `recordDeathYear`, `aliveAfter`, `minAge` or `estimatedBirth`, request G51; 4.5: an argument's anchor may be a classed object, an
 exclusion takes `contradiction`, and an argument must give an anchor, a survey, and for
 each exclusion its `xref` and a `contradiction` or `fact`, request G50; 4.4 let a fact or relation take `replacesPage`, the
 held page its `source.locator` corrects, request G47; 4.3 let a spouse, child or parent relation take
@@ -566,10 +576,10 @@ let a fact take `cites` and a cite name a
 finding of any target; 3.2 let a parent relation take `notDuplicateOf`;
 3.1 let a note `withdraw` the note its `match` names; 3.0 required `cites` on
 a biography note; 2.0
-tightened date, tag, excerpt, grade and sex rules), `finding-file` 4.6 (embeds
-`finding` 4.6 and `record` 1.3; 2.0 refused unknown keys and a mismatched `draft.id`),
+tightened date, tag, excerpt, grade and sex rules), `finding-file` 5.0 (embeds
+`finding` 5.0 and `record` 1.3; 2.0 refused unknown keys and a mismatched `draft.id`),
 `record` 1.3 (a person takes `deceased` and `minAge`, and `deathYear` is scored, request G51; 1.2 documents `match_record`'s `weak` verdict; 1.1 added optional
-`persons[].xref`), `argument` 1.2 (as `finding` 4.6), `changeset` 4.5 (the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
+`persons[].xref`), `argument` 1.2 (as `finding` 4.6), `changeset` 4.6 (`after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
 anchors and an exclusion's `contradiction`; 4.1: a citation takes `findings`, the ids
 of the findings-table entries it was drafted from; 4.0, breaking: `note` always names an
 existing note by its exact text and `text` is always new text, so `createOrUpdateNote`
@@ -595,7 +605,7 @@ legacy shape, including the `schemaVersion` key; 1.1 let `createOrUpdateParent` 
 `deleteCitationPagePart` ops, request G59; 2.2: `stripOnly`, `strippedCitations` and `strippedCharacters`
 for a changeset made only of `deleteCitationText` ops, request G57; 2.1: a `closed` or `notClosed` entry of `pointsPreview`
 repeats the card's `family`; 2.0 dropped `warnings`) and
-`draft-report` 4.5 (embeds `changeset` 4.5; 4.4: the `merged-citation` decision kind is no
+`draft-report` 4.6 (embeds `changeset` 4.6; 4.5 embedded `changeset` 4.5; 4.4: the `merged-citation` decision kind is no
 longer emitted; 3.0 dropped the `verification-note`
 decision kind). A schema
 document states structure only. `validate_finding` is the full check. In its default
@@ -605,7 +615,7 @@ strict mode, ajv rejects the `x-schemaVersion` annotation. Register it with
 ### Finding fields
 
 Each entry carries `id`, a verbatim `extract`, `source`, `target`, and `facts`.
-It may also carry `people`, `relations`, `notes`, and an identity `argument`.
+It may also carry `people`, `relations`, and an identity `argument`.
 
 | Field | Content |
 |---|---|
@@ -832,13 +842,8 @@ The warning requests source review, is not an error, and does not block applicat
   date/place select the instance, and its citations are removed with it. The
   reason and the finding's evidence are shown to the reviewer in the
   changeset's findings table; nothing about the removed value goes into a note.
-- A note's `match` names the exact text to rewrite. `cites` lists
-  `{"finding", "quay", "excerpt"}` entries; omitting `finding` uses its own.
-  The compiler joins notes on the same record within a changeset and retains
-  every finding's citations. Notes that cite one source page at different
-  grades are left as separate notes, so each grade stays with the text it
-  supports. One note citing a page at two grades, or one fact asserted from one
-  page at two grades, carries two citations of that page, one per grade.
+- One fact asserted from one page at two grades, or one note citing a page at
+  two grades, carries two citations of that page, one per grade.
 - A fact's `cites` lists `{"finding", "quay", "excerpt"}` entries, each naming
   another finding whose record also supports the fact. The fact keeps its own
   finding's citation at its `quay` and gains one citation per entry; a cite
@@ -853,27 +858,66 @@ The warning requests source review, is not an error, and does not block applicat
   commentary. Commentary is one paragraph with no record ids, and a withdrawal
   takes none.
 - A cite, on a note or a fact, may name any finding by id, whatever its target
-  or status: another finding of the draft, or with `findingPaths` a finding
-  staged as `<id>.json` beside the citing file. The cited finding lends only
+  or status: another finding of the draft, or a finding staged as `<id>.json`
+  beside a `findingPaths` file or the `notesPath` file. The cited finding lends only
   its source and `locator`; no facts,
-  people or relations are drafted from it. A staged finding that is not in
-  `findingPaths` appears in the changeset's findings table with no `item` and
+  people or relations are drafted from it, nor from a finding of the draft that
+  asserts no fact or relation of its own. Such a finding
+  appears in the changeset's findings table with no `item` and
   no `claims`. The cite is graded against the cited finding's source and
   information classes, and one quoted text carries one grade, including the
   cited finding's own claims: a differently graded cite needs its own
   `excerpt`. A cited id found nowhere is refused.
-- A note with `withdraw: "<reason>"` and `match` deletes the record's note
-  with exactly that text, drafting a `deleteNote`; it takes no `text`,
-  `cites`, or `purpose`. The reason is reported as a `resolved` decision. A
-  `match` the record does not hold drafts nothing and raises an `open`
-  decision. A finding that only withdraws or removes cites nothing, so it
-  mints or reuses no source.
-- A note's `purpose: "biography"` claims biography credit for the new
-  information it adds to the person's cited biographical prose (service,
-  occupation, migration, probate): a new citation, or new text. It must carry
-  at least one `cites` entry. It compiles
-  to a `createOrUpdateNote` with the same purpose and joins only other
-  biography notes. The note itself is a plain cited note.
+- A finding that only withdraws or removes cites nothing, so it mints or
+  reuses no source.
+
+### Biography notes
+
+A person's biography is a set of notes the author writes. Each note is given
+as an entry of `notes` (or the `notesPath` file), beside the findings and
+never inside one, so one note can rest on several findings:
+
+```json
+{ "record": "@I1@",
+  "text": "Nathaniel kept the grist mill on the Blackwater brook for nearly forty years.\n\nHe served two terms as a selectman.",
+  "cites": [ { "finding": "F-12", "quay": 2 }, { "finding": "F-14", "quay": 1, "commentary": "Written by his granddaughter." } ] }
+```
+
+- An entry is one `createOrUpdateNote` with `purpose: "biography"`, its `text`
+  exactly as written, and only its own `cites`. Notes are never joined. A note
+  is usually one paragraph; a blank line in its text starts another paragraph
+  of the same note, and the note's footnotes print after its last paragraph,
+  so a paragraph that needs its own footnotes is its own note. Two entries
+  with the same text on one person make one note.
+- `cites` needs at least one entry, each `{"finding", "quay"}` with optional
+  `excerpt` and `commentary`. The record must be a person.
+- A held note is named by the start of its text: enough of it to name exactly
+  one note on the record, compared with runs of spaces and line breaks as one
+  space and with case and punctuation exact, so a start copied from the page
+  matches. A start that names no note, or several, is refused, listing the
+  notes it starts. The changeset carries the named note's exact full text, so
+  the reviewer sees the whole note and apply matches exact text.
+- `replace: "<start>"` rewrites that held note: give its `text` and `cites` in
+  full, as for a new note. The note keeps its place. Its old citations are
+  dropped (`replacedCitations: "drop"`), and a source they leave cited nowhere
+  in the file is deleted (`deleteUncitedSources`). A `resolved` decision
+  names the note replaced.
+- A new note goes after the person's other notes. `after: "<start>"` places
+  it directly after the note it names instead: a held note, or one an earlier
+  entry writes. Entries after the same note stand in the order given. With
+  `replace`, `after` moves the rewritten note.
+- `withdraw: "<reason>"` with `match: "<start>"` deletes that held note and its
+  citations, with nothing in its place, and deletes a source they leave cited
+  nowhere. It takes no `text`, `cites`, `replace` or `after`. The reason is
+  reported as a `resolved` decision and is never written to the tree. The
+  record may be a person or a family.
+- Retracting a biography is a withdrawal of each of its notes; replacing one
+  is a withdrawal or `replace` of each held note and new entries for the rest.
+  A source uncited before the changeset is never deleted.
+- A person's notes join the item of their `Biography` card, else another item
+  of theirs, else an item of their own, `<xref> <name> Biography`.
+- Biography credit is earned as described under [points preview](#points-preview);
+  a withdrawal leaves credit already earned unchanged.
 
 ### Correcting an existing person's name
 

@@ -35,8 +35,8 @@ internal static class DraftTestSupport
 
     public static DraftFinding Finding(
         string id, DraftSource source, string extract, IReadOnlyList<DraftFact> facts,
-        string xref = "@I1@", string? card = "enrich-death", string? name = null, IReadOnlyList<DraftNote>? notes = null) =>
-        new(id, source, extract, new DraftTarget(xref, card, name), facts, notes ?? []);
+        string xref = "@I1@", string? card = "enrich-death", string? name = null) =>
+        new(id, source, extract, new DraftTarget(xref, card, name), facts);
 
     public static ExistingFact Held(string? date, string? place = null) => new(date, place, []);
 

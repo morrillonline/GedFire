@@ -59,16 +59,17 @@ public sealed record DraftFact(
 public sealed record DraftSubstructure(string Tag, string Value);
 
 /// <summary>
-/// A note the author wrote. <see cref="Match"/> is the exact text of an existing note to rewrite;
-/// <see cref="Cites"/> attach citations of any findings, whatever their target; <see cref="Purpose"/> "biography"
-/// marks a person's note as cited biographical prose. A note with <see cref="Withdraw"/> deletes the held note
-/// <see cref="Match"/> names and has no text of its own.
+/// One entry of a biography: a note on a person whose <see cref="Text"/> the author wrote and whose <see cref="Cites"/> name the
+/// findings that support it. A note stands beside the findings, not inside one. <see cref="Replace"/> names a held note to rewrite,
+/// <see cref="After"/> the note it follows, and <see cref="Match"/> the held note a <see cref="Withdraw"/>al deletes; each names
+/// its note by the start of its text. A withdrawal has no text of its own.
 /// </summary>
 public sealed record DraftNote(string Record, string Text)
 {
-    public string? Match { get; init; }
     public IReadOnlyList<DraftCite> Cites { get; init; } = [];
-    public string? Purpose { get; init; }
+    public string? Replace { get; init; }
+    public string? After { get; init; }
+    public string? Match { get; init; }
 
     /// <summary>The author's reason for deleting the note <see cref="Match"/> names; nothing replaces it.</summary>
     public string? Withdraw { get; init; }
@@ -80,7 +81,7 @@ public sealed record DraftNote(string Record, string Text)
 }
 
 /// <summary>
-/// A citation of a finding's record: the finding it cites (on a note, the note's own when null), graded on its own,
+/// A citation of a finding's record: the finding it cites (none on a fact or relation's own claim), graded on its own,
 /// optionally with a narrower extract. The cited finding lends only its source, locator and extract; it is not drafted.
 /// <see cref="Commentary"/> is the author's comment printed after that source in the footnote.
 /// </summary>
@@ -135,17 +136,19 @@ public sealed record DraftRelation(
 }
 
 public sealed record DraftFinding(
-    string Id, DraftSource Source, string Extract, DraftTarget Target,
-    IReadOnlyList<DraftFact> Facts, IReadOnlyList<DraftNote> Notes)
+    string Id, DraftSource Source, string Extract, DraftTarget Target, IReadOnlyList<DraftFact> Facts)
 {
     public IReadOnlyList<DraftPerson> People { get; init; } = [];
     public IReadOnlyList<string> ExistingPeople { get; init; } = [];
     public IReadOnlyList<DraftRelation> Relations { get; init; } = [];
 
-    /// <summary>The ids of the other findings this one's notes, facts and relations cite.</summary>
+    /// <summary>The ids of the other findings this one's facts and relations cite.</summary>
     public IEnumerable<string> CitedIds =>
-        Notes.SelectMany(n => n.Cites).Concat(Facts.SelectMany(f => f.Cites)).Concat(Relations.SelectMany(r => r.Cites))
+        Facts.SelectMany(f => f.Cites).Concat(Relations.SelectMany(r => r.Cites))
             .Select(c => c.Finding).OfType<string>().Where(id => id != Id).Distinct(StringComparer.Ordinal);
+
+    /// <summary>Whether the finding asserts anything of its own; one that does not exists only to be cited.</summary>
+    public bool HasClaims => Facts.Count > 0 || Relations.Count > 0;
 
     /// <summary>Why the records concern this person and not a same-named rival, exactly as correlation wrote it; carried into the changeset unchanged.</summary>
     public JsonObject? Argument { get; init; }

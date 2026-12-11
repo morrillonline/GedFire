@@ -48,7 +48,7 @@ public sealed class FindingValidator(GedModel? model, ChangesetPolicy? policy, b
     /// A finding file, read by <see cref="FindingFileReader"/>. Its draft is checked even while draftGaps keep it from drafting;
     /// what only a complete finding needs (every new person linked, something to compile) then shows as not ready, not as an error.
     /// </summary>
-    /// <param name="others">The findings a note of this one may cite: the rest of the batch, and the files beside a single file.</param>
+    /// <param name="others">The findings a fact or relation of this one may cite: the rest of the batch, and the files beside a single file.</param>
     public FindingValidation Validate(FindingFile file, IReadOnlyList<DraftFinding> others)
     {
         var errors = file.Errors.ToList();
@@ -57,8 +57,7 @@ public sealed class FindingValidator(GedModel? model, ChangesetPolicy? policy, b
         Compiled? compiled = null;
         if (file.Draft is { } draft)
         {
-            // draft_changeset joins a file's notes before compiling, so the check sees the notes it compiles.
-            compiled = Compile(new CitedFindings(DraftNoteJoiner.Join([draft], others)[0], others), compiles, complete: file.Gaps.Count == 0);
+            compiled = Compile(new CitedFindings(draft, others), compiles, complete: file.Gaps.Count == 0);
             errors.AddRange(CitedFindings.Relabel(compiled.Errors, $"{file.Name} (findings[0])"));
         }
         var recordBindings = _binder.Record(file.Record);
@@ -73,7 +72,7 @@ public sealed class FindingValidator(GedModel? model, ChangesetPolicy? policy, b
         };
     }
 
-    /// <summary>Every entry of a findings array, as draft_changeset's findings or inputPath take it; a note may cite another entry.</summary>
+    /// <summary>Every entry of a findings array, as draft_changeset's findings or inputPath take it; a fact or relation may cite another entry.</summary>
     public IReadOnlyList<FindingValidation> ValidateEntries(JsonElement entries)
     {
         var list = entries.EnumerateArray().ToList();

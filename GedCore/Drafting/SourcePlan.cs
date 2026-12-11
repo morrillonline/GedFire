@@ -30,16 +30,18 @@ internal sealed class SourcePlan
         [.. drafted.Where(CitesItself).Select(f => f.Id).Concat(drafted.SelectMany(f => f.CitedIds))];
 
     static bool CitesItself(DraftFinding finding) =>
-        finding.Facts.Any(x => x.CitesFinding) || finding.Relations.Any(r => r.CitesFinding)
-        || finding.Notes.Any(n => n.Cites.Any(c => c.Finding is null || c.Finding == finding.Id));
+        finding.Facts.Any(x => x.CitesFinding) || finding.Relations.Any(r => r.CitesFinding);
 
     /// <param name="drafted">The findings drafted into items.</param>
     /// <param name="citedOnly">Findings the drafted ones cite but that are not drafted; they get a source only when cited.</param>
+    /// <param name="citedByNotes">The ids of the findings the biography's notes cite.</param>
     public static SourcePlan Build(
-        IReadOnlyList<DraftFinding> drafted, IReadOnlyList<DraftFinding> citedOnly, ISourceCatalog catalog, List<DraftDecision> decisions)
+        IReadOnlyList<DraftFinding> drafted, IReadOnlyList<DraftFinding> citedOnly, IEnumerable<string> citedByNotes,
+        ISourceCatalog catalog, List<DraftDecision> decisions)
     {
         var plan = new SourcePlan();
         var cited = CitedFindings(drafted);
+        cited.UnionWith(citedByNotes);
         foreach (var collection in drafted.Concat(citedOnly).Where(f => cited.Contains(f.Id)).GroupBy(KeyOf))
         {
             var members = collection.ToList();

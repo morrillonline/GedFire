@@ -9,8 +9,7 @@ public class DraftFindingReaderTests
         { "id": "F-1", "extract": "text",
           "source": { "name": "Find a Grave", "locator": "Memorial #1", "class": "derivative", "information": "primary" },
           "target": { "xref": "@I1@", "card": "enrich-death", "name": "Ann Test" },
-          "facts": [ { "record": "@I1@", "fact": "deat", "date": "1 Jan 1900", "quay": 2 } ],
-          "notes": [ { "record": "@I1@", "text": "A note." } ] }
+          "facts": [ { "record": "@I1@", "fact": "deat", "date": "1 Jan 1900", "quay": 2 } ] }
         """;
 
     static (IReadOnlyList<DraftFinding> Findings, IReadOnlyList<string> Errors) Read(string findingsJson) =>
@@ -27,7 +26,16 @@ public class DraftFindingReaderTests
         var fact = Assert.Single(finding.Facts);
         Assert.Equal("DEAT", fact.Tag);
         Assert.Equal("1 Jan 1900", fact.Date);
-        Assert.Equal("A note.", Assert.Single(finding.Notes).Text);
+    }
+
+    [Fact]
+    public void AFindingHoldingNotes_IsRefusedPointingToTheNotesEntries()
+    {
+        var (findings, errors) = Read($"[{Valid.Replace("\"quay\": 2 } ]", "\"quay\": 2 } ], \"notes\": []")}]");
+
+        Assert.Empty(findings);
+        Assert.Equal("findings[0].notes is no longer part of a finding: give each note as a draft_changeset notes entry that cites the findings supporting it.",
+            Assert.Single(errors));
     }
 
     [Theory]
@@ -47,17 +55,6 @@ public class DraftFindingReaderTests
         var (_, errors) = Read($"[{Valid.Replace("\"deat\"", "\"xyzq\"")}]");
 
         Assert.StartsWith("findings[0].facts[0].fact \"XYZQ\" is not a GEDCOM tag the changeset dialect writes", Assert.Single(errors));
-    }
-
-    [Theory]
-    [InlineData("Biography", "biography", null)]
-    [InlineData("obituary", null, "notes[0].purpose must be one of biography")]
-    public void ANotePurpose_IsReadOrRefusedByName(string purpose, string? expected, string? error)
-    {
-        var (findings, errors) = Read($"[{Valid.Replace("\"text\": \"A note.\"", $"\"text\": \"A note.\", \"purpose\": \"{purpose}\"")}]");
-
-        if (error is null) Assert.Equal(expected, Assert.Single(Assert.Single(findings).Notes).Purpose);
-        else Assert.Contains(errors, e => e.Contains(error));
     }
 
     [Fact]
@@ -412,26 +409,6 @@ public class DraftFindingReaderTests
     }
 
     [Fact]
-    public void ANoteMatchAndCites_AreRead()
-    {
-        var note = Valid.Replace("\"text\": \"A note.\"", "\"text\": \"A note.\", \"match\": \"Old.\", \"cites\": [ { \"finding\": \"F-9\", \"quay\": 1, \"excerpt\": \"x\" }, { \"quay\": 2 } ]");
-        var (findings, errors) = Read($"[{note}]");
-
-        Assert.Empty(errors);
-        var read = findings[0].Notes[0];
-        Assert.Equal("Old.", read.Match);
-        Assert.Equal([new DraftCite("F-9", 1, "x"), new DraftCite(null, 2, null)], read.Cites);
-    }
-
-    [Fact]
-    public void ANoteCitationWithoutAQuay_NamesTheFieldByPath()
-    {
-        var note = Valid.Replace("\"text\": \"A note.\"", "\"text\": \"A note.\", \"cites\": [ { \"finding\": \"F-9\" } ]");
-
-        Assert.Contains("findings[0].notes[0].cites[0].quay is required", Assert.Single(Read($"[{note}]").Errors));
-    }
-
-    [Fact]
     public void AFactsCites_AreRead()
     {
         var fact = Valid.Replace("\"quay\": 2 }", "\"quay\": 2, \"cites\": [ { \"finding\": \"F-9\", \"quay\": 1, \"excerpt\": \"x\" } ] }");
@@ -533,42 +510,6 @@ public class DraftFindingReaderTests
     }
 
     [Fact]
-    public void ANoteCitesCommentary_IsRead()
-    {
-        var note = Valid.Replace("\"text\": \"A note.\"", "\"text\": \"A note.\", \"cites\": [ { \"quay\": 1, \"commentary\": \"The roll gives his rank.\" } ]");
-
-        var (findings, errors) = Read($"[{note}]");
-
-        Assert.Empty(errors);
-        Assert.Equal("The roll gives his rank.", Assert.Single(findings[0].Notes[0].Cites).Commentary);
-    }
-
-    [Fact]
-    public void AWithdrawnNote_IsReadWithItsMatchAndReason()
-    {
-        var note = Valid.Replace("\"text\": \"A note.\"", "\"match\": \"Old.\", \"withdraw\": \"a duplicate\"");
-        var (findings, errors) = Read($"[{note}]");
-
-        Assert.Empty(errors);
-        var read = findings[0].Notes[0];
-        Assert.True(read.IsWithdrawal);
-        Assert.Equal("Old.", read.Match);
-        Assert.Equal("a duplicate", read.Withdraw);
-    }
-
-    [Theory]
-    [InlineData("\"withdraw\": \"a duplicate\"", "findings[0].notes[0].match is required")]
-    [InlineData("\"match\": \"Old.\", \"withdraw\": \"a duplicate\", \"text\": \"New.\"", "findings[0].notes[0].withdraw deletes the note match names")]
-    [InlineData("\"match\": \"Old.\", \"withdraw\": \"a duplicate\", \"cites\": [ { \"quay\": 2 } ]", "findings[0].notes[0].withdraw deletes the note match names")]
-    [InlineData("\"match\": \"Old.\"", "findings[0].notes[0].text is required")]
-    public void AWithdrawnNoteNeedsAMatchAndNothingElse(string fields, string error)
-    {
-        var note = Valid.Replace("\"text\": \"A note.\"", fields);
-
-        Assert.StartsWith(error, Assert.Single(Read($"[{note}]").Errors));
-    }
-
-    [Fact]
     public void ARelationExcerpt_IsRead()
     {
         var (findings, errors) = Read($"[{WithRelations.Replace("\"quay\": 2 }", "\"quay\": 2, \"excerpt\": \"Mary 35\" }")}]");
@@ -585,5 +526,59 @@ public class DraftFindingReaderTests
 
         Assert.Contains("findings[0].relations[0].notDuplicateOf must be an array of strings", Assert.Single(notArray));
         Assert.Contains("findings[0].relations[0].notDuplicateOf[0] must be a non-blank string", Assert.Single(badItem));
+    }
+
+    // ---- note entries ----
+
+    static (IReadOnlyList<DraftNote> Notes, IReadOnlyList<string> Errors) ReadNotes(string notesJson) =>
+        DraftFindingReader.ReadNotes(JsonDocument.Parse(notesJson).RootElement);
+
+    [Fact]
+    public void ANoteEntry_IsReadWithItsTextCitesAndPlacement()
+    {
+        var (notes, errors) = ReadNotes("""
+            [ { "record": "@I1@", "text": "He kept the mill.\n\nHe served as selectman.", "replace": "Nathaniel kept",
+                "after": "He married", "cites": [ { "finding": "F-1", "quay": 2, "excerpt": "x", "commentary": "The roll gives his rank." } ] } ]
+            """);
+
+        Assert.Empty(errors);
+        var note = Assert.Single(notes);
+        Assert.Equal("He kept the mill.\n\nHe served as selectman.", note.Text);
+        Assert.Equal(("Nathaniel kept", "He married"), (note.Replace, note.After));
+        Assert.Equal([new DraftCite("F-1", 2, "x", "The roll gives his rank.")], note.Cites);
+        Assert.False(note.IsWithdrawal);
+    }
+
+    [Fact]
+    public void AWithdrawalEntry_IsReadWithItsMatchAndReason()
+    {
+        var (notes, errors) = ReadNotes("""[ { "record": "@F1@", "match": "Old.", "withdraw": "a duplicate" } ]""");
+
+        Assert.Empty(errors);
+        var note = Assert.Single(notes);
+        Assert.True(note.IsWithdrawal);
+        Assert.Equal(("Old.", "a duplicate"), (note.Match, note.Withdraw));
+    }
+
+    [Theory]
+    [InlineData("\"withdraw\": \"a duplicate\"", "notes[0].match is required")]
+    [InlineData("\"match\": \"Old.\", \"withdraw\": \"a duplicate\", \"text\": \"New.\"", "notes[0].withdraw deletes the note match names")]
+    [InlineData("\"match\": \"Old.\", \"withdraw\": \"a duplicate\", \"after\": \"He\"", "notes[0].withdraw deletes the note match names")]
+    [InlineData("\"match\": \"Old.\", \"text\": \"New.\"", "notes[0].match names the note a withdrawal deletes")]
+    [InlineData("\"replace\": \"Old.\"", "notes[0].text is required")]
+    [InlineData("\"text\": \"New.\", \"cites\": [ { \"quay\": 2 } ]", "notes[0].cites[0].finding is required")]
+    [InlineData("\"text\": \"New.\", \"purpose\": \"biography\"", "notes[0].purpose is not a recognized field")]
+    public void AMalformedNoteEntry_IsRefusedByPath(string fields, string error)
+    {
+        var (_, errors) = ReadNotes($"[ {{ \"record\": \"@I1@\", {fields} }} ]");
+
+        Assert.StartsWith(error, Assert.Single(errors));
+    }
+
+    [Fact]
+    public void NoNotes_ReadsAsNone_AndANonArrayIsRefused()
+    {
+        Assert.Equal((0, 0), (DraftFindingReader.ReadNotes(default).Notes.Count, DraftFindingReader.ReadNotes(default).Errors.Count));
+        Assert.Equal("notes must be an array of note entries.", Assert.Single(ReadNotes("{}").Errors));
     }
 }

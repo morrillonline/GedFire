@@ -32,7 +32,6 @@ public static class DraftReferences
         for (int i = 0; i < finding.Facts.Count; i++) yield return (finding.Facts[i].Record, $"facts[{i}].record");
         for (int i = 0; i < finding.Relations.Count; i++)
             foreach (var named in RelationRefs(finding.Relations[i], $"relations[{i}]")) yield return named;
-        for (int i = 0; i < finding.Notes.Count; i++) yield return (finding.Notes[i].Record, $"notes[{i}].record");
     }
 
     static IEnumerable<(string Xref, string Path)> RelationRefs(DraftRelation relation, string path)

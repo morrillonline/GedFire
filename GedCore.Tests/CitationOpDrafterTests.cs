@@ -8,7 +8,7 @@ namespace GedCore.Tests;
 
 /// <summary>
 /// CitationOpDrafter, driven through ChangesetDrafter: the citation ops that add evidence to facts the record holds
-/// (cite-only and comment-only facts) and the createOrUpdateNote ops with their citations.
+/// (cite-only and comment-only facts).
 /// </summary>
 public class CitationOpDrafterTests
 {
@@ -31,7 +31,6 @@ public class CitationOpDrafterTests
         2 DATE 1873
         2 SOUR @S1@
         3 PAGE old page
-        1 NOTE Old note text.
         0 @S1@ SOUR
         1 TITL Memorial Index
         0 TRLR
@@ -41,9 +40,8 @@ public class CitationOpDrafterTests
         new(name, null, null, locator, null, cls, info);
 
     static DraftFinding Finding(
-        string id, DraftSource source, string extract, IReadOnlyList<DraftFact>? facts = null, IReadOnlyList<DraftNote>? notes = null,
-        string xref = "@I1@") =>
-        new(id, source, extract, new DraftTarget(xref, "enrich", null), facts ?? [], notes ?? []);
+        string id, DraftSource source, string extract, IReadOnlyList<DraftFact>? facts = null, string xref = "@I1@") =>
+        new(id, source, extract, new DraftTarget(xref, "enrich", null), facts ?? []);
 
     static DraftFact Fact(string tag, string? date, string? place, int quay = 2) =>
         new("@I1@", tag, date, place, quay, null, null, null);
@@ -62,140 +60,6 @@ public class CitationOpDrafterTests
         Assert.True(result.Success, string.Join("; ", result.Errors));
         var applied = DryRun(result);
         Assert.True(applied.Success, string.Join("; ", applied.Errors));
-    }
-
-    // ---- notes ----
-
-    [Fact]
-    public void ABiographyNoteWithNoCites_IsRefused_AndPassesOnceCited()
-    {
-        DraftFinding With(IReadOnlyList<DraftCite> cites) => Finding("F-1", Source("Register", "p. 2"), "Hiram, farmer.",
-            notes: [new DraftNote("@I1@", "Hiram farmed.") { Purpose = CreateOrUpdateNoteOp.BiographyPurpose, Cites = cites }]);
-
-        Assert.Equal("findings[0].notes[0] is a biography note with no cites; a biography note cites the findings that support it.",
-            Assert.Single(Draft(With([])).Errors));
-        AssertApplies(Draft(With([new DraftCite(null, 1, null)])));
-    }
-
-    [Fact]
-    public void ANoteCitingTwoFindings_CarriesBothCitationsAtTheirOwnGrades()
-    {
-        var obituary = Finding("F-1", Source("Obituaries", "Star obituary"), "Hiram died 1873.", [Fact("BIRT", "1800", null, quay: 1)]);
-        var register = Finding("F-2", Source("Register", "Register p. 2"), "Hiram, born 1800.",
-            notes: [new DraftNote("@I1@", "He appears in two sources.") { Cites = [new DraftCite("F-1", 1, null), new DraftCite(null, 2, null)] }]);
-
-        var result = Draft(obituary, register);
-
-        var note = Ops(result).Single(o => o.TryGetProperty("text", out var text) && text.GetString() == "He appears in two sources.");
-        var cites = note.GetProperty("citations").EnumerateArray().ToList();
-        Assert.Equal(["Star obituary", "Register p. 2"], cites.Select(c => c.GetProperty("page").GetString()));
-        Assert.Equal([1, 2], cites.Select(c => c.GetProperty("quay").GetInt32()));
-        Assert.All(cites, c => Assert.False(c.TryGetProperty("dataText", out _)));
-        AssertApplies(result);
-    }
-
-    [Fact]
-    public void ABiographyNote_CompilesToABiographyNoteOpThatEarnsItsCitation()
-    {
-        var pension = Finding("F-1", Source("Pension Files", "File 4471"), "Hiram served in the 3rd Maine.",
-            notes: [new DraftNote("@I1@", "Hiram served in the 3rd Maine Infantry.") { Purpose = "biography", Cites = [new DraftCite(null, 2, null)] }]);
-
-        var result = Draft(pension);
-
-        var note = Ops(result).Single(o => o.GetProperty("op").GetString() == "createOrUpdateNote");
-        Assert.Equal("biography", note.GetProperty("purpose").GetString());
-        var applied = DryRun(result);
-        Assert.True(applied.Success, string.Join("; ", applied.Errors));
-        Assert.Equal("File 4471", Assert.Single(Assert.Single(applied.Changes.Biographies).NewCitations).Page);
-    }
-
-    [Fact]
-    public void ABiographyNotesCitationCommentary_IsWrittenUnderThatCitation()
-    {
-        var pension = Finding("F-1", Source("Pension Files", "File 4471"), "Hiram served in the 3rd Maine.",
-            notes: [new DraftNote("@I1@", "Hiram served in the 3rd Maine Infantry.")
-            {
-                Purpose = "biography",
-                Cites = [new DraftCite(null, 2, null, "His declaration gives the regiment; the muster roll is not indexed.")],
-            }]);
-
-        var result = Draft(pension);
-
-        Assert.True(result.Success, string.Join("; ", result.Errors));
-        var applied = ChangesetApplier.Run(Encoding.UTF8.GetBytes(Document), Changeset.Parse(result.Changeset!.ToJsonString()), [1], dryRun: false);
-        Assert.True(applied.Success, string.Join("; ", applied.Errors));
-        var note = Ged70.Ged70Parser.Read(new MemoryStream(applied.OutputBytes!)).ByXref["@I1@"].ChildrenByTag("NOTE")
-            .Single(n => n.FullValue() == "Hiram served in the 3rd Maine Infantry.");
-        Assert.Equal("His declaration gives the regiment; the muster roll is not indexed.",
-            Assert.Single(note.ChildrenByTag("SOUR")).FirstChild("NOTE")!.FullValue());
-    }
-
-    [Fact]
-    public void ANoteCitingOneFinding_UsesTheCitationsArray()
-    {
-        var finding = Finding("F-1", Source("Register", "Register p. 2"), "Hiram, narrower. Hiram.",
-            notes: [new DraftNote("@I1@", "A cited note.") { Cites = [new DraftCite(null, 2, "Hiram, narrower.")] }]);
-
-        var note = Ops(Draft(finding))[0];
-
-        var citation = Assert.Single(note.GetProperty("citations").EnumerateArray());
-        Assert.Equal(2, citation.GetProperty("quay").GetInt32());
-        Assert.False(citation.TryGetProperty("dataText", out _));
-        Assert.False(note.TryGetProperty("citation", out _));
-    }
-
-    [Fact]
-    public void ANoteMatch_RewritesTheExistingNote()
-    {
-        var finding = Finding("F-1", Source("Register", "p. 2"), "x",
-            notes: [new DraftNote("@I1@", "New note text.") { Match = "Old note text." }]);
-
-        var result = Draft(finding);
-
-        Assert.Equal("Old note text.", Ops(result)[0].GetProperty("note").GetString());
-        AssertApplies(result);
-    }
-
-    [Fact]
-    public void ANoteCitingAFindingAboutAnotherPerson_IsDraftedAsACitationOfItsRecordOnly()
-    {
-        var marriage = Finding("F-2", Source("Marriage Returns", "Return 88"), "Hiram Test married Ada Vale, 1842.",
-            [Fact("BIRT", "1800", null) with { Record = "@I2@" }], xref: "@I2@");
-        var finding = Finding("F-1", Source("Register", "p. 2"), "x",
-            notes: [new DraftNote("@I1@", "His marriage return gives a later age.") { Cites = [new DraftCite("F-2", 2, null)] }]);
-
-        var result = new ChangesetDrafter(new FakeLookup()).Draft([finding], cited: [marriage]);
-
-        Assert.True(result.Success, string.Join("; ", result.Errors));
-        var note = Assert.Single(Ops(result));
-        Assert.Equal("createOrUpdateNote", note.GetProperty("op").GetString());
-        var citation = Assert.Single(note.GetProperty("citations").EnumerateArray());
-        Assert.Equal("Return 88", citation.GetProperty("page").GetString());
-        Assert.False(citation.TryGetProperty("dataText", out _));
-        Assert.Equal(["F-2"], note.GetProperty("findings").EnumerateArray().Select(f => f.GetString()));
-        var table = JsonDocument.Parse(result.Changeset!.ToJsonString()).RootElement.GetProperty("findings").EnumerateArray().ToList();
-        var cited = Assert.Single(table, f => f.GetProperty("id").GetString() == "F-2");
-        Assert.False(cited.TryGetProperty("item", out _));
-        Assert.False(cited.TryGetProperty("claims", out _));
-        Assert.Empty(Changeset.Read(result.Changeset!.ToJsonString()).Errors);
-        using var document = JsonDocument.Parse(result.Changeset!.ToJsonString());
-        Assert.True(SchemaCatalogTests.Compile(GedFire.Schemas.SchemaCatalog.Changeset).Evaluate(document.RootElement).IsValid);
-        AssertApplies(result);
-    }
-
-    [Fact]
-    public void ANoteCitingAFindingAboutAnotherPersonInTheSameDraft_CitesItAndDraftsItInItsOwnItem()
-    {
-        var other = Finding("F-2", Source("Register", "p. 3"), "y", [Fact("BIRT", "1800", null) with { Record = "@I2@" }], xref: "@I2@");
-        var finding = Finding("F-1", Source("Register", "p. 2"), "x",
-            notes: [new DraftNote("@I1@", "N.") { Cites = [new DraftCite("F-2", 2, null)] }]);
-
-        var result = Draft(finding, other);
-
-        Assert.True(result.Success, string.Join("; ", result.Errors));
-        var items = JsonDocument.Parse(result.Changeset!.ToJsonString()).RootElement.GetProperty("items").EnumerateArray().ToList();
-        Assert.Equal(2, items.Count);
-        Assert.Equal("p. 3", items[0].GetProperty("ops")[0].GetProperty("citations")[0].GetProperty("page").GetString());
     }
 
     // ---- citations of facts the record holds ----

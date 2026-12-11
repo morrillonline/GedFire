@@ -21,6 +21,21 @@ public sealed class DraftFindingReader
         return (result, reader._errors);
     }
 
+    /// <summary>Reads a biography's note entries, each at <c>notes[i]</c>; an absent list is none.</summary>
+    public static (IReadOnlyList<DraftNote> Notes, IReadOnlyList<string> Errors) ReadNotes(JsonElement notes)
+    {
+        var reader = new DraftFindingReader();
+        var result = new List<DraftNote>();
+        if (notes.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return (result, []);
+        if (notes.ValueKind != JsonValueKind.Array)
+            return (result, ["notes must be an array of note entries."]);
+
+        int index = 0;
+        foreach (var element in notes.EnumerateArray())
+            if (reader.ReadNote(element, $"notes[{index++}]") is { } note) result.Add(note);
+        return (result, reader._errors);
+    }
+
     List<DraftFinding> ReadAll(JsonElement findings)
     {
         var result = new List<DraftFinding>();
@@ -40,15 +55,16 @@ public sealed class DraftFindingReader
 
     DraftFinding? ReadFinding(JsonElement el, string path)
     {
-        if (!IsObject(el, path, "id", "extract", "source", "target", "facts", "notes", "people", "existingPeople", "relations", "argument")) return null;
         int before = _errors.Count;
+        if (el.ValueKind == JsonValueKind.Object && el.TryGetProperty("notes", out _))
+            _errors.Add($"{path}.notes is no longer part of a finding: give each note as a draft_changeset notes entry that cites the findings supporting it.");
+        if (!IsObject(el, path, "id", "extract", "source", "target", "facts", "notes", "people", "existingPeople", "relations", "argument")) return null;
 
         string? id = Text(el, "id", path, required: true);
         string? extract = Text(el, "extract", path, required: true);
         var source = ReadSource(Child(el, "source", path), $"{path}.source");
         var target = ReadTarget(Child(el, "target", path), $"{path}.target");
         var facts = ReadList(el, "facts", path, ReadFact);
-        var notes = ReadList(el, "notes", path, ReadNote);
         var people = ReadList(el, "people", path, ReadPerson);
         var existingPeople = ReadStrings(el, "existingPeople", path);
         var relations = ReadList(el, "relations", path, ReadRelation);
@@ -57,7 +73,7 @@ public sealed class DraftFindingReader
             : null;
 
         if (_errors.Count > before || id is null || extract is null || source is null || target is null) return null;
-        return new DraftFinding(id, source, extract, target, facts, notes)
+        return new DraftFinding(id, source, extract, target, facts)
         {
             People = people, ExistingPeople = existingPeople, Relations = relations, Argument = argument,
         };
@@ -278,27 +294,32 @@ public sealed class DraftFindingReader
 
     DraftNote? ReadNote(JsonElement el, string path)
     {
-        if (!IsObject(el, path, "record", "text", "match", "cites", "purpose", "withdraw")) return null;
+        if (!IsObject(el, path, "record", "text", "cites", "replace", "after", "withdraw", "match")) return null;
         int before = _errors.Count;
-        string? withdraw = Text(el, "withdraw", path);
         string? record = Text(el, "record", path, required: true);
-        string? match = Text(el, "match", path, required: withdraw is not null);
+        if (record is not null && !IsXref(record)) _errors.Add($"{path}.record must be an xref such as \"@I1@\", got \"{record}\".");
+        string? withdraw = Text(el, "withdraw", path);
         if (withdraw is not null)
         {
-            if (el.TryGetProperty("text", out _) || el.TryGetProperty("cites", out _) || el.TryGetProperty("purpose", out _))
-                _errors.Add($"{path}.withdraw deletes the note match names; text, cites and purpose do not apply.");
+            string? match = Text(el, "match", path, required: true);
+            if (new[] { "text", "cites", "replace", "after" }.Any(name => el.TryGetProperty(name, out _)))
+                _errors.Add($"{path}.withdraw deletes the note match names; text, cites, replace and after do not apply.");
             if (_errors.Count > before || record is null || match is null) return null;
             return DraftNote.Withdrawal(record, match, withdraw);
         }
 
+        if (el.TryGetProperty("match", out _))
+            _errors.Add($"{path}.match names the note a withdrawal deletes; give withdraw, or use replace to rewrite a note.");
         string? text = Text(el, "text", path, required: true);
-        string? purpose = Choice(el, "purpose", path, [CreateOrUpdateNoteOp.BiographyPurpose], required: false);
-        var cites = ReadList(el, "cites", path, ReadCite);
+        var cites = ReadList(el, "cites", path, ReadNoteCite);
+        string? replace = Text(el, "replace", path);
+        string? after = Text(el, "after", path);
         if (_errors.Count > before || record is null || text is null) return null;
-        return new DraftNote(record, text) { Match = match, Cites = cites, Purpose = purpose };
+        return new DraftNote(record, text) { Cites = cites, Replace = replace, After = after };
     }
 
-    DraftCite? ReadCite(JsonElement el, string path) => ReadCite(el, path, findingRequired: false, "this note citation");
+    // A note belongs to no finding, so each of its cites names the finding it rests on.
+    DraftCite? ReadNoteCite(JsonElement el, string path) => ReadCite(el, path, findingRequired: true, "this note citation");
 
     // A fact already cites its own finding at its quay, so each of its cites names another finding.
     DraftCite? ReadFactCite(JsonElement el, string path) => ReadCite(el, path, findingRequired: true, "this fact citation");

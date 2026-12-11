@@ -131,7 +131,7 @@ public class FindingValidatorTests : IDisposable
 
     [Theory]
     [InlineData(UnlinkedHannah, "@NewI_hannah@ is declared in people but no relation links it to the tree.")]
-    [InlineData("", "F-200.json (findings[0]) has no facts, relations or notes, and no note or fact cites it.")]
+    [InlineData("", "F-200.json (findings[0]) has no facts or relations, and no note or fact cites it.")]
     public async Task ACompletenessRule_IsNotReadyWhileGapsAreOpenAndAnErrorOnceTheyClose(string draftBody, string error)
     {
         foreach (var model in new[] { null, await Model() })
@@ -204,13 +204,13 @@ public class FindingValidatorTests : IDisposable
         Assert.Equal("findings[2].target.xref", result.Bindings[0].At);
     }
 
-    // ---- notes citing another finding ----
+    // ---- a fact citing another finding ----
 
     static DraftFinding Cited(string from = "", string to = "") =>
         (from.Length == 0 ? Fixture("F-105.json") : Variant("F-105.json", from, to)).Draft!;
 
     [Fact]
-    public async Task ANoteCitingAnotherFindingOfTheBatch_IsValidAndReady()
+    public async Task AFactCitingAnotherFindingOfTheBatch_IsValidAndReady()
     {
         foreach (var model in new[] { null, await Model() })
         {
@@ -222,7 +222,7 @@ public class FindingValidatorTests : IDisposable
     }
 
     [Fact]
-    public async Task ANoteCitingAFindingAboutAnotherPerson_IsValidAndReady()
+    public async Task AFactCitingAFindingAboutAnotherPerson_IsValidAndReady()
     {
         var other = Cited("\"target\": { \"xref\": \"@I1@\", \"card\": \"enrich-life\" }", "\"target\": { \"xref\": \"@I2@\", \"card\": \"new-spouse\" }");
 
@@ -236,55 +236,21 @@ public class FindingValidatorTests : IDisposable
     }
 
     [Fact]
-    public void ANoteExcerptNotInTheCitedFindingsExtract_IsRefused()
+    public void ACiteExcerptNotInTheCitedFindingsExtract_IsRefused()
     {
         var other = Cited("49, farmer", "49, miller");
 
         var result = new FindingValidator(null, null, requireDraft: false).Validate(Fixture("F-106.json"), [other]);
 
-        Assert.Equal("F-106.json (findings[0]).notes[0].cites[1].excerpt is not part of the extract of finding \"F-105\"; an excerpt quotes the extract word for word.", Assert.Single(result.Errors));
+        Assert.Equal("F-106.json (findings[0]).facts[0].cites[0].excerpt is not part of the extract of finding \"F-105\"; an excerpt quotes the extract word for word.", Assert.Single(result.Errors));
     }
 
     [Fact]
-    public async Task TwoBiographyNotesOnOneRecord_AreJoinedBeforeTheyAreChecked_AsDraftChangesetJoinsThem()
-    {
-        var file = Variant("F-106.json", "\"excerpt\": \"Ezra Quillfeather, 49, farmer\" } ]",
-            "\"excerpt\": \"Ezra Quillfeather, 49, farmer\" } ] }, { \"record\": \"@I1@\", \"purpose\": \"biography\", \"text\": \"He was buried at Larkspur.\"");
-
-        foreach (var model in new[] { null, await Model() })
-        {
-            var result = new FindingValidator(model, null, requireDraft: false).Validate(file, [Cited()]);
-
-            Assert.True(result.Valid, string.Join("; ", result.Errors));
-        }
-    }
-
-    [Fact]
-    public void ANoteCitingAFindingNotGiven_IsStillRefused()
+    public void ACiteOfAFindingNotGiven_IsStillRefused()
     {
         var result = new FindingValidator(null, null, requireDraft: false).Validate(Fixture("F-106.json"), [Fixture("F-100.json").Draft!]);
 
-        Assert.Equal("F-106.json (findings[0]).notes[0].cites[1].finding \"F-105\" is not a finding of this draft, nor a finding file beside it (F-105.json).", Assert.Single(result.Errors));
-    }
-
-    [Theory]
-    [InlineData("\"cites\": []")]
-    [InlineData("\"cites\": null")]
-    public void ABiographyNoteWithNoCites_IsRefusedInShapeMode(string cites)
-    {
-        var file = Variant("F-106.json", "\"cites\": [ { \"quay\": 3 }, { \"finding\": \"F-105\", \"quay\": 2, \"excerpt\": \"Ezra Quillfeather, 49, farmer\" } ]", cites);
-
-        var result = new FindingValidator(null, null, requireDraft: false).Validate(file);
-
-        Assert.Equal("F-106.json (findings[0]).notes[0] is a biography note with no cites; a biography note cites the findings that support it.", Assert.Single(result.Errors));
-    }
-
-    [Fact]
-    public void ABiographyNoteCitingItsOwnFinding_PassesInShapeMode()
-    {
-        var file = Variant("F-106.json", "\"cites\": [ { \"quay\": 3 }, { \"finding\": \"F-105\", \"quay\": 2, \"excerpt\": \"Ezra Quillfeather, 49, farmer\" } ]", "\"cites\": [{ \"quay\": 1 }]");
-
-        Assert.True(new FindingValidator(null, null, requireDraft: false).Validate(file).Valid);
+        Assert.Equal("F-106.json (findings[0]).facts[0].cites[0].finding \"F-105\" is not a finding of this draft, nor a finding file beside it (F-105.json).", Assert.Single(result.Errors));
     }
 
     [Fact]
