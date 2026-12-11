@@ -34,7 +34,8 @@ public sealed class ValidateFindingTool
         "against the file <id>.json beside the citing file; the cited finding may aim at any target, is not drafted, and " +
         "its excerpt must be in that finding's extract. While draftGaps " +
         "are open, a new person no relation links yet and a finding with nothing to compile are not errors, only not " +
-        "ready; once the gaps close they are errors. Against the " +
+        "ready; once the gaps close they are errors. A finding with purpose \"biography\" has something to compile without facts or " +
+        "relations: a biography note entry will cite it, which draft_changeset checks and validate_finding, given no notes, does not. Against the " +
         "server's document a finding that is ready is also compiled, citing the findings its facts and relations cite, by draft_changeset's own checks, so the " +
         "errors are the ones draft_changeset gives for the same fault and readyToDraft is true exactly when " +
         "draft_changeset compiles that file without error; each record person's xref must name a person. A file with no " +

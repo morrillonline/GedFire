@@ -419,6 +419,26 @@ public class DraftChangesetToolTests : IDisposable
     }
 
     [Fact]
+    public async Task ABiographyFindingFile_IsDraftedWithTheNoteCitingIt_AndRefusedByFileWithoutOne()
+    {
+        string path = WriteFinding("F-3.json", """
+            { "draft": { "id": "F-3", "purpose": "biography", "extract": "Gladys kept the Rugby post office.",
+                "source": { "name": "Fictional Rugby History", "locator": "p. 41", "class": "authored", "information": "secondary" },
+                "target": { "xref": "@I1@", "card": "Biography" } } }
+            """);
+        const string note = """[ { "record": "@I1@", "text": "She kept the post office.", "cites": [ { "finding": "F-3", "quay": 1 } ] } ]""";
+
+        var drafted = Structured(await Tool().HandleAsync(Paths(path) with { Notes = Arg(note) }, CancellationToken.None));
+        var refused = Structured(await Tool().HandleAsync(Paths(path), CancellationToken.None));
+
+        Assert.True(drafted.GetProperty("success").GetBoolean(), drafted.GetRawText());
+        Assert.Equal("She kept the post office.", Assert.Single(NoteOps(drafted)).GetProperty("text").GetString());
+        Assert.False(refused.GetProperty("success").GetBoolean());
+        Assert.Equal($"{path} (findings[0]) has purpose \"biography\", but no note entry cites finding \"F-3\".",
+            Assert.Single(refused.GetProperty("errors").EnumerateArray()).GetString());
+    }
+
+    [Fact]
     public async Task NotesPath_DraftsANoteCitingAFindingStagedBesideIt_WithoutDraftingThatFinding()
     {
         WriteFinding("F-2.json", FindingFile("F-2"));

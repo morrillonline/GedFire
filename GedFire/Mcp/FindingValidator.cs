@@ -115,13 +115,14 @@ public sealed class FindingValidator(GedModel? model, ChangesetPolicy? policy, b
     sealed record Compiled(CitedFindings Finding, IReadOnlyList<string> Errors, JsonObject? Changeset);
 
     // Without a document, the rules the finding alone decides; with one, the drafter's own refusals, compiling when the finding
-    // could be drafted. Only the checked finding is drafted; the findings it cites lend their records.
+    // could be drafted and asserts something. Only the checked finding is drafted; the findings it cites lend their records.
+    // Its biography's notes are not given, so a biography finding is not yet refused for lacking a citing note.
     Compiled Compile(CitedFindings finding, bool compiles, bool complete)
     {
         IReadOnlyList<DraftFinding> drafted = [finding.Finding];
         if (model is null) return new(finding, ChangesetDrafter.CheckWithoutDocument(drafted, complete, finding.Cited), null);
         var drafter = new ChangesetDrafter(new ModelDraftLookup(model), policy);
-        if (!compiles) return new(finding, drafter.Check(drafted, complete, finding.Cited), null);
+        if (!compiles || !finding.Finding.HasClaims) return new(finding, drafter.Check(drafted, complete, finding.Cited), null);
         var draft = drafter.Draft(drafted, finding.Cited);
         return new(finding, draft.Errors, draft.Success ? draft.Changeset : null);
     }

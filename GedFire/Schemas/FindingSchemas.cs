@@ -80,6 +80,7 @@ public static class FindingSchemas
           "additionalProperties": false,
           "properties": {
             "id": { "type": "string", "description": "The finding's identifier, echoed in decisions." },
+            "purpose": { "type": "string", "enum": ["biography"], "description": "How the finding will be used. biography: its record is cited by a biography note entry (draft_changeset notes or notesPath), not only drafted as facts, so it is valid with no facts or relations; it may still carry them. draft_changeset refuses it when no note entry of the draft cites it." },
             "extract": { "type": "string", "description": "The verbatim extract of the record: the reviewer's evidence, kept in the changeset's findings table and read by check_plausibility. A drafted citation quotes none of it; it gives the source, page, grade and commentary." },
             "source": {
               "type": "object",
