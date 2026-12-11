@@ -1,0 +1,50 @@
+name: Install scripts
+
+# Installs a published release with each install script, on the systems it supports.
+on:
+  push:
+    branches: [main]
+    paths: [install.sh, install.ps1, .github/workflows/install-scripts.yml]
+  pull_request:
+    paths: [install.sh, install.ps1, .github/workflows/install-scripts.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install an earlier release, then update to the latest
+        run: |
+          GEDFIRE_VERSION=4.2.12 sh < install.sh
+          test "$("$HOME/.local/bin/gedfire" --version)" = "GedFire 4.2.12"
+          sh < install.sh
+          test "$("$HOME/.local/bin/gedfire" --version)" != "GedFire 4.2.12"
+      - name: Run the installed gedfire
+        run: |
+          "$HOME/.local/bin/gedfire" validate docs/demo/ash-whitfield.ged
+
+  windows:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install an earlier release, then update to the latest
+        # Windows PowerShell 5.1, which a new user has without installing anything.
+        shell: powershell
+        run: |
+          $env:GEDFIRE_VERSION = '4.2.12'
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          if ((gedfire --version) -ne 'GedFire 4.2.12') { throw 'The pinned release was not installed.' }
+          Remove-Item Env:GEDFIRE_VERSION
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          if ((gedfire --version) -eq 'GedFire 4.2.12') { throw 'The latest release was not installed.' }
+          gedfire validate docs/demo/ash-whitfield.ged

@@ -33,14 +33,20 @@ changes, but it does not collect or authenticate your approval.
 
 ## Quick start
 
-Install with the .NET 10 SDK:
+Install with one line; .NET is not needed. On Windows, in PowerShell:
 
 ```powershell
-dotnet tool install --global GedFire
-gedfire --version
+irm https://raw.githubusercontent.com/morrillonline/GedFire/main/install.ps1 | iex
 ```
 
-Or [download a self-contained release](#installation) without installing .NET.
+On Linux or macOS:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/morrillonline/GedFire/main/install.sh | sh
+```
+
+Then check it with `gedfire --version`. With the .NET 10 SDK you can run
+`dotnet tool install --global GedFire` instead; see [Installation](#installation).
 
 Start with a copy of your GEDCOM. Configure your
 [MCP client](#connect-an-ai-client) to launch:
@@ -376,6 +382,40 @@ settings before sharing results.
 
 ## Installation
 
+### Install with one line
+
+The install scripts need no .NET. Each downloads the latest self-contained
+release from [GitHub Releases](https://github.com/morrillonline/GedFire/releases),
+installs `gedfire` for the current user, and puts it on your `PATH`.
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/morrillonline/GedFire/main/install.ps1 | iex
+```
+
+On Linux (x64) or macOS:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/morrillonline/GedFire/main/install.sh | sh
+```
+
+| | Windows | Linux and macOS |
+|---|---|---|
+| Installed to | `%LOCALAPPDATA%\Programs\GedFire\gedfire.exe` | `~/.local/bin/gedfire` |
+| `PATH` | Added to your user `PATH` | Added to your shell profile when it is missing |
+
+Open a new terminal, then run `gedfire --version`. To update, run the same
+line again; a running MCP server keeps the previous version until it restarts.
+To uninstall, delete the installed file.
+
+Set these environment variables first to change what the line does
+(`$env:NAME = 'value'` in PowerShell, `export NAME=value` in a shell):
+
+- `GEDFIRE_VERSION` installs one release, such as `4.2.13`, instead of the latest.
+- `GEDFIRE_INSTALL_DIR` installs to another folder.
+- `GEDFIRE_NO_MODIFY_PATH=1` leaves your `PATH` alone.
+
 ### Install as a .NET tool
 
 Requires the .NET 10 SDK:
@@ -389,7 +429,8 @@ To update: `dotnet tool update --global GedFire`.
 
 ### Download a release
 
-Download your platform's archive from
+The scripts install the same archives you can download yourself. Download your
+platform's archive from
 [GitHub Releases](https://github.com/morrillonline/GedFire/releases) and
 extract it. These self-contained binaries do not require a separate .NET install.
 
