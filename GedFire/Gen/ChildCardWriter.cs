@@ -26,8 +26,7 @@ internal sealed class ChildCardWriter(
 
         page.Write("<div class=\"child\">\r\n");
         page.Write("<div class=\"hd\">");
-        // The Register numbers a family's children i, ii, iii.
-        page.Write("<span class=\"ord\">" + RomanNumeral.Of(birthOrder) + ".</span> ");
+        page.Write("<span class=\"ord\">" + ChildNumber.Of(birthOrder, carriedForward: hasOwnPage) + "</span> ");
         page.Write("<span class=\"nm\">");
         if (hasOwnPage)
             page.Write("<a href=\"" + EscapeAttribute(url) + "\">" + Escape(NameOf(child)) + "</a>");

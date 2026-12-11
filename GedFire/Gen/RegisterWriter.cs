@@ -19,7 +19,7 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
 
     public void Write(GedIndividual subject, GedFamily fam, WebPage document)
     {
-        int generation = RegisterLineage.Generation(subject);
+        int? generation = RegisterLineage.Generation(subject);
         document.Write("<h2 class=\"rg-title\">" + Escape(fam.Description()) + "</h2>\r\n");
         document.Write("<p class=\"rg-sketch\">");
         WriteHeading(subject, generation, document);
@@ -35,7 +35,7 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
         WriteChildren(subject, fam, generation, document);
     }
 
-    void WriteHeading(GedIndividual subject, int generation, WebPage document)
+    void WriteHeading(GedIndividual subject, int? generation, WebPage document)
     {
         document.Write("<span class=\"rg-name\">" + RegisterLineage.NameHtml(subject, generation) + "</span>");
         sources.WriteNameCitations(subject, document);
@@ -111,14 +111,15 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
         if (will.Count > 0) WriteParts(will, ".", document);
     }
 
-    // "Children of Nathaniel¹ and Mercy (Whitfield) Ash:", then each child: "i. HARRIET² ASH, b. …; d. …; m. …, JOSIAH BROOK."
-    void WriteChildren(GedIndividual subject, GedFamily fam, int generation, WebPage document)
+    // "Children of Nathaniel¹ and Mercy (Whitfield) Ash:", then each child: "i. HARRIET² ASH, b. …; d. …; m. …, JOSIAH BROOK.",
+    // with "+" before the number of a child whose own page continues the line.
+    void WriteChildren(GedIndividual subject, GedFamily fam, int? generation, WebPage document)
     {
         if (fam.Children.Count == 0) return;
         document.Write("<p class=\"rg-lead\">Children of " + ParentsHtml(subject, fam, generation) + ":</p>\r\n");
         document.Write("<ol class=\"rg-children\">\r\n");
         for (int i = 0; i < fam.Children.Count; i++)
-            WriteChild(fam.Children[i], i, generation + 1, document);
+            WriteChild(fam.Children[i], i, (generation ?? 0) + 1, document);
         document.Write("</ol>\r\n");
     }
 
@@ -127,7 +128,7 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
         string url = urls.IndividualUrl(child);
         bool hasOwnPage = url.Length > 0 && url != document.Url;
 
-        document.Write("<li><span class=\"rg-ord\">" + RomanNumeral.Of(index + 1) + ".</span> ");
+        document.Write("<li><span class=\"rg-ord\">" + ChildNumber.Of(index + 1, carriedForward: hasOwnPage) + "</span> ");
         var parts = new List<Part>
         {
             // The generation is given on the first child only.
@@ -204,13 +205,13 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
         return true;
     }
 
-    // "Nathaniel¹ and Mercy (Whitfield) Ash", the subject carrying their generation.
-    static string ParentsHtml(GedIndividual subject, GedFamily fam, int generation)
+    // "Nathaniel¹ and Mercy (Whitfield) Ash", the subject carrying their generation when they have one.
+    static string ParentsHtml(GedIndividual subject, GedFamily fam, int? generation)
     {
         if (fam.Husband is not { } husband) return RegisterLineage.NameHtml(fam.Wife!, generation);
         if (fam.Wife is not { } wife) return RegisterLineage.NameHtml(husband, generation);
         string Given(GedIndividual person) =>
-            Escape(person.FirstMiddle()) + (person == subject ? RegisterLineage.Superscript(generation.ToString()) : "");
+            Escape(person.FirstMiddle()) + (person == subject && generation is { } number ? RegisterLineage.Superscript(number.ToString()) : "");
         string maiden = wife.SurnameUnknown || wife.LastName.Length == 0 ? "" : " (" + Escape(wife.LastName) + ")";
         return Given(husband) + " and " + Given(wife) + maiden + " " + Escape(husband.LastName);
     }

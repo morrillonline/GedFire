@@ -63,7 +63,7 @@ public class ChildCardWriterTests
     }
 
     [Fact]
-    public void Children_AreNumberedInRomanNumerals_WithNoMarkForAChildCarriedForward()
+    public void Children_AreNumberedInRomanNumerals_AndAChildCarriedForwardOnTheirOwnPageIsMarkedPlus()
     {
         string ged = Family("", "1 FAMS @F2@") + """
 
@@ -88,7 +88,7 @@ public class ChildCardWriterTests
         string page = Generate55(ged.Replace("1 CHIL @I3@", "1 CHIL @I3@\n1 CHIL @I4@")).Values
             .Single(html => html.Contains("<title>Amos Ashworth"));
 
-        Assert.Contains("<span class=\"ord\">i.</span> <span class=\"nm\"><a", page);
+        Assert.Contains("<span class=\"ord\">+ i.</span> <span class=\"nm\"><a", page);
         Assert.Contains("<span class=\"ord\">ii.</span> <span class=\"nm\">Ann Ashworth", page);
     }
 

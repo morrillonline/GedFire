@@ -24,8 +24,8 @@ internal static class PrintControls
         .register sup.gen{font-variant:normal}
         .register p.rg-lead{text-indent:0;margin-top:1em}
         .register ol.rg-children{list-style:none;margin:0 0 1em;padding:0}
-        .register ol.rg-children li{margin:0 0 .35em;padding-left:3em;text-indent:-3em}
-        .register .rg-ord{display:inline-block;width:2.4em;margin-right:.6em;text-align:right;text-indent:0}
+        .register ol.rg-children li{margin:0 0 .35em;padding-left:3.8em;text-indent:-3.8em}
+        .register .rg-ord{display:inline-block;width:3.2em;margin-right:.6em;text-align:right;text-indent:0;white-space:nowrap}
         .register ol.rg-children p{text-indent:0;margin:.25em 0 0}
         .register a,.register sup a.fn{color:#000;text-decoration:none}
         .register section.sources h3{font-size:11pt;font-weight:bold;margin:1.5em 0 .5em;border:0;padding:0;color:#000}
