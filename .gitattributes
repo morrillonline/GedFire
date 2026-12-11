@@ -1,1 +1,2 @@
 *.ged text eol=crlf
+*.sh text eol=lf
