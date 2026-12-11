@@ -127,6 +127,11 @@ public class RegisterWriterTests
     }
 
     [Fact]
+    public void AChildCarriedForwardOnAPageOfTheirOwn_IsMarkedPlus() =>
+        Assert.Contains("<li><span class=\"rg-ord\">+ i.</span> <span class=\"rg-name\">Nathaniel<sup class=\"gen\">3</sup> Ash</span>,",
+            Sketch(Generate55(Ged), "Jonathan Ash"));
+
+    [Fact]
     public void TheSketchesNotes_AreItsOwn_UnderNotes()
     {
         string sketch = Nathaniel();

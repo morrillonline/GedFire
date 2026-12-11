@@ -40,4 +40,27 @@ public class RegisterLineageTests
 
         Assert.EndsWith("(Ann Hale<sup class=\"gen\">1</sup>)", Heading(ged, "Nathaniel Ash"));
     }
+
+    // ---- an ancestor the file does not name ----
+
+    static string WithUnnamed(string name) => RegisterWriterTests.Ged.Replace($"1 NAME {name} /Ash/", "1 NAME Unknown /Ash/");
+
+    [Fact]
+    public void AnUnnamedEarliestAncestor_IsNotCounted_SoTheEarliestNamedAncestorIsGenerationOne() =>
+        Assert.EndsWith("<span class=\"rg-name\">Nathaniel<sup class=\"gen\">2</sup> Ash</span> (Jonathan<sup class=\"gen\">1</sup>)",
+            Heading(WithUnnamed("John"), "Nathaniel Ash"));
+
+    [Fact]
+    public void OnTheUnnamedAncestorsOwnPage_TheyCarryNoNumber_AndTheirChildIsGenerationOne()
+    {
+        string page = Generate55(WithUnnamed("John")).Values.Single(html => html.Contains("Children of ____ Ash:"));
+
+        Assert.Contains("<p class=\"rg-sketch\"><span class=\"rg-name\">____ Ash</span>", page);
+        Assert.Contains("<span class=\"rg-name\">Jonathan<sup class=\"gen\">1</sup> Ash</span>", page);
+    }
+
+    [Fact]
+    public void AnUnnamedAncestorBelowANamedOne_KeepsTheirPlaceInTheLine() =>
+        Assert.EndsWith("<span class=\"rg-name\">Nathaniel<sup class=\"gen\">3</sup> Ash</span> (____<sup class=\"gen\">2</sup>, John<sup class=\"gen\">1</sup>)",
+            Heading(WithUnnamed("Jonathan"), "Nathaniel Ash"));
 }
