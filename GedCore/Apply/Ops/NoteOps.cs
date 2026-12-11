@@ -202,6 +202,8 @@ public sealed class CreateOrUpdateNoteOp : ChangeOp
 /// <summary>
 /// Delete for the Note noun, keyed by the note's exact full text. Absent → no-op. Its citations go with it;
 /// with "deleteUncitedSources" so does each source they named that nothing in the file cites once every op has applied.
+/// With "fact" the note is one under a fact of that tag, such as a note on the NAME. A note the record holds as a
+/// pointer to a shared note loses the pointer; the shared note is deleted once nothing in the file points to it.
 /// </summary>
 public sealed class DeleteNoteOp : ChangeOp
 {
@@ -211,17 +213,24 @@ public sealed class DeleteNoteOp : ChangeOp
     public required string Note { get; init; }
     public bool DeleteUncitedSources { get; init; }
 
+    /// <summary>The tag of the fact that holds the note; null for a note of the record itself.</summary>
+    public string? Fact { get; init; }
+
     internal static DeleteNoteOp Read(JsonElement el) => new()
     {
         Record = JsonRead.Req(el, "record", "deleteNote"),
         Note = JsonRead.Req(el, "note", "deleteNote"),
         DeleteUncitedSources = JsonRead.Bool(el, "deleteUncitedSources"),
+        Fact = JsonRead.Str(el, "fact"),
     };
+
+    string Context(string record) => Fact is null ? $"{Kind} on {record}" : $"{Kind} {Fact} on {record}";
 
     internal override void Validate(ResolutionContext ctx, List<string> errors)
     {
-        if (!ctx.Known(Record))
-            errors.Add($"{Kind} on {Record}: target not in file");
+        if (!ctx.Known(Record)) { errors.Add($"{Context(Record)}: target not in file"); return; }
+        if (Fact is not null && ctx.Existing(Record) is { } target && Held(ctx.Existing, target).Count is > 1 and var count)
+            errors.Add(Ambiguous(Record, count));
     }
 
     internal override void Apply(ApplyState state, List<string> log)
@@ -231,19 +240,70 @@ public sealed class DeleteNoteOp : ChangeOp
         // created), so Apply must resolve it before using it as a doc key.
         var record = state.Resolve(Record);
         var target = state.Doc.ByXref[record];
-        string existingText = NodeBuilder.NormalizeText(Note);
-        var note = target.ChildrenByTag("NOTE").FirstOrDefault(note => note.FullValue() == existingText);
-        if (note is null)
+        string context = Context(record);
+        var held = Held(xref => state.Doc.ByXref.GetValueOrDefault(xref), target);
+        if (Fact is not null && held.Count > 1) throw new InvalidOperationException(Ambiguous(record, held.Count));
+        if (held.Count == 0)
         {
-            log.Add($"{Kind} on {record}: no-op (absent)");
+            log.Add($"{context}: no-op (absent)");
             return;
         }
-        target.Children.Remove(note);
+
+        var note = held[0];
+        var cited = note.IsPointerValue ? null : UncitedSources.CitedBy(note);
+        note.Parent!.Children.Remove(note);
         state.Mutated();
         state.Touch(target);
-        log.Add($"{Kind} on {record}: deleted");
-        if (DeleteUncitedSources) state.SourcesToDeleteIfUncited.AddRange(UncitedSources.CitedBy(note));
+        if (cited is null)
+        {
+            state.SharedNotesToDeleteIfUnused.Add((note.Value, DeleteUncitedSources));
+            log.Add($"{context}: pointer to shared note {note.Value} removed");
+            return;
+        }
+        log.Add($"{context}: deleted");
+        if (DeleteUncitedSources) state.SourcesToDeleteIfUncited.AddRange(cited);
     }
+
+    // The notes with the text: the record's own, or those under its facts of the tag. A note written in place comes
+    // before a pointer to a shared note with the same text.
+    List<GedRecord> Held(Func<string, GedRecord?> recordOf, GedRecord target)
+    {
+        string text = NodeBuilder.NormalizeText(Note);
+        IEnumerable<GedRecord> parents = Fact is null ? [target] : target.ChildrenByTag(Fact);
+        var notes = parents.SelectMany(p => p.Children).Where(c => c.Tag is "NOTE" or "SNOTE").ToList();
+        return [.. notes.Where(n => !n.IsPointerValue && n.FullValue() == text),
+                .. notes.Where(n => SharedNotes.TextOf(recordOf, n) == text)];
+    }
+
+    string Ambiguous(string record, int count) => $"{Context(record)}: {count} notes under the record's {Fact} facts have that text; the op removes exactly one";
+}
+
+/// <summary>
+/// Shared notes (level-0 SNOTE records, NOTE in GEDCOM 5.5) and the pointers to them. A shared note whose pointer an op
+/// removed is deleted once nothing points to it; <see cref="DeleteUnused"/> runs after every op of the run has applied.
+/// </summary>
+internal static class SharedNotes
+{
+    /// <summary>The text of the shared note <paramref name="pointer"/> points to, or null when it is not such a pointer.</summary>
+    public static string? TextOf(Func<string, GedRecord?> recordOf, GedRecord pointer) =>
+        pointer.IsPointerValue && !pointer.IsVoidPointer && recordOf(pointer.Value) is { Tag: "SNOTE" or "NOTE" } shared
+            ? shared.FullValue()
+            : null;
+
+    public static void DeleteUnused(ApplyState state, List<string> log)
+    {
+        foreach (var byNote in state.SharedNotesToDeleteIfUnused.GroupBy(n => n.Xref, StringComparer.Ordinal))
+        {
+            if (state.Doc.ByXref.GetValueOrDefault(byNote.Key) is not { Tag: "SNOTE" or "NOTE" } shared) continue;
+            if (state.Doc.Records.Any(r => PointsTo(r, byNote.Key))) continue;
+            if (byNote.Any(n => n.DeleteUncitedSources)) state.SourcesToDeleteIfUncited.AddRange(UncitedSources.CitedBy(shared));
+            state.RemoveRecord(shared);
+            log.Add($"deleteNote: shared note {byNote.Key} deleted, now pointed to nowhere");
+        }
+    }
+
+    static bool PointsTo(GedRecord node, string xref) =>
+        node.Children.Any(c => (c.Tag is "NOTE" or "SNOTE" && c.Value == xref) || PointsTo(c, xref));
 }
 
 /// <summary>

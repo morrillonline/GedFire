@@ -34,18 +34,36 @@ public interface IRecordHistory
     /// <summary>The text of every note already on a record.</summary>
     IReadOnlyList<string> NotesOn(string record);
 
-    /// <summary>The citation texts on a person's name that the family page prints as biography paragraphs, in page order.</summary>
-    IReadOnlyList<PrintedCitationText> CitationTextsOn(string record) => [];
+    /// <summary>
+    /// Every paragraph the person's name contributes to the biography on the family page, in page order: the generator's
+    /// own list, so a withdrawal reaches whatever the page prints.
+    /// </summary>
+    IReadOnlyList<PrintedNameText> NameTextsOn(string record) => [];
 }
 
-/// <summary>
-/// A citation text on a person's name that the family page prints as a paragraph of the biography: text marked to print
-/// inline, or any text of a citation of a source marked NOCITATION, such as the Personal note.
-/// </summary>
-/// <param name="HeldText">The citation's DATA.TEXT exactly as held, markers included.</param>
+/// <summary>Where a paragraph the name prints is held, which decides how it is removed.</summary>
+public enum PrintedNameTextKind
+{
+    /// <summary>A NOTE under the NAME; it is deleted with its citations.</summary>
+    NameNote,
+
+    /// <summary>The text of a citation of a source marked NOCITATION, such as the Personal note; the citation exists only to carry it and is deleted.</summary>
+    PersonalNoteCitation,
+
+    /// <summary>Text of a real source's citation, marked to print inline; the citation stays and loses only its text.</summary>
+    InlineCitationText,
+}
+
+/// <summary>One paragraph a person's name contributes to the biography.</summary>
+/// <param name="HeldText">The text exactly as held: the note's text, or the citation's DATA.TEXT with its markers.</param>
 /// <param name="Text">The paragraph as the page prints it.</param>
-/// <param name="PersonalNote">The cited source is marked NOCITATION: the citation exists only to carry the text.</param>
-public sealed record PrintedCitationText(string Source, string? Page, int? Quay, string HeldText, string Text, bool PersonalNote);
+/// <param name="Source">The cited source of a citation text; null for a note.</param>
+public sealed record PrintedNameText(
+    PrintedNameTextKind Kind, string HeldText, string Text, string? Source = null, string? Page = null, int? Quay = null)
+{
+    /// <summary>What the paragraph is, for a message that then quotes the start of its text.</summary>
+    public string Label => Kind == PrintedNameTextKind.NameNote ? "the note on the name" : $"the citation text of {Source} on the name";
+}
 
 /// <summary>What the document says about families: who is a child of one, and which families a couple share.</summary>
 public interface IFamilyRecords

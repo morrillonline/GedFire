@@ -177,7 +177,7 @@ public class ModelDraftLookupTests
     }
 
     [Fact]
-    public void CitationTextsOn_ListsTheNameCitationTextsThePagePrints_WithTheirHeldTextAndWhetherTheSourceIsAPersonalNote()
+    public void NameTextsOn_ListsEveryParagraphTheNamePrints_WithItsHeldTextAndWhereItIsHeld()
     {
         var model = ModelBuilder.Build(GedCore.Ged70.Ged70Parser.Parse("""
             0 HEAD
@@ -199,8 +199,8 @@ public class ModelDraftLookupTests
             4 TEXT Inline: TRUE|He died at sea.
             2 NOTE He was a Friend.
             3 SOUR @S1@
-            4 DATA
-            5 TEXT Inline: TRUE|Not printed.
+            4 PAGE p. 2
+            2 NOTE He was called Abe.
             0 @S1@ SOUR
             1 TITL Town Book
             0 @S2@ SOUR
@@ -211,9 +211,11 @@ public class ModelDraftLookupTests
             """));
 
         Assert.Equal(
-            [new PrintedCitationText("@S2@", null, null, "He was unsure.", "He was unsure.", true),
-             new PrintedCitationText("@S1@", "p. 9", 2, "Inline: TRUE|He died at sea.", "He died at sea.", false)],
-            new ModelDraftLookup(model).CitationTextsOn("@I1@"));
+            [new PrintedNameText(PrintedNameTextKind.PersonalNoteCitation, "He was unsure.", "He was unsure.", "@S2@"),
+             new PrintedNameText(PrintedNameTextKind.InlineCitationText, "Inline: TRUE|He died at sea.", "He died at sea.", "@S1@", "p. 9", 2),
+             new PrintedNameText(PrintedNameTextKind.NameNote, "He was a Friend.", "He was a Friend."),
+             new PrintedNameText(PrintedNameTextKind.NameNote, "He was called Abe.", "He was called Abe.")],
+            new ModelDraftLookup(model).NameTextsOn("@I1@"));
     }
 
     [Fact]

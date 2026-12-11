@@ -51,7 +51,11 @@ public sealed class DraftChangesetTool
         "citations dropped; after, the start of a note held or written earlier, places the note directly after it, else it goes after " +
         "the person's other notes; withdraw (a reason) with match, the start of a held note, deletes the note and its citations. A start " +
         "must name exactly one note, or the draft is refused listing the notes it starts; the changeset carries each named note's exact " +
-        "text. A source that a replaced or withdrawn note's citations leave cited nowhere is deleted with them. A person's notes join the " +
+        "text. A withdrawal reaches every paragraph the biography area prints, wherever it is held: a note on the person or family, a " +
+        "shared note they point to, a note under the person's name, or citation text on the name that prints as a paragraph (a NOCITATION " +
+        "source's citation is deleted; a real source's citation loses only its text). Each paragraph the name still prints on a person " +
+        "the notes are written for is reported as an also-prints decision. " +
+        "A source that a replaced or withdrawn note's citations leave cited nowhere is deleted with them. A person's notes join the " +
         "item of their Biography card, else another item of theirs, else an item of their own. A fact may cite other findings too " +
         "(cites), keeping its own citation. A cite may name any finding, whatever its target: one of the draft, or one staged as " +
         "<id>.json beside a finding file or the notes file, which lends only its source and locator and is not drafted; a finding that " +

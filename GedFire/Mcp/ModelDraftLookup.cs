@@ -55,13 +55,18 @@ public sealed class ModelDraftLookup(GedModel model) : IDraftLookup
         : model.Families.TryGetValue(record, out var family) ? [.. family.NarrativeNotes.Select(n => n.Text)]
         : [];
 
-    public IReadOnlyList<PrintedCitationText> CitationTextsOn(string record) =>
-        model.Individuals.TryGetValue(record, out var person)
-            ? [.. person.NameSources
-                .Where(s => s.IsNote && !s.OnNameNote && s.GlobalSource is not null && s.DataText.Trim().Length > 0)
-                .Select(s => new PrintedCitationText(
-                    s.GlobalSource!.Xref, NullIfEmpty(s.Page), s.Quay, s.HeldText, s.DataText.Trim(), IsNoCitation(s.GlobalSource)))]
-            : [];
+    public IReadOnlyList<PrintedNameText> NameTextsOn(string record) =>
+        model.Individuals.TryGetValue(record, out var person) ? [.. person.NameNotes().Select(Printed)] : [];
+
+    static PrintedNameText Printed(GedNameNote note)
+    {
+        var holder = note.Holder;
+        if (holder.OnNameNote) return new PrintedNameText(PrintedNameTextKind.NameNote, holder.HeldText, note.Text);
+        var kind = holder.GlobalSource is { } source && IsNoCitation(source)
+            ? PrintedNameTextKind.PersonalNoteCitation
+            : PrintedNameTextKind.InlineCitationText;
+        return new PrintedNameText(kind, holder.HeldText, note.Text, holder.SourceXref, NullIfEmpty(holder.Page), holder.Quay);
+    }
 
     static bool IsNoCitation(GedSourceRecord source)
     {

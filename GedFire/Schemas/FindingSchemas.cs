@@ -264,7 +264,7 @@ public static class FindingSchemas
             "replace": { "type": "string", "minLength": 1, "description": "The start of a held note this one rewrites. The note keeps its place; its citations are dropped, and a source left cited nowhere is deleted; text and cites are given in full, as for a new note." },
             "after": { "type": "string", "minLength": 1, "description": "The start of the note this one then stands directly after: a held note, or one an earlier entry writes. Entries after the same note stand in the order given. Without it a new note goes after the person's other notes." },
             "withdraw": { "type": "string", "minLength": 1, "description": "The reason to delete the held note match names, with its citations and nothing in its place; a source left cited nowhere is deleted. Takes match and no text, cites, replace or after." },
-            "match": { "type": "string", "minLength": 1, "description": "With withdraw: the start of the held note to delete." }
+            "match": { "type": "string", "minLength": 1, "description": "With withdraw: the start of the paragraph to delete, wherever the biography area prints it from: a held note, a shared note the record points to, a note under the person's name, or citation text on the name that prints as a paragraph." }
           },
           "required": ["record"],
           "if": { "required": ["withdraw"] },

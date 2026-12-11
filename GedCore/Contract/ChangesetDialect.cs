@@ -35,7 +35,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "4.7";
+    public const string SchemaVersion = "4.8";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -186,7 +186,8 @@ public static class ChangesetDialect
             new DialectField("deleteUncitedSources", DialectType.Boolean, "Delete each source a dropped citation named that nothing in the file cites once every op has applied. A source uncited before the changeset is not touched.")),
         OpShape("deleteNote",
             Xref("record", "Target person or family xref.", required: true),
-            Str("note", "The note's exact current text, to remove. Its citations go with it.", required: true),
+            Str("note", "The note's exact current text, to remove. Its citations go with it. A note the record holds as a pointer to a shared note loses the pointer, and the shared note is deleted once nothing in the file points to it.", required: true),
+            Str("fact", "The tag of the fact that holds the note, such as NAME for a note on a person's name; omit it for a note of the record itself. Refused when two notes under the record's facts of the tag have the text."),
             new DialectField("deleteUncitedSources", DialectType.Boolean, "Delete each source the note's citations named that nothing in the file cites once every op has applied. A source uncited before the changeset is not touched.")),
         OpShape("createOrUpdateMedia",
             Xref("xref", "An existing media object's xref, or a new @New<token>@ placeholder to create one; omit to key by files instead."),

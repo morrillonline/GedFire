@@ -24,6 +24,8 @@ public sealed class GedSourceRecord
 public sealed class GedSourceRef
 {
     public GedSourceRecord? GlobalSource  { get; set; }
+    // The SOUR pointer as held, which names the source even when no such record resolves; "" for a note with no citation.
+    public string SourceXref { get; set; } = "";
     // Fields copied from the global source (and further parsed):
     public string Author      { get; set; } = "";
     public string Title       { get; set; } = "";
@@ -35,9 +37,10 @@ public sealed class GedSourceRef
     // From the inline reference itself:
     public string Page     { get; set; } = "";
     public string DataText { get; set; } = "";  // 3 DATA / 4 TEXT, after ParsePropertyList
-    public string HeldText { get; set; } = "";  // 3 DATA / 4 TEXT exactly as held, markers included
+    // The text DataText was read from, exactly as held: the DATA.TEXT with its markers, or a name note's own text.
+    public string HeldText { get; set; } = "";
     public int?   Quay     { get; set; }        // 3 QUAY, 0-3; null when absent or out of range
-    // A citation of a NOTE under NAME: the note's prose, not this citation's own text, is in DataText.
+    // A NOTE under NAME, or a citation of one: the note's prose, not a citation's own text, is in DataText.
     public bool   OnNameNote { get; set; }
     // 3 NOTE: the author's commentary, printed after the source in the footnote.
     public string Commentary { get; set; } = "";
@@ -52,6 +55,15 @@ public sealed class GedNarrativeNote
     // No MIME tag is GEDCOM's conventional text/plain default.
     public string? Mime { get; set; }
     public List<GedSourceRef> Sources { get; } = [];
+}
+
+/// <summary>
+/// One paragraph a person's name contributes to their biography, with every citation footnoted on it. The first of
+/// <see cref="Sources"/> carries the prose and says where it is held: a note under the name, or a citation's own text.
+/// </summary>
+public sealed record GedNameNote(string Text, IReadOnlyList<GedSourceRef> Sources)
+{
+    public GedSourceRef Holder => Sources[0];
 }
 
 // One displayable substructure of a fact (TYPE, AGE, CAUS, AGNC, RELI, ADDR, NOTE), or a
@@ -146,6 +158,29 @@ public sealed class GedIndividual
     // Individual attributes (OCCU, EDUC, TITL, a nonzero NMR, …) in document order.
     public List<GedEvent>     Attributes  { get; } = [];
     public List<GedSourceRef> NameSources { get; } = [];
+
+    /// <summary>
+    /// The paragraphs the name contributes to the biography, in order: each "note" name source that carries prose (a
+    /// note under the name, inline citation text, or a personal-note citation), with the text-less note sources that
+    /// follow it as further footnotes.
+    /// </summary>
+    public IReadOnlyList<GedNameNote> NameNotes()
+    {
+        var notes = new List<GedNameNote>();
+        List<GedSourceRef>? current = null;
+        foreach (var sref in NameSources)
+        {
+            if (!sref.IsNote) { current = null; continue; }
+            string text = sref.DataText.Trim();
+            if (text.Length > 0)
+            {
+                current = [sref];
+                notes.Add(new GedNameNote(text, current));
+            }
+            else current?.Add(sref);
+        }
+        return notes;
+    }
 
     public GedFamily?       FamChild  { get; set; }
     public List<GedFamily>  FamSpouse { get; } = [];

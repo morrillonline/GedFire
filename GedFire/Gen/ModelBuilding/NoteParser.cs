@@ -51,14 +51,16 @@ internal sealed class NoteParser(PendingReferences pending, SourceRefParser sour
         string prose = noteRec.FullValue();
         if (citations.Count == 0)
         {
-            indi.NameSources.Add(new GedSourceRef { IsNote = true, DataText = prose });
+            indi.NameSources.Add(new GedSourceRef { IsNote = true, OnNameNote = true, DataText = prose, HeldText = prose });
             return;
         }
+        string held = prose;
         foreach (var sref in citations)
         {
             sref.IsNote = true;
             sref.OnNameNote = true;
             sref.DataText = prose;
+            sref.HeldText = held;
             prose = "";   // prose renders once; extra citations footnote only
             indi.NameSources.Add(sref);
         }

@@ -200,7 +200,10 @@ public static class ChangesetOpsCatalog
             """),
         new("deleteNote", "delete", "Note",
             "Remove a note, keyed by its exact current text (\"note\"), with its citations. Absent → no-op. With " +
-            "\"deleteUncitedSources\" a source those citations named is deleted too, when nothing in the file cites it once every op has applied.",
+            "\"deleteUncitedSources\" a source those citations named is deleted too, when nothing in the file cites it once every op has applied. " +
+            "\"fact\" names the tag of the fact that holds the note, such as \"NAME\" for a note on a person's name, which the family page " +
+            "prints as a biography paragraph; two notes with the text under the record's facts of that tag are refused. A note the record " +
+            "holds as a pointer to a shared note loses the pointer, and the shared note itself is deleted once nothing in the file points to it.",
             """{ "op": "deleteNote", "record": "@I4@", "note": "Superseded by the 1870 death certificate." }"""),
         new("createOrUpdateMedia", "createOrUpdate", "Media",
             "Create or update an OBJE record (one or more files) and optionally attach it to people/families. Keyed by " +

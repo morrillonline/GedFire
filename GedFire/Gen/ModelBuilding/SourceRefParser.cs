@@ -36,6 +36,7 @@ internal sealed class SourceRefParser(PendingReferences pending)
         }
 
         sref.GlobalSource = null;
+        sref.SourceXref = sourRec.Value;
         pending.SourceXrefs[sref] = sourRec.Value;
         return sref;
     }
