@@ -23,10 +23,10 @@ public sealed class ChangesetDrafter(IDraftLookup lookup, ChangesetPolicy? polic
     /// <summary>The refusals the findings and notes earn before compiling against the document, without compiling them.</summary>
     /// <param name="complete">False for findings still open: a new person nothing links yet, or a finding with nothing to compile, is then not refused.</param>
     /// <param name="cited">Findings the drafted ones may cite but that are not drafted themselves.</param>
-    /// <param name="notes">The biography's note entries.</param>
+    /// <param name="notes">The biography's note entries; null when the findings are checked without their biography.</param>
     public IReadOnlyList<string> Check(
         IReadOnlyList<DraftFinding> findings, bool complete = true, IReadOnlyList<DraftFinding>? cited = null, IReadOnlyList<DraftNote>? notes = null) =>
-        [.. DraftChecks.Check(findings, notes ?? [], lookup, new CitableFindings(findings, cited ?? []), complete)];
+        [.. DraftChecks.Check(findings, notes, lookup, new CitableFindings(findings, cited ?? []), complete)];
 
     /// <summary>
     /// The refusals the findings alone decide, with no document: QUAY ceilings, placeholder declarations, verbatim
@@ -34,10 +34,10 @@ public sealed class ChangesetDrafter(IDraftLookup lookup, ChangesetPolicy? polic
     /// </summary>
     /// <param name="complete">False for findings still open: a new person nothing links yet, or a finding with nothing to compile, is then not refused.</param>
     /// <param name="cited">Findings the drafted ones may cite but that are not drafted themselves.</param>
-    /// <param name="notes">The biography's note entries.</param>
+    /// <param name="notes">The biography's note entries; null when the findings are checked without their biography.</param>
     public static IReadOnlyList<string> CheckWithoutDocument(
         IReadOnlyList<DraftFinding> findings, bool complete = true, IReadOnlyList<DraftFinding>? cited = null, IReadOnlyList<DraftNote>? notes = null) =>
-        [.. DraftChecks.Check(findings, notes ?? [], null, new CitableFindings(findings, cited ?? []), complete)];
+        [.. DraftChecks.Check(findings, notes, null, new CitableFindings(findings, cited ?? []), complete)];
 
     /// <summary>The spouse relations between existing partners that compile onto the family they already share.</summary>
     public IReadOnlyList<FamilySubstitution> FamilySubstitutions(IReadOnlyList<DraftFinding> findings) => SpouseFamilies.Find(findings, lookup);
@@ -50,14 +50,17 @@ public sealed class ChangesetDrafter(IDraftLookup lookup, ChangesetPolicy? polic
     /// Findings a note or fact may cite, whatever their target, that are not drafted: each lends a citation of its record, and
     /// nothing else comes from it. A finding in both lists is drafted; a finding that asserts nothing is only cited.
     /// </param>
-    /// <param name="notes">The biography's note entries, in the order they are written.</param>
+    /// <param name="notes">
+    /// The biography's note entries, in the order they are written. Every finding with a biography purpose must be cited by one;
+    /// null drafts the findings without their biography, and leaves that unchecked.
+    /// </param>
     public DraftResult Draft(IReadOnlyList<DraftFinding> findings, IReadOnlyList<DraftFinding>? cited = null, IReadOnlyList<DraftNote>? notes = null)
     {
-        notes ??= [];
         var decisions = new List<DraftDecision>();
         var citable = new CitableFindings(findings, cited ?? []);
         var errors = DraftChecks.Check(findings, notes, lookup, citable).ToList();
         if (errors.Count > 0) return new DraftResult(null, decisions, errors);
+        notes ??= [];
 
         var substitutions = FamilySubstitutions(findings);
         findings = SpouseFamilies.Apply(findings, substitutions);

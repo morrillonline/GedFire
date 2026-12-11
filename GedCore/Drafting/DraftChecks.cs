@@ -9,11 +9,13 @@ namespace GedCore.Drafting;
 /// </summary>
 internal static class DraftChecks
 {
-    /// <param name="notes">The biography's note entries, which cite the findings that support them.</param>
+    /// <param name="notes">The biography's note entries, which cite the findings that support them; null when the findings are checked without their biography, as validate_finding checks one finding, so a biography finding's citing note is not yet required.</param>
     /// <param name="complete">False for a finding still open (draftGaps): a new person nothing links yet, or a finding with nothing to compile, is then not yet complete rather than wrong.</param>
     public static IEnumerable<string> Check(
-        IReadOnlyList<DraftFinding> findings, IReadOnlyList<DraftNote> notes, IDraftLookup? lookup, CitableFindings citable, bool complete = true)
+        IReadOnlyList<DraftFinding> findings, IReadOnlyList<DraftNote>? notes, IDraftLookup? lookup, CitableFindings citable, bool complete = true)
     {
+        var biography = notes;
+        notes ??= [];
         // Each rule's refusals, in the order they are reported.
         IEnumerable<string>[] rules =
         [
@@ -27,6 +29,7 @@ internal static class DraftChecks
             CiteErrors(findings, notes, citable),
             PageCorrections.Errors(findings),
             complete ? EmptyFindingErrors(findings, notes) : [],
+            biography is not null ? UncitedBiographyErrors(findings, biography) : [],
             NameErrors(findings, lookup),
             MissingRecordErrors(findings, lookup),
             ExcerptErrors(findings, notes, citable),
@@ -219,16 +222,25 @@ internal static class DraftChecks
 
     static string Fold(string name) => string.Join(' ', name.Replace("/", " ").Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
-    // A finding may exist only to be cited by a note or another finding's fact.
+    // A finding may exist only to be cited by a note or another finding's fact, or declare that a biography note will cite it.
     static IEnumerable<string> EmptyFindingErrors(IReadOnlyList<DraftFinding> findings, IReadOnlyList<DraftNote> notes)
     {
         var cited = CitedIds(findings, notes);
         for (int f = 0; f < findings.Count; f++)
         {
             var finding = findings[f];
-            if (!finding.HasClaims && !cited.Contains(finding.Id))
+            if (!finding.HasClaims && !finding.IsForBiography && !cited.Contains(finding.Id))
                 yield return $"findings[{f}] has no facts or relations, and no note or fact cites it.";
         }
+    }
+
+    // A finding's declared biography purpose is checked against the notes, not trusted.
+    static IEnumerable<string> UncitedBiographyErrors(IReadOnlyList<DraftFinding> findings, IReadOnlyList<DraftNote> notes)
+    {
+        var cited = notes.SelectMany(n => n.Cites).Select(c => c.Finding).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        for (int f = 0; f < findings.Count; f++)
+            if (findings[f].IsForBiography && !cited.Contains(findings[f].Id))
+                yield return $"findings[{f}] has purpose \"{DraftFinding.BiographyPurpose}\", but no note entry cites finding \"{findings[f].Id}\".";
     }
 
     /// <summary>The ids of the findings the draft's notes, facts and relations cite.</summary>

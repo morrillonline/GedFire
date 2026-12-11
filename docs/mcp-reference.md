@@ -520,6 +520,13 @@ or relations that no note or fact cites. While `draftGaps` is non-empty they
 only make the finding not ready. Once the gaps close they are errors, worded
 as `draft_changeset` words them.
 
+A finding with `"purpose": "biography"` declares that a biography note entry
+will cite its record, such as a town history's passage or a will read for the
+life it tells. It may still carry facts and relations, but needs none:
+`validate_finding`, which is given no notes, reports it valid and, its gaps
+closed, ready to draft. `draft_changeset` checks the declaration: it refuses
+such a finding when no note entry of the draft cites it, naming the finding.
+
 `draft_changeset` refuses the same faults in the same words, and refuses any
 file with `draftGaps`. Without a
 document (`gedfire tools call validate_finding` with no `--input`), these are
@@ -563,7 +570,8 @@ that hold these shapes are built from the same definitions.
   the major version and with it the `$id`.
 - Release notes name every schema version change.
 
-Current versions: `finding` 5.0 (breaking: a finding holds no `notes`; a biography is given as `draft_changeset` note entries
+Current versions: `finding` 5.1 (an optional `purpose`, whose one value `biography` declares that a biography note entry cites
+the finding, request G61; 5.0, breaking: a finding holds no `notes`; a biography is given as `draft_changeset` note entries
 that cite the findings, request G55; 4.6: an exclusion's `contradiction.field` may also be `recordPerson`, `recordDeathYear`, `aliveAfter`, `minAge` or `estimatedBirth`, request G51; 4.5: an argument's anchor may be a classed object, an
 exclusion takes `contradiction`, and an argument must give an anchor, a survey, and for
 each exclusion its `xref` and a `contradiction` or `fact`, request G50; 4.4 let a fact or relation take `replacesPage`, the
@@ -576,8 +584,8 @@ let a fact take `cites` and a cite name a
 finding of any target; 3.2 let a parent relation take `notDuplicateOf`;
 3.1 let a note `withdraw` the note its `match` names; 3.0 required `cites` on
 a biography note; 2.0
-tightened date, tag, excerpt, grade and sex rules), `finding-file` 5.0 (embeds
-`finding` 5.0 and `record` 1.3; 2.0 refused unknown keys and a mismatched `draft.id`),
+tightened date, tag, excerpt, grade and sex rules), `finding-file` 5.1 (embeds
+`finding` 5.1 and `record` 1.3; 2.0 refused unknown keys and a mismatched `draft.id`),
 `record` 1.3 (a person takes `deceased` and `minAge`, and `deathYear` is scored, request G51; 1.2 documents `match_record`'s `weak` verdict; 1.1 added optional
 `persons[].xref`), `argument` 1.2 (as `finding` 4.6), `changeset` 4.6 (`after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
 anchors and an exclusion's `contradiction`; 4.1: a citation takes `findings`, the ids

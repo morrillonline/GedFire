@@ -58,10 +58,11 @@ public sealed class DraftFindingReader
         int before = _errors.Count;
         if (el.ValueKind == JsonValueKind.Object && el.TryGetProperty("notes", out _))
             _errors.Add($"{path}.notes is no longer part of a finding: give each note as a draft_changeset notes entry that cites the findings supporting it.");
-        if (!IsObject(el, path, "id", "extract", "source", "target", "facts", "notes", "people", "existingPeople", "relations", "argument")) return null;
+        if (!IsObject(el, path, "id", "extract", "source", "target", "facts", "notes",         "people", "existingPeople", "relations", "argument", "purpose")) return null;
 
         string? id = Text(el, "id", path, required: true);
         string? extract = Text(el, "extract", path, required: true);
+                string? purpose = Choice(el, "purpose", path, [DraftFinding.BiographyPurpose], required: false);
         var source = ReadSource(Child(el, "source", path), $"{path}.source");
         var target = ReadTarget(Child(el, "target", path), $"{path}.target");
         var facts = ReadList(el, "facts", path, ReadFact);
@@ -75,7 +76,7 @@ public sealed class DraftFindingReader
         if (_errors.Count > before || id is null || extract is null || source is null || target is null) return null;
         return new DraftFinding(id, source, extract, target, facts)
         {
-            People = people, ExistingPeople = existingPeople, Relations = relations, Argument = argument,
+            Purpose = purpose, People = people, ExistingPeople = existingPeople, Relations = relations, Argument = argument,
         };
     }
 

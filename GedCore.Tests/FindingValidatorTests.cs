@@ -147,6 +147,24 @@ public class FindingValidatorTests : IDisposable
     }
 
     [Fact]
+    public async Task ABiographyFindingWithNothingOfItsOwn_IsValidAndReadyToDraft()
+    {
+        var file = FindingFileReader.Read(new MemoryStream(System.Text.Encoding.UTF8.GetBytes("""
+            { "draft": { "id": "F-200", "purpose": "biography", "extract": "Ezra Quillfeather kept the ferry.",
+                "source": { "name": "Fictional Town History", "locator": "p. 41", "class": "authored", "information": "secondary" },
+                "target": { "xref": "@I1@", "card": "biography" } } }
+            """)), "F-200.json");
+
+        foreach (var model in new[] { null, await Model() })
+        {
+            var result = new FindingValidator(model, null, requireDraft: true).Validate(file);
+
+            Assert.True(result.Valid, string.Join("; ", result.Errors));
+            Assert.True(result.ReadyToDraft);
+        }
+    }
+
+    [Fact]
     public void WithGapsOpen_AQuayAboveItsCeilingIsStillAnError()
     {
         var file = Harvest(UnlinkedHannah + """, "facts": [{ "record": "@I1@", "fact": "BIRT", "date": "1801", "quay": 3 }]""", gaps: true);

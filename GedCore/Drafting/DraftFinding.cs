@@ -138,6 +138,14 @@ public sealed record DraftRelation(
 public sealed record DraftFinding(
     string Id, DraftSource Source, string Extract, DraftTarget Target, IReadOnlyList<DraftFact> Facts)
 {
+    /// <summary>The one <see cref="Purpose"/>: the finding's record is cited by a biography note entry, whatever else it asserts.</summary>
+    public const string BiographyPurpose = "biography";
+
+    /// <summary>How the finding will be used, when it declares it; see <see cref="BiographyPurpose"/>.</summary>
+    public string? Purpose { get; init; }
+
+    public bool IsForBiography => Purpose == BiographyPurpose;
+
     public IReadOnlyList<DraftPerson> People { get; init; } = [];
     public IReadOnlyList<string> ExistingPeople { get; init; } = [];
     public IReadOnlyList<DraftRelation> Relations { get; init; } = [];

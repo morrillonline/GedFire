@@ -748,6 +748,40 @@ public class ChangesetDrafterTests
         Assert.Equal("findings[0] has no facts or relations, and no note or fact cites it.", Assert.Single(result.Errors));
     }
 
+    static DraftFinding BiographyFinding(params DraftFact[] facts) =>
+        Finding("F-1", Source("Town History", "p. 12"), "Hiram kept the mill.", facts) with { Purpose = DraftFinding.BiographyPurpose };
+
+    [Fact]
+    public void ABiographyFindingANoteCites_IsDraftedAsTheNotesCitation()
+    {
+        DraftNote note = new("@I1@", "Hiram kept the mill.") { Cites = [new DraftCite("F-1", 2, null)] };
+
+        var result = new ChangesetDrafter(new FakeLookup()).Draft([BiographyFinding()], notes: [note]);
+
+        Assert.True(result.Success, string.Join("; ", result.Errors));
+        var op = Json(result).GetProperty("items")[0].GetProperty("ops")[0];
+        Assert.Equal("p. 12", Assert.Single(op.GetProperty("citations").EnumerateArray()).GetProperty("page").GetString());
+    }
+
+    [Fact]
+    public void ABiographyFindingNoNoteCites_IsRefusedByName_EvenWithFactsOfItsOwn()
+    {
+        var drafter = new ChangesetDrafter(new FakeLookup());
+
+        var bare = drafter.Draft([BiographyFinding()], notes: []);
+        var withFact = drafter.Draft([BiographyFinding(Fact("BIRT", "1800", null))], notes: []);
+
+        Assert.Equal("findings[0] has purpose \"biography\", but no note entry cites finding \"F-1\".", Assert.Single(bare.Errors));
+        Assert.Equal(bare.Errors, withFact.Errors);
+    }
+
+    [Fact]
+    public void ABiographyFindingCheckedWithoutItsNotes_IsNotRefused()
+    {
+        Assert.Empty(new ChangesetDrafter(new FakeLookup()).Check([BiographyFinding()]));
+        Assert.Empty(ChangesetDrafter.CheckWithoutDocument([BiographyFinding()]));
+    }
+
     [Fact]
     public void ReplaceHeldIsCarriedIntoTheFindingsTable()
     {

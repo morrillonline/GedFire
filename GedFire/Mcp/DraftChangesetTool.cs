@@ -55,7 +55,7 @@ public sealed class DraftChangesetTool
         "item of their Biography card, else another item of theirs, else an item of their own. A fact may cite other findings too " +
         "(cites), keeping its own citation. A cite may name any finding, whatever its target: one of the draft, or one staged as " +
         "<id>.json beside a finding file or the notes file, which lends only its source and locator and is not drafted; a finding that " +
-        "asserts nothing is only cited; " +
+        "asserts nothing is only cited; a finding with purpose \"biography\" is refused unless a note entry cites it; " +
         "a fact may carry substructures, a replacedCitations disposition, citeOnly to cite a fact already held, " +
         "commentary (a sentence or two on its record's evidence, written on its citation and printed in the fact's footnote; " +
         "every cite, on a fact or a note, takes its own; evidence discussion belongs in commentary, a note holds the life story), " +

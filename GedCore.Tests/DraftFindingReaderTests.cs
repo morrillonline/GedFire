@@ -29,6 +29,16 @@ public class DraftFindingReaderTests
     }
 
     [Fact]
+    public void APurpose_IsReadAndOnlyBiographyIsAccepted()
+    {
+        var (findings, _) = Read($"[{Valid.Replace("\"id\": \"F-1\",", "\"id\": \"F-1\", \"purpose\": \"biography\",")}]");
+        var (_, errors) = Read($"[{Valid.Replace("\"id\": \"F-1\",", "\"id\": \"F-1\", \"purpose\": \"obituary\",")}]");
+
+        Assert.True(Assert.Single(findings).IsForBiography);
+        Assert.StartsWith("findings[0].purpose", Assert.Single(errors));
+    }
+
+    [Fact]
     public void AFindingHoldingNotes_IsRefusedPointingToTheNotesEntries()
     {
         var (findings, errors) = Read($"[{Valid.Replace("\"quay\": 2 } ]", "\"quay\": 2 } ], \"notes\": []")}]");
