@@ -95,13 +95,14 @@ public static class HelpText
                         No HTTP, Streamable HTTP or SSE transport is supported;
                         there is no server URL or listening network port. Resident
                         process: stays running until stdin closes. Every tool
-                        except apply_changeset is read-only; apply_changeset
-                        is the only one that writes, after validation and
-                        in-memory verification pass.
+                        except apply_changeset and import_gedcom is read-only;
+                        those two are the only ones that write, after
+                        in-memory verification passes.
                         Watches the input file and reloads automatically if
                         it changes on disk.
-                          --read-only        Disable apply_changeset: every
-                                              call to it is refused.
+                          --read-only        Disable apply_changeset and
+                                              import_gedcom: every call is
+                                              refused but an import's dry run.
                                               validate_changeset and every
                                               read-only tool stay available.
 

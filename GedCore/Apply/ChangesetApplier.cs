@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using GedCore.Ged70;
 using GedCore.Validate;
 
@@ -39,8 +38,6 @@ namespace GedCore.Apply;
 /// </summary>
 public static class ChangesetApplier
 {
-    private static readonly Regex PointerPayload = new(@"^@[A-Za-z0-9_]+@$", RegexOptions.Compiled);
-
     /// <summary>
     /// Apply a changeset to a file on disk. A mutating run holds the file's
     /// write lock (see <see cref="LockedGedcomFile"/>) from the initial read
@@ -81,7 +78,7 @@ public static class ChangesetApplier
     {
         var result = new ApplyResult();
         var doc = Ged70Parser.Read(new MemoryStream(originalBytes));
-        var beforeCounts = CountRecords(doc);
+        var beforeCounts = OutputVerifier.CountRecords(doc);
         // beforeDiags is computed later, once the touched-person scope is known
         // (see the post-apply gate below) -- GEN301 duplicate detection is too
         // expensive to run unscoped on every call against a large document.
@@ -214,8 +211,8 @@ public static class ChangesetApplier
         // real xrefs) before checking which created sources are the ones
         // some item actually meant to cite.
         var citedByAnyItemResolved = citedByAnyItem.Select(state.Resolve).ToHashSet(StringComparer.Ordinal);
-        Verify(newBytes, beforeCounts, state.Deltas,
-               state.CreatedSourceXrefs.Intersect(citedByAnyItemResolved), result);
+        OutputVerifier.Verify(newBytes, beforeCounts, state.Deltas,
+               state.CreatedSourceXrefs.Intersect(citedByAnyItemResolved), result.Errors);
         if (result.Errors.Count > 0) return result;
 
         result.Deltas = state.Deltas;
@@ -325,65 +322,7 @@ public static class ChangesetApplier
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Verification — runs on the serialized bytes before anything hits disk
-    // -------------------------------------------------------------------------
 
-    private static void Verify(byte[] newBytes, Dictionary<string, int> beforeCounts,
-                               Dictionary<string, int> expectedDeltas,
-                               IEnumerable<string> createdCitedSourceXrefs, ApplyResult result)
-    {
-        var reparsed = Ged70Parser.Read(new MemoryStream(newBytes));
-
-        var ms = new MemoryStream();
-        Ged70Formatter.Write(reparsed, ms);
-        if (!ms.ToArray().SequenceEqual(newBytes))
-            result.Errors.Add("round-trip serialization is not byte-stable");
-
-        var defined = new HashSet<string>(reparsed.ByXref.Keys, StringComparer.Ordinal) { "@VOID@" };
-        foreach (var root in reparsed.Records)
-            VerifyPointers(root, defined, result.Errors);
-
-        var afterCounts = CountRecords(reparsed);
-        foreach (var tag in beforeCounts.Keys.Union(afterCounts.Keys))
-        {
-            int delta = afterCounts.GetValueOrDefault(tag) - beforeCounts.GetValueOrDefault(tag);
-            int expected = expectedDeltas.GetValueOrDefault(tag);
-            if (delta != expected)
-                result.Errors.Add($"record count {tag}: expected {expected:+0;-0;+0}, got {delta:+0;-0;+0}");
-        }
-
-        // Defense-in-depth backstop behind the newSources[] citation filtering in Run:
-        // a SOUR record this run created, that some item in the changeset intended to
-        // cite, should actually be cited somewhere. Only sources some item cites are
-        // checked — one nothing in the changeset cites is deliberately created ahead of
-        // citing it (see Run) and is not this check's concern. Likewise this only checks
-        // records the run itself created, not pre-existing ones — an orphan the file
-        // already carried is not this changeset's problem to fail on.
-        foreach (var xref in createdCitedSourceXrefs)
-        {
-            if (!reparsed.ByXref.ContainsKey(xref)) continue;   // deleted later in the same run
-            int citations = SourceCitations.Count(reparsed.Records, xref);
-            if (citations == 0)
-                result.Errors.Add($"orphan source {xref}: created with no citation anywhere in the file");
-        }
-    }
-
-    private static void VerifyPointers(GedRecord rec, HashSet<string> defined, List<string> errors)
-    {
-        if (rec.Level > 0 && PointerPayload.IsMatch(rec.Value) && !defined.Contains(rec.Value))
-            errors.Add($"dangling pointer {rec.Value} under {rec.Tag}");
-        foreach (var child in rec.Children)
-            VerifyPointers(child, defined, errors);
-    }
-
-    private static Dictionary<string, int> CountRecords(GedDocument doc)
-    {
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var rec in doc.Records)
-            counts[rec.Tag] = counts.GetValueOrDefault(rec.Tag) + 1;
-        return counts;
-    }
 
     /// <summary>
     /// Post-apply conformance/plausibility gate (Subproject D2, extended by

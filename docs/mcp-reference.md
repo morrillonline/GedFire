@@ -6,8 +6,9 @@ and the safety model. Use the MCP schemas for exact parameter names and types;
 call `describe_changeset_ops` for the operation dialect.
 
 All xrefs belong to the server's bound GEDCOM. Never carry them into another
-document. Only `apply_changeset` modifies that GEDCOM. Draft and report tools
-can write separate files, including when the server uses `--read-only`.
+document. Only `apply_changeset` and `import_gedcom` modify that GEDCOM. Draft
+and report tools can write separate files, including when the server uses
+`--read-only`.
 
 ## Connection mode
 
@@ -1566,9 +1567,88 @@ child's), unless a finding drafted into her item gives that surname as
 `maidenName` or commentary explains the marriage; both then report Info.
 `validate_changeset` and `apply_changeset` run none of these checks.
 
+## Importing a tree
+
+`import_gedcom` merges a tree exported from another program into the bound
+GEDCOM in one call, for the first export and for each new one that follows.
+It takes `sourcePath`, a `.ged` file (GEDCOM 5.5, 5.5.1 or 7), or a `.gdz` or
+`.gedzip` GEDZIP archive. There is no changeset and no review step: the
+source check and the output verification are its only gates.
+
+1. **Read and check the source.** The source is read and upgraded to GEDCOM 7
+   in memory; nothing is written beside it. A media object embedded in a
+   structure becomes an `OBJE` record, a `FILE` without a MIME type gets one
+   from its format word or extension, and a 5.5 `TYPE` or lower-case `MEDI`
+   becomes a GEDCOM 7 `MEDI`. The upgraded source must pass the
+   `validate_document` checks: any Error stops the import before anything is
+   correlated or written, and `sourceDiagnostics` lists each finding.
+   Warnings are listed and do not stop it.
+2. **Correlate each person.** Each source person is matched with
+   `match_record`'s machinery as a record of their parents, spouses and
+   children, each relative already matched bound to its master person. Passes
+   repeat until one matches nobody new, so a family is matched as a whole. A
+   person is:
+   - **matched** when `match_record` calls one master person `single` and that
+     person contradicts none of sex, birth year, death year or parents; or when
+     the only same-name master person carries the same name (name score 95 or
+     more) and nothing that contradicts the source. A master that
+     `gedfire create` seeded is matched this way.
+   - **new** when no master person bears a plausible name.
+   - **ambiguous** otherwise: several plausible people, only a name in common,
+     a contradiction, or a master person another source person also matches.
+     Nothing is written for an ambiguous person; the report gives the reason
+     and the candidates.
+3. **Merge.** A family with an ambiguous partner is skipped, and every new
+   person in it is held (listed in `heldPeople`), since where that person
+   belongs hangs on the undecided one. Any other family matches the master
+   family with the same partners, or is new; a new family is written only when
+   it relates at least two people the import writes. A matched person or
+   family gains only what the master lacks: a fact, a citation (a source and
+   page it does not hold), a note, a relationship, a media link or another
+   structure. A source fact that differs from the master's value of the same
+   fact (a single-valued fact such as `BIRT` or `NAME`, or a repeatable one on
+   the same date) is a conflict: the master's value stays and `conflicts`
+   names both values with their citations. New people, families and the
+   records they point to get new xrefs, and every pointer is remapped.
+   Sources are reused when title, author and publication match; shared notes
+   and notes on a record are not added again when they match once case,
+   whitespace and punctuation are ignored; repositories are reused by name.
+   Citations keep the source's page and grade, and are never graded up. The
+   source's change dates (`CHAN`) are not copied. An extension tag the import
+   writes keeps the source's `HEAD.SCHMA` declaration.
+4. **Copy the media.** Each file is copied into `media/` beside the GEDCOM,
+   flat, named after its title (or else its own file name) in lower case with
+   hyphens, such as `media/john-ashby-portrait.jpg`. A file whose bytes
+   `media/` already holds is reused under that name; a different file holding
+   the name gets the next free `-2`, `-3` suffix. Each imported `FILE` is
+   rewritten to its `media/` path. A relative `FILE` of a plain `.ged`
+   resolves against the source's folder, an absolute path or `file:` URI
+   stands as given, and a GEDZIP's resolves inside the archive. A file the
+   source names and does not hold is reported `missing`; its object is still
+   imported with the path the source gave. A web address is left as it is.
+5. **Verify and write.** The merged tree must add no conformance Error and
+   pass the checks `apply_changeset` makes (byte-stable round trip, pointer
+   resolution, record-count deltas, no uncited new source) before the media
+   files are copied and the GEDCOM is replaced, under the same write lock.
+
+Importing the same tree again matches every person, family, source, note and
+media object, writes nothing, and leaves the GEDCOM byte-identical: the
+correlation decides this, not a file hash, so it holds after the owner edits
+other parts of the master. A changed export merges only what is new in it. A
+value the owner removed from the master is added back if the export still
+holds it.
+
+`dryRun: true` returns the same result, and copies and writes nothing; a media
+file it reports `copied` is one a real run would copy. Under `--read-only` only
+a dry run is allowed. `reportPath`, `overwrite` and `verbose` work as for the
+changeset tools: with `reportPath`, the response leaves out `report` and keeps
+`counts`. The counts are matched, new, ambiguous, held and conflicting people;
+matched, new and skipped families; facts, citations, notes, relationships,
+media links, media objects and sources added; and files copied and missing.
+
 ## Result reports
 
-`draft_changeset`, `validate_changeset`, and `apply_changeset` accept
+`draft_changeset`, `validate_changeset`, `apply_changeset` and `import_gedcom` accept
 `reportPath`. It saves the full result as UTF-8 indented JSON, including
 `reportWrittenTo`, and quiets the tool response to a digest: a draft reports
 each item's number, target, and op count plus its errors and decisions counted
