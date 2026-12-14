@@ -338,7 +338,8 @@ public static class FindingSchemas
               "deathYear": { "type": "integer", "minimum": 1, "maximum": 9999, "description": "The death year the record states, e.g. on a death record or obituary. Marks the person deceased: a candidate's death more than 2 years from it is a recordDeathYear contradiction." },
               "deceased": { "type": "boolean", "description": "True when the record shows this person dead at the event's date, as an inventory, administration, gravestone or obituary does. A candidate who died before the event then fits, and one shown alive more than a year after the death is an aliveAfter contradiction." },
               "maidenName": { "type": "string", "minLength": 1, "description": "The maiden name the record states. Kept with the record; not yet scored." },
-              "xref": { "type": "string", "pattern": "^@[^@]+@$", "description": "The tree person this record person is already bound to. match_record reports them as single on this xref and uses the binding to score the record's other people." }
+              "xref": { "type": "string", "pattern": "^@[^@]+@$", "description": "The tree person this record person is already bound to. match_record reports them as single on this xref and uses the binding to score the record's other people." },
+              "placeholder": { "type": "string", "pattern": "^@New[A-Za-z0-9_]+@$", "description": "The finding's new person (a draft.people placeholder) who stands for this record person. Never scored; draft_correlation binds through it, and correlate_finding replaces it with the tree xref the placeholder is bound to." }
             },
             "required": ["name"]
           },

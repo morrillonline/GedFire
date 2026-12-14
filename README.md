@@ -26,9 +26,9 @@ A *finding* is what one source says. A *changeset* is a reviewable set of typed
 edits drafted from findings.
 
 GedFire handles the mechanics. You and your reviewer judge the evidence.
-The server exposes twenty-one typed tools; only `apply_changeset` and
+The server exposes twenty-three typed tools; only `apply_changeset` and
 `import_gedcom` can modify the bound GEDCOM. Other tools can write drafts and
-reports to separate files.
+reports to separate files, and `correlate_finding` rewrites finding files.
 [Review and permission limits](#safety-and-review) matter: GedFire validates
 changes, but it does not collect or authenticate your approval.
 
@@ -242,8 +242,12 @@ writes the GEDCOM. The work runs in four steps:
    facts it claims, and their grades. Keep conflicting findings rather than
    merging them. A finding matched to a tree person carries an identity
    argument: anchors, the survey, and what excludes each rival, which
-   `match_record` reports ready to copy. `validate_finding` checks saved
-   findings (`gedfire schema finding-file`) before drafting.
+   `match_record` reports ready to copy. `draft_correlation` turns
+   `match_record`'s result into a draft of that argument and the finding's
+   bindings, with a to-do for each decision only you can make;
+   `correlate_finding` writes the finished decision into the finding files.
+   `validate_finding` checks saved findings (`gedfire schema finding-file`)
+   before drafting.
 2. **Draft a changeset.** `draft_changeset` compiles findings into typed edits
    under the changeset contract (`gedfire schema changeset`, with
    `describe_changeset_ops` as its guide). It merges facts that agree, keeps
@@ -276,6 +280,8 @@ covers QUAY ceilings, name corrections, and the full contract.
 
 | Tool | Purpose |
 |---|---|
+| `draft_correlation` | Draft each finding's identity decision from `match_record`: bindings, anchors, exclusions and a coded to-do for what only the agent can decide. Writes only the draft edit. See [correlating findings](docs/mcp-reference.md#correlating-findings). |
+| `correlate_finding` | Apply a finished correlation edit to finding files: verdict, argument, bindings and gaps, checked as `validate_finding` checks them before any file is written. |
 | `validate_finding` | Check finding files for shape, readiness, and xref bindings without drafting, with the evidence warnings a finding alone decides. |
 | `draft_changeset` | Compile findings, biography notes and media into cited changesets and report unresolved decisions. |
 | `draft_package` | Write a review proposal from finished changesets. |

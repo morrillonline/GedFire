@@ -29,8 +29,20 @@ public class FindingFileReaderTests
 
         Assert.False(file.ReadyToDraft);
         Assert.Equal(
-            $"F-100.json: \"{key}\" is not a finding-file key; accepted keys: draft, argument, draftGaps, record, meta.",
+            $"F-100.json: \"{key}\" is not a finding-file key; accepted keys: draft, argument, verdict, draftGaps, record, meta.",
             Assert.Single(file.Errors));
+    }
+
+    [Theory]
+    [InlineData("\"verdict\": \"match\"", null)]
+    [InlineData("\"verdict\": \"unmatched\"", "F-100.json: verdict unmatched takes no argument: the record is about nobody in the tree.")]
+    [InlineData("\"verdict\": \"park\"", "F-100.json: verdict must be match or unmatched.")]
+    public void AVerdict_IsMatchWithItsArgument_OrUnmatchedWithNone(string member, string? error)
+    {
+        var file = Read(WithKey("F-100.json", member));
+
+        if (error is null) Assert.Equal("match", file.Verdict);
+        else Assert.Equal(error, Assert.Single(file.Errors));
     }
 
     [Fact]

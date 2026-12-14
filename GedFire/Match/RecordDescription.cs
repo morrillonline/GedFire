@@ -45,6 +45,9 @@ public sealed record RecordPersonDescription
 
     /// <summary>The tree person the record already binds this person to; matching then confirms rather than searches.</summary>
     public string? Xref { get; init; }
+
+    /// <summary>The finding's new person (a @New...@ placeholder) who stands for this record person; never scored.</summary>
+    public string? Placeholder { get; init; }
 }
 
 public enum RecordRelationshipKind { SpouseOf, ChildOf, ParentOf, SiblingOf }

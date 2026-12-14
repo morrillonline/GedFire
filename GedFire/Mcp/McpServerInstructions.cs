@@ -14,7 +14,7 @@ public static class McpServerInstructions
         "or \"@F45@\") belongs only to the single GEDCOM document this server was started against, and is " +
         "meaningless to any other document or provider.         date_calc, find_person, " +
                 "get_document_stats, get_record, get_records, match_record, price_cards, research_brief, select_targets, " +
-                "describe_changeset_ops, describe_schemas, draft_changeset, draft_package, strip_finding_quotations, validate_changeset, validate_document, validate_finding, and check_plausibility never modify " +
+                "describe_changeset_ops, describe_schemas, draft_changeset, draft_correlation, correlate_finding, draft_package, strip_finding_quotations, validate_changeset, validate_document, validate_finding, and check_plausibility never modify " +
         "that file. apply_changeset and import_gedcom are the only tools that write to it, each only after " +
         "in-memory verification passes; call validate_changeset first with the same arguments to preview a " +
         "changeset without writing, and import_gedcom with dryRun to preview an import. check_plausibility runs that same preview and returns just the " +

@@ -6,8 +6,8 @@ namespace GedFire.Mcp;
 
 // ---------------------------------------------------------------------------
 // Reads one finding file against the finding-file contract (gedfire schema
-// finding-file): draft, argument, draftGaps, record and the caller's meta.
-// Shape faults, a top-level key outside the contract, and a draft.id that
+// finding-file): draft, argument, verdict, draftGaps, record and the caller's
+// meta. Shape faults, a top-level key outside the contract, and a draft.id that
 // differs from the file name are errors; what only blocks drafting (no
 // draft, draftGaps) is left to the caller to treat as an error or as "not
 // ready".
@@ -33,6 +33,15 @@ public sealed record FindingFile(string Name)
     public IReadOnlyList<string> Gaps { get; init; } = [];
     public IReadOnlyList<string> Errors { get; init; } = [];
 
+    /// <summary>Correlation's verdict: match (the record is about draft.target), unmatched (about nobody in the tree), or null when not yet correlated.</summary>
+    public string? Verdict { get; init; }
+
+    /// <summary>A finding ruled about nobody in the tree; nothing is drafted from it.</summary>
+    public bool IsUnmatched => Verdict == UnmatchedVerdict;
+
+    public const string MatchVerdict = "match";
+    public const string UnmatchedVerdict = "unmatched";
+
     public bool IsValid => Errors.Count == 0;
 
     /// <summary>Why the file cannot be drafted although its shape is valid, or null when it can.</summary>
@@ -47,7 +56,7 @@ public sealed record FindingFile(string Name)
 
 public static class FindingFileReader
 {
-    public static readonly IReadOnlyList<string> Keys = ["draft", "argument", "draftGaps", "record", "meta"];
+    public static readonly IReadOnlyList<string> Keys = ["draft", "argument", "verdict", "draftGaps", "record", "meta"];
 
     static readonly string[] RecordKeys = ["persons", "relationships", "event"];
 
@@ -86,14 +95,30 @@ public static class FindingFileReader
         CheckMeta(root, name, errors);
         var record = ReadRecord(root, name, errors);
         var argument = ReadArgument(root, name, errors);
+        string? verdict = ReadVerdict(root, name, errors);
         var (id, draft, hasDraft) = ReadDraft(root, name, argument, errors);
         if (id is not null && Path.GetFileNameWithoutExtension(name) != id)
             errors.Add($"{name}: draft.id \"{id}\" differs from the file name; name the file {id}.json.");
 
         return new FindingFile(name)
         {
-            Parsed = true, Id = id, Draft = draft, HasDraft = hasDraft, Record = record, Gaps = gaps, Errors = errors,
+            Parsed = true, Id = id, Draft = draft, HasDraft = hasDraft, Record = record, Gaps = gaps, Errors = errors, Verdict = verdict,
         };
+    }
+
+    // A match is argued; a finding about nobody in the tree has no argument to carry.
+    static string? ReadVerdict(JsonElement root, string name, List<string> errors)
+    {
+        if (!root.TryGetProperty("verdict", out var verdict) || verdict.ValueKind == JsonValueKind.Null) return null;
+        string? value = verdict.ValueKind == JsonValueKind.String ? verdict.GetString() : null;
+        bool argued = root.TryGetProperty("argument", out var argument) && argument.ValueKind != JsonValueKind.Null;
+        if (value is not (FindingFile.MatchVerdict or FindingFile.UnmatchedVerdict))
+            errors.Add($"{name}: verdict must be match or unmatched.");
+        else if (value == FindingFile.MatchVerdict && !argued)
+            errors.Add($"{name}: verdict match needs the argument that says why the record is about draft.target.");
+        else if (value == FindingFile.UnmatchedVerdict && argued)
+            errors.Add($"{name}: verdict unmatched takes no argument: the record is about nobody in the tree.");
+        return value;
     }
 
     static IEnumerable<string> UnknownKeyErrors(JsonElement root, string name) =>
