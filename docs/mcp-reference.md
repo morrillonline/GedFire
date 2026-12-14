@@ -715,7 +715,7 @@ a biography note; 2.0
 tightened date, tag, excerpt, grade and sex rules), `finding-file` 5.2 (an optional `verdict`, `match` with an `argument` or
 `unmatched` without one, request G70; embeds `finding` 5.1 and `record` 1.4; 2.0 refused unknown keys and a mismatched `draft.id`),
 `record` 1.4 (a person takes `placeholder`, the draft's new person who stands for them, request G69; 1.3: a person takes `deceased` and `minAge`, and `deathYear` is scored, request G51; 1.2 documents `match_record`'s `weak` verdict; 1.1 added optional
-`persons[].xref`), `correlation` 1.0 (requests G69 and G70), `argument` 1.2 (as `finding` 4.6), `changeset` 4.8 (`fact` on `deleteNote`, which names the fact that holds the note, such as a note on the `NAME`, request G64; 4.7: `text` on `deleteCitation`, which selects the one citation of the source that holds that `DATA.TEXT`, request G60; 4.6: `after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
+`persons[].xref`), `correlation` 1.0 (requests G69 and G70), `argument` 1.2 (as `finding` 4.6), `changeset` 4.9 (a findings-table entry takes `grades`, each text of its extract the changeset cites with its one QUAY, and a claim takes its `excerpt`, request G71; 4.8: `fact` on `deleteNote`, which names the fact that holds the note, such as a note on the `NAME`, request G64; 4.7: `text` on `deleteCitation`, which selects the one citation of the source that holds that `DATA.TEXT`, request G60; 4.6: `after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
 anchors and an exclusion's `contradiction`; 4.1: a citation takes `findings`, the ids
 of the findings-table entries it was drafted from; 4.0, breaking: `note` always names an
 existing note by its exact text and `text` is always new text, so `createOrUpdateNote`
@@ -741,7 +741,7 @@ legacy shape, including the `schemaVersion` key; 1.1 let `createOrUpdateParent` 
 `deleteCitationPagePart` ops, request G59; 2.2: `stripOnly`, `strippedCitations` and `strippedCharacters`
 for a changeset made only of `deleteCitationText` ops, request G57; 2.1: a `closed` or `notClosed` entry of `pointsPreview`
 repeats the card's `family`; 2.0 dropped `warnings`) and
-`draft-report` 4.8 (embeds `changeset` 4.8; 4.7 embedded `changeset` 4.7 and added the `also-prints` decision kind, request G60; 4.6 embedded `changeset` 4.6; 4.5 embedded `changeset` 4.5; 4.4: the `merged-citation` decision kind is no
+`draft-report` 4.9 (embeds `changeset` 4.9; 4.8 embedded `changeset` 4.8; 4.7 embedded `changeset` 4.7 and added the `also-prints` decision kind, request G60; 4.6 embedded `changeset` 4.6; 4.5 embedded `changeset` 4.5; 4.4: the `merged-citation` decision kind is no
 longer emitted; 3.0 dropped the `verification-note`
 decision kind). A schema
 document states structure only. `validate_finding` is the full check. In its default
@@ -773,7 +773,9 @@ page, and grade, and copies the locator into `page`. A citation says where the
 record is, not what it says: it carries the source, `page`, `quay` and any
 `commentary`, and no `dataText`. The finding's extract is the reviewer's
 evidence and stays in the changeset's findings table; an `excerpt` is never
-copied into the tree either. Two claims of one page at different grades make two
+copied into the tree either, but stays with its claim in that table. Each
+entry's `grades` lists every text of its extract the changeset cites (an
+excerpt, or the whole extract) with the one QUAY it carries. Two claims of one page at different grades make two
 citations of that page, each with its own `quay`. Each citation it drafts from a
 finding names that finding's id in `findings` (several ids when it joins findings
 of one source, page and grade), so `check_plausibility` can read the citation
@@ -1222,7 +1224,13 @@ It also checks the package's items together, since no single changeset can
 show these. Each violation is an `errors` entry naming both items and the
 cure, and no proposal is written while one stands:
 
-- One source, page and extract carries one QUAY in every item. Two references
+- One source, page and extract carries one QUAY in every item. A drafted
+  citation's text is read through the changeset's findings table: the
+  excerpt its finding grades at the citation's QUAY (a fact, relation or
+  cite with its own `excerpt`), else the finding's whole extract; a citation
+  that names no finding of the table is compared by its `dataText`. So a fact
+  graded from its own excerpt may differ from the rest of its record's
+  claims. Two references
   are one source when both give a web address and the addresses agree
   (ignoring query, fragment and a trailing slash), or otherwise when their
   titles agree, so two `@New<token>@` placeholders for one source compare equal.

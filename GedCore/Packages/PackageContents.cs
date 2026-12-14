@@ -30,9 +30,13 @@ internal sealed record PackageSource(string Ref, string? Title, string? Url)
     }
 }
 
-/// <summary>One citation in a package. <see cref="Record"/> and <see cref="Fact"/> are set when it cites a fact on a record.</summary>
+/// <summary>
+/// One citation in a package. <see cref="Quoted"/> holds the texts it cites: for a drafted citation, each text of its
+/// findings' extracts graded at its QUAY; otherwise its DATA.TEXT. <see cref="Record"/> and <see cref="Fact"/> are set when
+/// it cites a fact on a record.
+/// </summary>
 internal sealed record PackageCitation(
-    PackageLocation Where, PackageSource Source, string? Page, string? DataText, int? Quay, string? Record = null, string? Fact = null);
+    PackageLocation Where, PackageSource Source, string? Page, IReadOnlyList<string?> Quoted, int? Quay, string? Record = null, string? Fact = null);
 
 /// <summary>A person a changeset creates, where the package first declares it.</summary>
 internal sealed record PackagePerson(PackageLocation Where, string Xref, string Name);
@@ -77,6 +81,7 @@ internal sealed class PackageContents
     void ReadChangeset(int number, JsonElement root, ISourceRecords sources)
     {
         var newSources = NewSources(root);
+        var findings = PackageFindings.Read(root);
         PackageSource SourceOf(string reference) =>
             newSources.GetValueOrDefault(reference)
             ?? (sources.Source(reference) is { } held ? new PackageSource(reference, held.Title, held.Url) : new PackageSource(reference, null, null));
@@ -99,10 +104,13 @@ internal sealed class PackageContents
 
                 bool citesAFact = FactOps.Contains(kind) && Text(op, "fact") is not null && Text(op, "note") is null;
                 foreach (var (citation, onOp) in CitationsIn(op, true))
+                {
+                    int? quay = citation.TryGetProperty("quay", out var q) && q.TryGetInt32(out int grade) ? grade : null;
+                    var quoted = findings.Quoted(Strings(citation, "findings"), quay) ?? [Text(citation, "dataText")];
                     Citations.Add(new PackageCitation(
-                        where, SourceOf(Text(citation, "source") ?? ""), Text(citation, "page"), Text(citation, "dataText"),
-                        citation.TryGetProperty("quay", out var q) && q.TryGetInt32(out int quay) ? quay : null,
+                        where, SourceOf(Text(citation, "source") ?? ""), Text(citation, "page"), quoted, quay,
                         onOp && citesAFact ? record : null, onOp && citesAFact ? Text(op, "fact")!.ToUpperInvariant() : null));
+                }
             }
         }
     }
@@ -157,6 +165,9 @@ internal sealed class PackageContents
         node.ValueKind == JsonValueKind.Object && node.TryGetProperty(name, out var array) && array.ValueKind == JsonValueKind.Array
             ? array.EnumerateArray()
             : [];
+
+    static List<string> Strings(JsonElement node, string name) =>
+        [.. Array(node, name).Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!)];
 
     static string? Text(JsonElement node, string name) =>
         node.ValueKind == JsonValueKind.Object && node.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String

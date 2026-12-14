@@ -127,7 +127,7 @@ public static class QuotationStripper
             });
 
         var table = stripped.SelectMany(s => s.Findings).DistinctBy(f => f.Id)
-            .Select(f => (JsonNode)FindingEvidence.DescribeCited(f, extracts.SourceOf(f)));
+            .Select(f => (JsonNode)FindingEvidence.DescribeCited(f, extracts.SourceOf(f), []));
         return new JsonObject
         {
             ["proposal"] = "strip-finding-quotations",

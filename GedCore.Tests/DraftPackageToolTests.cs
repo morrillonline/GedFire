@@ -284,6 +284,18 @@ public class DraftPackageToolTests : IDisposable
     }
 
     [Fact]
+    public async Task AFactCitedFromItsOwnExcerptAtAnotherGrade_Passes()
+    {
+        string a = await Drafted("a.changes.json", Finding("F-1", "@I1@", "DEAT", "26 Mar 2013")
+            .Replace("\"quay\": 2", "\"quay\": 1, \"excerpt\": \"of F-1\""));
+        string b = await Drafted("b.changes.json", Finding("F-1", "@I2@", "BIRT", "1 Jan 1900"));
+
+        var structured = Structured(await Call([a, b]));
+
+        Assert.True(structured.GetProperty("success").GetBoolean(), structured.GetRawText());
+    }
+
+    [Fact]
     public async Task SameNamePeople_IsReadAndChecked()
     {
         string a = await Drafted("a.changes.json", Finding("F-1", "@I1@", "DEAT", "26 Mar 2013"));

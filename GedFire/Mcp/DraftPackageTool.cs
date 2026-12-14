@@ -36,7 +36,8 @@ public sealed class DraftPackageTool
         "and cautions, and difficulty from the identity arguments those findings carry. It compiles nothing: a changeset that does not validate " +
         "against this server's document, or that carries no findings, fails the call with its errors named, and " +
         "nothing is written; fix the findings and draft the changeset again. The changesets are also checked together, " +
-        "and the call fails naming both items when two items grade one source, page and extract at different QUAYs, " +
+        "and the call fails naming both items when two items grade one source, page and extract at different QUAYs (a drafted " +
+        "citation's text is the excerpt its finding grades at that QUAY, else the whole extract), " +
         "when two new people share a first given name and surname (declare a truly distinct pair in sameNamePeople). Two items that write " +
         "contradicting dates or places on one birth, christening, death, burial, cremation or marriage are listed in warnings (GEN543), " +
         "which never refuse the package. The result reports the proposal's " +

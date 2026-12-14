@@ -263,7 +263,7 @@ internal static class DraftChecks
 
     // Every cite of the draft, with the finding that wrote it (none for a note), its path, and what cites its own finding
     // besides ("fact" or "relation"; null for a note, whose cites name the findings it rests on).
-    static IEnumerable<(DraftFinding? Owner, DraftCite Cite, string Path, string? CitedBy)> Cites(
+    public static IEnumerable<(DraftFinding? Owner, DraftCite Cite, string Path, string? CitedBy)> Cites(
         IReadOnlyList<DraftFinding> findings, IReadOnlyList<DraftNote> notes)
     {
         for (int f = 0; f < findings.Count; f++)
@@ -433,34 +433,12 @@ internal static class DraftChecks
     // own claims; a conflict is reported on the drafted claim, never on the cited finding, which is checked on its own.
     static IEnumerable<string> GradeErrors(IReadOnlyList<DraftFinding> findings, IReadOnlyList<DraftNote> notes, CitableFindings citable)
     {
-        var claims = new List<(string Finding, string Text, int Quay, string Path, bool Drafted)>();
-        foreach (var cited in citable.CitedOnly)
-            foreach (var (text, quay, path) in OwnClaims(cited, $"finding \"{cited.Id}\""))
-                claims.Add((cited.Id, text, quay, path, false));
-        for (int f = 0; f < findings.Count; f++)
-            foreach (var (text, quay, path) in OwnClaims(findings[f], $"findings[{f}]"))
-                claims.Add((findings[f].Id, text, quay, path, true));
-        foreach (var (owner, cite, path, _) in Cites(findings, notes))
-            if (citable.Cited(owner, cite) is { } cited)
-                claims.Add((cited.Id, cite.Excerpt ?? cited.Extract, cite.Quay, path, true));
-
-        foreach (var quoted in claims.GroupBy(c => (c.Finding, c.Text)))
+        foreach (var quoted in GradedTexts.Of(findings, notes, citable).GroupBy(c => (c.Finding, c.Text)))
         {
             var first = quoted.First();
             foreach (var other in quoted.Where(c => c.Quay != first.Quay && c.Drafted))
                 yield return $"{other.Path}.quay is {other.Quay}, but {first.Path} cites the same text of finding \"{first.Finding}\" at {first.Quay}; one quoted text carries one grade, so give the differently graded claim its own excerpt.";
         }
-    }
-
-    // The text each of a finding's own facts and relations quotes, with its grade.
-    static IEnumerable<(string Text, int Quay, string Path)> OwnClaims(DraftFinding finding, string path)
-    {
-        for (int i = 0; i < finding.Facts.Count; i++)
-            if (finding.Facts[i].CitesFinding)
-                yield return (finding.Facts[i].Excerpt ?? finding.Extract, finding.Facts[i].Quay, $"{path}.facts[{i}]");
-        for (int r = 0; r < finding.Relations.Count; r++)
-            if (finding.Relations[r].CitesFinding)
-                yield return (finding.Relations[r].Excerpt ?? finding.Extract, finding.Relations[r].Quay, $"{path}.relations[{r}]");
     }
 
     static bool AnyFamilyRef(IReadOnlyList<DraftFinding> findings, string family) =>

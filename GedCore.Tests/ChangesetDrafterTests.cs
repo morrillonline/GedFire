@@ -146,6 +146,27 @@ public class ChangesetDrafterTests
     }
 
     [Fact]
+    public void TheFindingsTable_GradesEachTextItCitesAndNamesAClaimsExcerpt()
+    {
+        var finding = Finding("F-1", Memorial(), "Died 1 Jan 1900, buried 3 Jan 1900.",
+            [Fact("DEAT", "1 JAN 1900", null, 1, excerpt: "Died 1 Jan 1900"), Fact("BURI", "3 JAN 1900", null, 2)]);
+        var marriage = Finding("F-2", Memorial("Memorial #2"), "Hiram Test, aged 42, married Ada Vale.",
+            [Fact("MARR", "1842", null) with { Record = "@F1@" }], xref: "@I2@");
+        var note = new DraftNote("@I1@", "N.") { Cites = [new DraftCite("F-2", 1, "aged 42")] };
+
+        var result = new ChangesetDrafter(new FakeLookup()).Draft([finding], cited: [marriage], notes: [note]);
+
+        var table = Json(result).GetProperty("findings").EnumerateArray().ToDictionary(f => f.GetProperty("id").GetString()!);
+        static string Grades(JsonElement entry) => string.Join("; ", entry.GetProperty("grades").EnumerateArray()
+            .Select(g => $"{g.GetProperty("quay").GetInt32()} {(g.TryGetProperty("excerpt", out var e) ? e.GetString() : "whole")}"));
+        Assert.Equal("1 Died 1 Jan 1900; 2 whole", Grades(table["F-1"]));
+        Assert.Equal("1 aged 42", Grades(table["F-2"]));
+        var claims = table["F-1"].GetProperty("claims").EnumerateArray().ToList();
+        Assert.Equal("Died 1 Jan 1900", claims[0].GetProperty("excerpt").GetString());
+        Assert.False(claims[1].TryGetProperty("excerpt", out _));
+    }
+
+    [Fact]
     public void FindingsOfDifferentTargets_AreTabledUnderTheirOwnItems()
     {
         var result = new ChangesetDrafter(new FakeLookup()).Draft([
