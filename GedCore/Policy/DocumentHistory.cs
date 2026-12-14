@@ -15,7 +15,7 @@ public sealed class DocumentHistory(Func<GedDocument?> read) : IRecordHistory
     public IReadOnlyList<ExistingFact> FactsOn(string record, string tag) =>
         Record(record) is { } rec
             ? [.. rec.ChildrenByTag(tag).Select(fact => new ExistingFact(
-                fact.FirstChild("DATE")?.Value, fact.FirstChild("PLAC")?.Value, [.. CitationsOn(fact)]))]
+                fact.FirstChild("DATE")?.Value, fact.FirstChild("PLAC")?.Value, [.. CitationsOn(fact)], fact.FullValue()))]
             : [];
 
     /// <summary>The text of each note on the record: its own NOTEs and the shared notes it points to.</summary>

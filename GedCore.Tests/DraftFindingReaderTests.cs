@@ -348,8 +348,30 @@ public class DraftFindingReaderTests
         Assert.Empty(errors);
         Assert.Equal("Ralph /Morrill/", findings[0].Facts[0].Value);
 
-        var (_, both) = Read($"[{Valid.Replace("\"date\": \"1 Jan 1900\"", "\"date\": \"1900\", \"value\": \"x\"")}]");
-        Assert.Contains("findings[0].facts[0].value is a text fact's payload", Assert.Single(both));
+        var (_, named) = Read($"[{Valid.Replace("\"fact\": \"deat\", \"date\": \"1 Jan 1900\"", "\"fact\": \"name\", \"date\": \"1900\", \"value\": \"x\"")}]");
+        Assert.Contains("findings[0].facts[0].value is the payload of NAME, which takes no date or place", Assert.Single(named));
+    }
+
+    [Fact]
+    public void AnOccupation_TakesAValueWithAYearAndPlace()
+    {
+        var (findings, errors) = Read($"[{Valid.Replace("\"fact\": \"deat\", \"date\": \"1 Jan 1900\"",
+            "\"fact\": \"occu\", \"value\": \"husbandman\", \"date\": \"1783\", \"place\": \"Salisbury, Essex, Massachusetts\"")}]");
+
+        Assert.Empty(errors);
+        var fact = findings[0].Facts[0];
+        Assert.Equal(("OCCU", "husbandman", "1783", "Salisbury, Essex, Massachusetts"), (fact.Tag, fact.Value, fact.Date, fact.Place));
+    }
+
+    [Theory]
+    [InlineData("16 May 1783")]
+    [InlineData("BET 16 MAY 1783 AND 1790")]
+    public void AnOccupation_IsNotDatedToADay(string date)
+    {
+        var (_, errors) = Read($"[{Valid.Replace("\"fact\": \"deat\", \"date\": \"1 Jan 1900\"",
+            $"\"fact\": \"occu\", \"value\": \"husbandman\", \"date\": \"{date}\"")}]");
+
+        Assert.Contains($"findings[0].facts[0].date \"{date}\" names a day", Assert.Single(errors));
     }
 
     [Fact]

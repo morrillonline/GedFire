@@ -13,12 +13,13 @@ internal static class RepeatableFacts
 
     /// <summary>
     /// The one held instance a fact with this date updates, or null when the fact is added. A fact with no date, or with
-    /// substructures (the held ones are not known), is always added.
+    /// substructures (the held ones are not known), is always added. A fact with a value, such as an occupation, updates
+    /// only an instance with that value, so "husbandman, 1783" is added beside "yeoman, 1783".
     /// </summary>
-    public static ExistingFact? InstanceOnDate(IReadOnlyList<ExistingFact> held, string? date, bool hasSubstructures)
+    public static ExistingFact? InstanceOnDate(IReadOnlyList<ExistingFact> held, string? date, string? value, bool hasSubstructures)
     {
         if (date is null || hasSubstructures) return null;
-        var onDate = OnDate(held, date);
+        var onDate = OnDate(WithValue(held, value), date);
         return onDate.Count == 1 ? onDate[0] : null;
     }
 
@@ -31,13 +32,16 @@ internal static class RepeatableFacts
             {
                 var fact = findings[f].Facts[i];
                 if (!IsPlacedByDate(fact)) continue;
-                var onDate = OnDate(history.FactsOn(fact.Record, fact.Tag), fact.Date!);
+                var onDate = OnDate(WithValue(history.FactsOn(fact.Record, fact.Tag), fact.Value), fact.Date!);
                 if (onDate.Count > 1) yield return AmbiguousDate($"findings[{f}].facts[{i}]", fact, onDate);
             }
     }
 
     static bool IsPlacedByDate(DraftFact fact) =>
         fact.CitesFinding && !fact.CiteOnly && IsRepeatable(fact.Tag) && fact.Date is not null && fact.Substructures.Count == 0;
+
+    static IReadOnlyList<ExistingFact> WithValue(IReadOnlyList<ExistingFact> held, string? value) =>
+        value is null ? held : [.. held.Where(e => string.Equals(e.Value?.Trim(), value.Trim(), StringComparison.OrdinalIgnoreCase))];
 
     // A bare year names every plain date in that year.
     static List<ExistingFact> OnDate(IReadOnlyList<ExistingFact> held, string date) =>

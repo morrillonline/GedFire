@@ -757,7 +757,7 @@ It may also carry `people`, `relations`, and an identity `argument`.
 |---|---|
 | `source` | `name`, `locator`, `class`, `information`; optional `ref`, `author`, `url`, `accessed`. `locator` may be omitted only as described under "Naming a source by xref". |
 | `target` | `xref`; optional `card` and `name`. |
-| Each fact | `record`, `fact`, per-fact `quay`; date/place or text `value`; optional `excerpt`, `class`, `information`, `commentary`. A `commentaryOnly` fact takes only `commentary` and date/place. A `citeOnly` fact may take `replacesPage`, the held page its `source.locator` corrects. |
+| Each fact | `record`, `fact`, per-fact `quay`; date/place, a text `value` (NAME, SEX), or an attribute's `value` with date/place (an `OCCU` date names no day); optional `excerpt`, `class`, `information`, `commentary`. A `commentaryOnly` fact takes only `commentary` and date/place. A `citeOnly` fact may take `replacesPage`, the held page its `source.locator` corrects. |
 | Each relation | `kind` and the link's people and family; `quay` unless a removal or `commentaryOnly`; optional `excerpt`, `cites`, `commentary`, `replacesPage` (the held family-citation page `source.locator` corrects). A `commentaryOnly` relation takes only the link and `commentary`. |
 
 Use the tool schema for the full contract. The compiler returns the changeset,
@@ -821,7 +821,9 @@ assigns each fact's grade.
   `"mode": "add"`, even for a person with none. A date exactly one instance
   has drafts `"match": {"date": …}` on it; a bare year names any plain date in
   that year, whose fuller date is kept. A date several instances have is
-  refused, naming them. A fact with no date, or with `substructures`, is
+  refused, naming them. A fact with a `value`, such as an occupation, matches
+  only an instance with that value, so `husbandman` in 1783 is added beside
+  `yeoman` in 1783. A fact with no date, or with `substructures`, is
   always added.
 - At apply, `"mode": "add"` creates nothing when the person already holds an
   instance with the same value, date and place: the op's citations are added

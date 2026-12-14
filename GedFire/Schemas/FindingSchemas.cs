@@ -119,7 +119,7 @@ public static class FindingSchemas
                   "fact": { "type": "string", "description": "The GEDCOM tag, e.g. BIRT, DEAT, BURI, MARR; describe_changeset_ops lists every tag createOrUpdateVital takes from a draft. A family event (MARR, DIV, ENGA, …) goes on the couple's family, never a person; on a person it may only be withdrawn." },
                   "date": { "type": "string", "description": "A GEDCOM 7 date, e.g. \"1 JUN 1840\", \"ABT 1840\", \"BET 1840 AND 1845\" or \"FROM 1840 TO 1845\"; case is ignored." },
                   "place": { "type": "string" },
-                  "value": { "type": "string", "description": "A text fact's payload, e.g. a NAME change (\"Ralph /Morrill/\"); not combined with date or place." },
+                  "value": { "type": "string", "description": "The fact's text payload: a NAME change (\"Ralph /Morrill/\"), or an attribute's description such as OCCU \"husbandman\". NAME and SEX take no date or place; an attribute may also take them. An OCCU date names no day: a year, ABT, BEF, AFT or a range." },
                   "allowSurnameChange": { "type": "boolean", "description": "Explicit permission for this NAME value to change the existing person's surname; default false. Only applies to NAME assertions with a value." },
                   "quay": { "type": "integer", "minimum": 0, "maximum": 3 },
                   "class": { "type": "string", "enum": ["original", "image copy", "derivative", "authored", "user-contributed"], "description": "Overrides the source's class for this fact." },

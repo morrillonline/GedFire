@@ -423,6 +423,37 @@ public class VitalOpDrafterTests
         ChangesetApplier.Run(Encoding.UTF8.GetBytes(Document), Changeset.Parse(result.Changeset!.ToJsonString()), [1], dryRun: true);
 
     [Fact]
+    public void AnOccupationOnTheYearOfAnother_IsAddedBesideIt()
+    {
+        const string yeoman = "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I1@ INDI\n1 NAME Hiram /Test/\n1 OCCU yeoman\n2 DATE 1783\n0 TRLR\n";
+        var finding = Finding("F-1", "1783", null, tag: "OCCU");
+        finding = finding with { Facts = [finding.Facts[0] with { Value = "husbandman" }] };
+        var lookup = new FakeLookup(new() { ["@I1@|OCCU"] = [new ExistingFact("1783", null, [], "yeoman")] });
+
+        var result = new ChangesetDrafter(lookup).Draft([finding]);
+        var applied = ChangesetApplier.Run(Encoding.UTF8.GetBytes(yeoman), Changeset.Parse(result.Changeset!.ToJsonString()), [1], dryRun: false);
+
+        Assert.True(applied.Success, string.Join("; ", applied.Errors));
+        var occupations = GedCore.Ged70.Ged70Parser.Read(new MemoryStream(applied.OutputBytes!)).ByXref["@I1@"].ChildrenByTag("OCCU");
+        Assert.Equal(["yeoman", "husbandman"], occupations.Select(o => o.Value));
+    }
+
+    [Fact]
+    public void AnOccupationWithAYearAndPlace_IsAppliedAsOneDatedOccupation()
+    {
+        var finding = Finding("F-1", "1783", "Salisbury, Essex, Massachusetts", tag: "OCCU");
+        finding = finding with { Facts = [finding.Facts[0] with { Value = "husbandman" }] };
+
+        var result = new ChangesetDrafter(new FakeLookup()).Draft([finding]);
+        var applied = ChangesetApplier.Run(Encoding.UTF8.GetBytes(Document), Changeset.Parse(result.Changeset!.ToJsonString()), [1], dryRun: false);
+
+        Assert.True(applied.Success, string.Join("; ", applied.Errors));
+        var occupation = Assert.Single(GedCore.Ged70.Ged70Parser.Read(new MemoryStream(applied.OutputBytes!)).ByXref["@I1@"].ChildrenByTag("OCCU"));
+        Assert.Equal(("husbandman", "1783", "Salisbury, Essex, Massachusetts"),
+            (occupation.Value, occupation.FirstChild("DATE")?.Value, occupation.FirstChild("PLAC")?.Value));
+    }
+
+    [Fact]
     public void ACitationOnlyResolution_IsAcceptedByTheApplier()
     {
         var result = new ChangesetDrafter(Holding("14 APR 1877", "Oakland, Kennebec, Maine")).Draft([Finding("F-1", "1877", "Maine")]);

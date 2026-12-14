@@ -105,7 +105,7 @@ public interface IDraftLookup : ISourceCatalog, IPersonNames, IRecordHistory, IF
 public sealed record ExistingMedia(string? Title, IReadOnlyList<DraftMediaFile> Files);
 
 /// <summary>One fact instance the document already holds, with the citations on it.</summary>
-public sealed record ExistingFact(string? Date, string? Place, IReadOnlyList<ExistingCitation> Citations);
+public sealed record ExistingFact(string? Date, string? Place, IReadOnlyList<ExistingCitation> Citations, string? Value = null);
 
 /// <summary>A citation the document already holds on a fact; <paramref name="Title"/> names the source in prose.</summary>
 public sealed record ExistingCitation(string Source, string? Page, string? DataText, int? Quay, string? Title = null);

@@ -39,7 +39,7 @@ internal sealed class VitalOpDrafter(IRecordHistory history)
                 [.. facts.Select(a => a.Finding.Id).Distinct()]));
         foreach (var value in facts.GroupBy(a => FactKeyOf(a.Fact)))
         {
-            var held = RepeatableFacts.InstanceOnDate(existing, value.Key.Date, value.Key.Substructures.Length > 0);
+            var held = RepeatableFacts.InstanceOnDate(existing, value.Key.Date, value.Key.Value, value.Key.Substructures.Length > 0);
             var placement = held is null ? new Placement(null, true, null) : new Placement(new JsonObject { ["date"] = held.Date }, false, held);
             // A year that names a fuller held date leaves that date as it is.
             var key = held?.Date is { } heldDate && !Specificity.SameDate(heldDate, value.Key.Date!) ? value.Key with { Date = heldDate } : value.Key;
@@ -210,14 +210,9 @@ internal sealed class VitalOpDrafter(IRecordHistory history)
         return Backed(op, facts.Select(a => a.Finding.Id));
     }
 
-    // A text value is written alone; otherwise the date and place.
     static void AddPayload(JsonObject op, FactKey key)
     {
-        if (key.Value is not null)
-        {
-            op["value"] = key.Value;
-            return;
-        }
+        if (key.Value is not null) op["value"] = key.Value;
         if (key.Date is not null) op["date"] = key.Date;
         if (key.Place is not null) op["place"] = key.Place;
     }
