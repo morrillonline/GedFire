@@ -2,16 +2,18 @@ namespace GedCore.Packages;
 
 /// <summary>
 /// One source, page and extract carries one QUAY in every item of a package, as it must within one draft; two items that
-/// grade it differently are refused, naming both.
+/// grade it differently are refused, naming both. A drafted citation's text is the excerpt or extract its findings grade at
+/// its QUAY, so a fact cited from its own excerpt is graded apart from the rest of the extract.
 /// </summary>
 internal static class OneGradePerExtractRule
 {
     public static IEnumerable<string> Check(PackageContents package)
     {
         var reported = new HashSet<(PackageLocation, PackageLocation, string?, int?, int?)>();
-        foreach (var quoted in package.Citations.Where(c => c.Quay is not null).GroupBy(c => (c.Page, c.DataText)))
+        var quoted = package.Citations.Where(c => c.Quay is not null).SelectMany(c => c.Quoted.Select(text => (Citation: c, Text: text)));
+        foreach (var sameText in quoted.GroupBy(q => (q.Citation.Page, q.Text), q => q.Citation))
         {
-            var citations = quoted.ToList();
+            var citations = sameText.ToList();
             for (int i = 0; i < citations.Count; i++)
                 for (int j = i + 1; j < citations.Count; j++)
                 {

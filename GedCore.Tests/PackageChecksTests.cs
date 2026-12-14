@@ -67,6 +67,34 @@ public class PackageChecksTests
     public void OneExtractGradedAlikeInTwoItems_Passes() =>
         Assert.Empty(Check([Changeset(Birth("@I1@", "@S1@", "p. 4", 2)), Changeset(Birth("@I2@", "@S1@", "p. 4", 2))]));
 
+    // A drafted changeset: one fact citing a finding of the table, which holds the finding's extract and, when given, its grades.
+    static string Drafted(string record, string fact, int quay, string extract, string grades = "") => $$"""
+        { "items": [ { "item": 1, "ops": [ { "op": "createOrUpdateVital", "record": "{{record}}", "fact": "{{fact}}", "date": "1850",
+            "citations": [ { "source": "@S1@", "page": "p. 4", "quay": {{quay}}, "findings": ["F-1"] } ] } ] } ],
+          "findings": [ { "id": "F-1", "extract": "{{extract}}"{{(grades == "" ? "" : $", \"grades\": [ {grades} ]")}} } ] }
+        """;
+
+    [Fact]
+    public void AFactGradedFromItsOwnExcerpt_PassesBesideTheRestOfTheExtractAtAnotherGrade()
+    {
+        const string grades = """{ "quay": 1, "excerpt": "died 1850" }, { "quay": 2 }""";
+
+        Assert.Empty(Check([
+            Drafted("@I1@", "DEAT", 1, "born and died 1850", grades),
+            Drafted("@I2@", "BIRT", 2, "born and died 1850", grades)]));
+    }
+
+    [Fact]
+    public void OneDraftedExtractGradedDifferently_IsRefused_AlsoWhenTheTableStatesNoGrades()
+    {
+        Assert.Single(Check([Drafted("@I1@", "DEAT", 1, "died 1850", """{ "quay": 1 }"""), Drafted("@I2@", "BIRT", 2, "died 1850", """{ "quay": 2 }""")]));
+        Assert.Single(Check([Drafted("@I1@", "DEAT", 1, "died 1850"), Drafted("@I2@", "BIRT", 2, "died 1850")]));
+    }
+
+    [Fact]
+    public void TwoDraftedExtractsOfOnePage_AreGradedApart() =>
+        Assert.Empty(Check([Drafted("@I1@", "DEAT", 1, "died 1850"), Drafted("@I2@", "BIRT", 2, "born 1850")]));
+
     [Fact]
     public void TwoPlaceholdersWithOneUrl_AreOneSource()
     {

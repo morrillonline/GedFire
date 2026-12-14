@@ -35,7 +35,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "4.8";
+    public const string SchemaVersion = "4.9";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -311,7 +311,13 @@ public static class ChangesetDialect
             Str("extract", "The verbatim extract."),
             Obj("source", "findingSource", "The source the extract is from."),
             Objs("claims", "claim", "What the finding asserts, each graded."),
+            Objs("grades", "grade", "Each text of the extract the changeset cites, once, with the one QUAY it carries; draft_package compares grades through it."),
             Obj("argument", "argument", "The finding's identity argument, carried unchanged."),
+        ]),
+        new("grade", "One text of a finding's extract the changeset cites, and its grade.",
+        [
+            new("quay", DialectType.Integer, "The QUAY the text is cited at.") { Required = true, Minimum = 0, Maximum = 3 },
+            Str("excerpt", "The part of the extract cited; absent when the whole extract is."),
         ]),
         new("findingSource", "The source of a finding.",
         [
@@ -333,6 +339,7 @@ public static class ChangesetDialect
             Str("value", "The fact's text value."),
             new("allowSurnameChange", DialectType.Boolean, "The finding allowed a surname change."),
             new("quay", DialectType.Integer, "The claim's QUAY.") { Minimum = 0, Maximum = 3 },
+            Str("excerpt", "The part of the extract the claim's citation rests on, when narrower than the whole."),
             Str("class", "The source class, when the claim overrides it."),
             Str("information", "The information class, when the claim overrides it."),
             Str("replaceHeld", "Why the fact replaces the record's value."),

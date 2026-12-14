@@ -65,6 +65,7 @@ public sealed class ChangesetDrafter(IDraftLookup lookup, ChangesetPolicy? polic
         var errors = DraftChecks.Check(findings, notes, lookup, citable).ToList();
         if (errors.Count > 0) return new DraftResult(null, decisions, errors);
         notes ??= [];
+        var grades = GradedTexts.Of(findings, notes, citable).Where(g => g.Drafted).ToLookup(g => g.Finding);
 
         var substitutions = FamilySubstitutions(findings);
         findings = SpouseFamilies.Apply(findings, substitutions);
@@ -84,9 +85,9 @@ public sealed class ChangesetDrafter(IDraftLookup lookup, ChangesetPolicy? polic
         {
             int number = items.Count + 1;
             items.Add((group.First().Target, itemDrafter.Draft(number, [.. group], decisions, errors)));
-            foreach (var finding in group) evidence.Add(FindingEvidence.Describe(finding, number, sources.CitedRefOf(finding)));
+            foreach (var finding in group) evidence.Add(FindingEvidence.Describe(finding, number, sources.CitedRefOf(finding), grades[finding.Id]));
         }
-        foreach (var finding in citable.CitedOnly) evidence.Add(FindingEvidence.DescribeCited(finding, sources.RefFor(finding)));
+        foreach (var finding in citable.CitedOnly) evidence.Add(FindingEvidence.DescribeCited(finding, sources.RefFor(finding), grades[finding.Id]));
 
         var noteDrafter = new NoteOpDrafter(new CitationBuilder(sources, citable), lookup);
         foreach (var noteOp in noteDrafter.Draft(notes, decisions, errors))

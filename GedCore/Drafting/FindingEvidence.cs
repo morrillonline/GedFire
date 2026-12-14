@@ -4,12 +4,12 @@ namespace GedCore.Drafting;
 
 /// <summary>
 /// The changeset's table of findings: each entry holds what a reviewer needs to weigh the finding (its verbatim
-/// extract, its source and the source's classes, the grade of each claim, and the identity argument correlation
-/// wrote), keyed by the id the ops name in their "findings", so a changeset carries its own evidence.
+/// extract, its source and the source's classes, the grade of each claim and of each text of the extract cited, and the
+/// identity argument correlation wrote), keyed by the id the ops name in their "findings", so a changeset carries its own evidence.
 /// </summary>
 internal static class FindingEvidence
 {
-    public static JsonObject Describe(DraftFinding finding, int item, string? sourceRef)
+    public static JsonObject Describe(DraftFinding finding, int item, string? sourceRef, IEnumerable<GradedText> grades)
     {
         var claims = finding.Facts.Where(f => !f.CommentaryOnly).Select(FactClaim).Concat(finding.Relations.Where(r => r.CitesFinding).Select(RelationClaim));
         var evidence = new JsonObject
@@ -20,6 +20,7 @@ internal static class FindingEvidence
             ["source"] = SourceOf(finding.Source, sourceRef),
             ["claims"] = new JsonArray([.. claims]),
         };
+        SetGrades(evidence, finding, grades);
         if (finding.Argument is not null) evidence["argument"] = finding.Argument.DeepClone();
         return evidence;
     }
@@ -28,12 +29,29 @@ internal static class FindingEvidence
     /// A finding that is only cited, never drafted: its record and extract, with no item and no claims of its own. Its identity
     /// argument concerns its own target, not the item that cites it, so it is left out.
     /// </summary>
-    public static JsonObject DescribeCited(DraftFinding finding, string? sourceRef) => new()
+    public static JsonObject DescribeCited(DraftFinding finding, string? sourceRef, IEnumerable<GradedText> grades)
     {
-        ["id"] = finding.Id,
-        ["extract"] = finding.Extract,
-        ["source"] = SourceOf(finding.Source, sourceRef),
-    };
+        var evidence = new JsonObject
+        {
+            ["id"] = finding.Id,
+            ["extract"] = finding.Extract,
+            ["source"] = SourceOf(finding.Source, sourceRef),
+        };
+        SetGrades(evidence, finding, grades);
+        return evidence;
+    }
+
+    // Each text of the extract the changeset cites, once, with its one grade; an excerpt is named, the whole extract is not.
+    static void SetGrades(JsonObject evidence, DraftFinding finding, IEnumerable<GradedText> grades)
+    {
+        var entries = grades.DistinctBy(g => (g.Text, g.Quay)).Select(g =>
+        {
+            var entry = new JsonObject { ["quay"] = g.Quay };
+            if (g.Text != finding.Extract) entry["excerpt"] = g.Text;
+            return (JsonNode)entry;
+        }).ToList();
+        if (entries.Count > 0) evidence["grades"] = new JsonArray([.. entries]);
+    }
 
     static JsonObject SourceOf(DraftSource source, string? sourceRef)
     {
@@ -57,6 +75,7 @@ internal static class FindingEvidence
         Set(node, "value", fact.Value);
         if (fact.AllowSurnameChange) node["allowSurnameChange"] = true;
         node["quay"] = fact.Quay;
+        Set(node, "excerpt", fact.Excerpt);
         Set(node, "class", fact.Class);
         Set(node, "information", fact.Information);
         Set(node, "replaceHeld", fact.ReplaceHeld);
@@ -70,6 +89,7 @@ internal static class FindingEvidence
         Set(node, "family", relation.Family);
         Set(node, "role", relation.Role);
         node["quay"] = relation.Quay;
+        Set(node, "excerpt", relation.Excerpt);
         return node;
     }
 
