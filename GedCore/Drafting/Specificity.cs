@@ -299,6 +299,12 @@ internal static partial class Specificity
     static string? MonthOf(string token) =>
         token.Length >= 3 ? Months.FirstOrDefault(m => token.StartsWith(m, StringComparison.Ordinal)) : null;
 
+    /// <summary>Whether any date in the value, such as either end of a range, gives a day of the month.</summary>
+    public static bool NamesADay(string date) => DayOfMonth().IsMatch(date);
+
+    [GeneratedRegex(@"(?<!\S)\d{1,2}\s+[A-Za-z]{3,4}\s+\d")]
+    private static partial Regex DayOfMonth();
+
     [GeneratedRegex(@"\s+")]
     private static partial Regex WhiteSpace();
 

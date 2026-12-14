@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using GedCore.Apply;
+using GedCore.Contract;
 
 namespace GedCore.Drafting;
 
@@ -183,10 +184,12 @@ public sealed partial class DraftFindingReader
             if (value is not null || substructures.Count > 0 || replaced is not null || replaceHeld is not null)
                 _errors.Add($"{path}.citeOnly adds a citation to an existing fact; value, substructures, replacedCitations and replaceHeld do not apply.");
         }
-        else if (value is not null && (date is not null || place is not null))
-            _errors.Add($"{path}.value is a text fact's payload and cannot be combined with a date or place.");
+        else if (value is not null && (date is not null || place is not null) && FactPayloads.Of(tag) != FactPayload.Described)
+            _errors.Add($"{path}.value is the payload of {tag}, which takes no date or place; only an attribute such as OCCU or RESI takes value, date and place.");
         else if (value is null && date is null && place is null)
             _errors.Add($"{path} needs a date, a place or a value.");
+        if (tag == "OCCU" && date is not null && !citeOnly && withdraw is null && Specificity.NamesADay(date))
+            _errors.Add($"{path}.date \"{date}\" names a day, but an occupation is held over years, not on a day; give the year (\"1783\"), ABT, BEF, AFT, a range, or no date.");
 
         if (_errors.Count > before || record is null || tag is null) return null;
         return new DraftFact(record, tag, date, place, quay, cls, info, Text(el, "excerpt", path), value)
