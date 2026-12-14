@@ -6,8 +6,8 @@ using ModelContextProtocol.Server;
 namespace GedFire.Mcp;
 
 // ---------------------------------------------------------------------------
-// The apply_changeset MCP tool: the only tool on this server that writes to
-// the bound document. Runs the identical validation validate_changeset does,
+// The apply_changeset MCP tool: one of the two tools on this server that write
+// the bound document (import_gedcom is the other). Runs the identical validation validate_changeset does,
 // then -- unless the server was started with --read-only -- applies and
 // verifies exactly as `gedfire apply` does, through GedCore.Apply directly.
 // A successful write is picked up by DocumentSession's own staleness check

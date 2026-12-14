@@ -10,7 +10,7 @@ public class McpServerInstructionsTests
         string text = McpServerInstructions.Build(readOnly: false);
 
         Assert.Contains("belongs only to the single GEDCOM document", text);
-        Assert.Contains("apply_changeset is the only tool that writes", text);
+        Assert.Contains("apply_changeset and import_gedcom are the only tools that write", text);
         Assert.DoesNotContain("--read-only", text);
     }
 
@@ -19,7 +19,7 @@ public class McpServerInstructionsTests
     {
         string text = McpServerInstructions.Build(readOnly: true);
 
-        Assert.Contains("--read-only: every call to apply_changeset is refused", text);
+        Assert.Contains("--read-only: every call to apply_changeset is refused, and import_gedcom runs only with dryRun", text);
     }
 
     [Fact]

@@ -15,9 +15,9 @@ public static class McpServerInstructions
         "meaningless to any other document or provider.         date_calc, find_person, " +
                 "get_document_stats, get_record, get_records, match_record, price_cards, research_brief, select_targets, " +
                 "describe_changeset_ops, describe_schemas, draft_changeset, draft_package, strip_finding_quotations, validate_changeset, validate_document, validate_finding, and check_plausibility never modify " +
-        "that file. apply_changeset is the only tool that writes to it, and only after validation and " +
-        "in-memory verification both pass; call validate_changeset first with the same arguments to preview a " +
-        "changeset without writing. check_plausibility runs that same preview and returns just the " +
+        "that file. apply_changeset and import_gedcom are the only tools that write to it, each only after " +
+        "in-memory verification passes; call validate_changeset first with the same arguments to preview a " +
+        "changeset without writing, and import_gedcom with dryRun to preview an import. check_plausibility runs that same preview and returns just the " +
         "chronological/biological plausibility findings it would introduce (a parent's age at a child's " +
         "birth, an event out of order, a possible duplicate, an ancestor cycle, a date or place replaced " +
         "with a less specific form of the held value), structured for a caller that " +
@@ -30,8 +30,8 @@ public static class McpServerInstructions
         "error.";
 
     const string ReadOnlyNotice =
-        " This server was started with --read-only: every call to apply_changeset is refused. " +
-        "validate_changeset remains available to preview changesets.";
+        " This server was started with --read-only: every call to apply_changeset is refused, and import_gedcom " +
+        "runs only with dryRun. validate_changeset remains available to preview changesets.";
 
     const string PolicyNotice =
         " This server was started with a policy file: validate_changeset reports every violation of it as an " +

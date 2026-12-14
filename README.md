@@ -26,8 +26,9 @@ A *finding* is what one source says. A *changeset* is a reviewable set of typed
 edits drafted from findings.
 
 GedFire handles the mechanics. You and your reviewer judge the evidence.
-The server exposes seventeen typed tools; only `apply_changeset` can modify
-the bound GEDCOM. Other tools can write drafts and reports to separate files.
+The server exposes twenty-one typed tools; only `apply_changeset` and
+`import_gedcom` can modify the bound GEDCOM. Other tools can write drafts and
+reports to separate files.
 [Review and permission limits](#safety-and-review) matter: GedFire validates
 changes, but it does not collect or authenticate your approval.
 
@@ -185,7 +186,7 @@ double-quoted strings require escaped backslashes on Windows.
 
 | Option | Effect |
 |---|---|
-| `--read-only` | Refuse every `apply_changeset` call. Leave all other tools available, including draft and report output. |
+| `--read-only` | Refuse every `apply_changeset` call and every `import_gedcom` call but a dry run. Leave all other tools available, including draft and report output. |
 | `--policy <json>` | Enforce editorial rules during changeset validation and apply. See the [example policy](docs/policy.example.json) and [policy reference](docs/mcp-reference.md#changeset-policy-file). |
 
 Restart or reload your client after changing its configuration. If startup
@@ -281,6 +282,7 @@ covers QUAY ceilings, name corrections, and the full contract.
 | `validate_changeset` | Preview selected edits, optionally after earlier changesets, and enforce policy. |
 | `check_plausibility` | Report chronological and biological issues the edits would introduce, and check each write against the text and records it cites (pass `findingPaths`), optionally after earlier changesets. |
 | `apply_changeset` | Validate, apply, and verify selected items, then write the GEDCOM. |
+| `import_gedcom` | Merge a GEDCOM or GEDZIP export into the GEDCOM, matching the people already there, adding only what is missing, reporting conflicts and copying its media into `media/`. A repeat import writes nothing. See [importing a tree](docs/mcp-reference.md#importing-a-tree). |
 | `strip_finding_quotations` | Draft the one-time removal of the record text earlier drafts quoted in citations, with a report of every citation stripped or left alone. |
 | `strip_page_paths` | Draft the removal of local paths the policy bans (such as a cache path) from citation pages, with a report of every page rewritten or left alone. |
 
@@ -339,7 +341,8 @@ These tools deal research cards and tally the points a changeset earns.
   unless the relation lists that relative in `notDuplicateOf`.
 - Before writing, GedFire checks a byte-stable reparse/format round trip,
   pointer resolution, and expected record-count changes.
-- `--read-only` refuses apply calls even if the client approves them.
+- `--read-only` refuses apply calls, and imports other than a dry run, even if
+  the client approves them.
 - A draft, report, index, or archive is never written over the GEDCOM itself.
   An output path that names it is refused, with or without `--read-only`.
 - A configured policy can reject a changeset at both preview and apply.

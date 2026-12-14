@@ -22,6 +22,10 @@ internal static partial class SourceMatcher
     public static GedRecord? FindExactMatchOf(GedDocument doc, GedRecord described, GedRecord? except = null) =>
         FindExact(doc, Field(described, "TITL"), Field(described, "AUTH"), Field(described, "PUBL"), except);
 
+    /// <summary>A key two sources share exactly when <see cref="FindExactMatchOf"/> would call them the same document.</summary>
+    public static string Key(GedRecord source) =>
+        $"{Normalize(Field(source, "TITL"))}\u001f{Normalize(Field(source, "AUTH"))}\u001f{Normalize(Field(source, "PUBL"))}";
+
     static string Field(GedRecord source, string tag) => source.FirstChild(tag)?.FullValue() ?? "";
 
     static bool Same(string a, string? b) => Normalize(a) == Normalize(b);
