@@ -12,6 +12,9 @@ public sealed record ToolBehavior(bool ReadOnly, bool Destructive, bool Idempote
     /// <summary>Reads the document and may create a new file elsewhere, never overwriting one.</summary>
     public static readonly ToolBehavior CreatesFiles = new(ReadOnly: false, Destructive: false, Idempotent: false);
 
+    /// <summary>Rewrites files other than the document, such as finding files.</summary>
+    public static readonly ToolBehavior EditsFiles = new(ReadOnly: false, Destructive: true, Idempotent: false);
+
     /// <summary>Modifies the document.</summary>
     public static readonly ToolBehavior Writes = new(ReadOnly: false, Destructive: true, Idempotent: false);
 }

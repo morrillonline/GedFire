@@ -7,8 +7,8 @@ call `describe_changeset_ops` for the operation dialect.
 
 All xrefs belong to the server's bound GEDCOM. Never carry them into another
 document. Only `apply_changeset` and `import_gedcom` modify that GEDCOM. Draft
-and report tools can write separate files, including when the server uses
-`--read-only`.
+and report tools can write separate files, and `correlate_finding` rewrites
+finding files, including when the server uses `--read-only`.
 
 ## Connection mode
 
@@ -274,6 +274,124 @@ the score measures. With `focus`, the other record persons are still matched
 to decide the anchors. Both fields can be copied into a finding's argument
 unchanged.
 
+### Correlating findings
+
+Correlation decides whom a finding's record is about. Two tools split the
+work: `draft_correlation` drafts what `match_record` can decide, and
+`correlate_finding` writes what the agent decides. Both speak the
+`correlation` schema: `{"entries": [...]}`, one entry per finding, by its
+`id`.
+
+A finding's new people are linked to the record persons they stand for by
+`record.persons[].placeholder`. Without that link, `draft_correlation` cannot
+judge the placeholder and reports it as unlinked.
+
+**`draft_correlation`** takes `findingPaths`, and optionally
+`contextFindingPaths` (other open findings, read only to compare dates and new
+people), `studySurnames`, `surveyYears` and `maxCandidates` (default 20). It
+writes the edit to `outPath` (refused when the file exists, unless
+`overwrite`). It never writes a finding or the GEDCOM, so it runs under
+`--read-only`. A finding that already has a `verdict` is skipped and listed.
+For each other finding it runs `match_record` on the record and drafts:
+
+- **Bindings.** Each new person is bound to its record person's confident
+  match when the verdict is `single` and that tree person is not yet bound in
+  the finding. Otherwise it is bound to the target's `matchedKin` entry for
+  that record person. Each binding is a `confirm-binding` to-do.
+- **The argument.** The focus is the record person `match_record` names the
+  target for, confidently or else as a ranked candidate, the subject first.
+  The draft copies the target candidate's `anchors` unchanged. A *rival* is a
+  ranked candidate other than the target who bears the record's given name or
+  scores at least the runner-up's score. A rival with a contradiction is
+  excluded by its first contradiction. An uncontradicted rival at or above the
+  runner-up's score is excluded by a different given name (`givenName:
+  "near"`), or becomes an `unexcluded-rival` to-do. With `surveyYears`, each
+  same-name survey row with a contradiction that is the match's kin or within
+  that many years of the event is excluded too. `identity` is one sentence
+  from the survey. `verdict: "match"` is proposed when a focus exists.
+- **To-dos**, each `{code, message}`: `unlinked-placeholder`,
+  `unbound-placeholder`, `out-of-scope-parent` (a parent of a subject outside
+  `studySurnames`, proposed for `drop`), `no-anchor`, `verdict-not-single`,
+  `no-focus`, `survey-leader`, `open-gap` (a `draftGaps` entry the draft does
+  not settle), `tree-conflict` (a target `BIRT` or `DEAT` date or place that
+  disagrees with the tree), `married-name` (a woman named by her husband's
+  surname on a record not of a birth or marriage), `finding-conflict` (two
+  findings giving one record different dates for one vital fact) and
+  `same-person`.
+- **One new person under two names.** Declarations across the findings are
+  likely one person when their sex does not differ, their surnames are equal
+  or one edit apart (both at least four letters), and their first given names
+  are equal or one is the other's initial. Each group is proposed as a
+  `rename` and a `people` name onto the fullest name. A group in which one
+  finding declares two members is listed as ambiguous, with no proposal, and
+  a member in a context finding is listed for the caller.
+
+Dates conflict when their years, months or days differ; an `ABT`, `CAL` or
+`EST` date only when it is more than two years off; a range or bound never.
+Places agree when one's comma-separated parts are an in-order subsequence of
+the other's.
+
+Every entry in the file is marked `"draft": true`. The response is a digest:
+each entry's proposed verdict, its bindings and exclusions counted, and its
+to-dos counted by code, then the skipped findings and the name groups.
+
+**`correlate_finding`** applies a finished edit, given inline as `edits` or
+as the file `editsPath`, to the files in `findingPaths` named `<id>.json`. A
+file no entry names is left alone. It runs in three stages, and a fault at any
+stage refuses the whole call and writes nothing:
+
+1. **The edit is checked** before any finding is read. An unknown key, a
+   malformed value, or an entry still marked `draft: true` is a fault, named
+   by its path. Facts and relations are held to the finding's own shapes. An
+   `unmatched` entry takes only `id` and `verdict`.
+2. **Each entry is applied** in this order: `factEdits` (keyed by the
+   `draft.facts` index as the file holds it; `null` removes a field), `facts`,
+   `target`, `bind`, `rename`, `drop`, `people`, `relations`,
+   `notDuplicateOf`, the gaps, then `argument` and `verdict`. A `bind`
+   rewrites the placeholder everywhere in the draft, and a bound person no
+   relation names joins `existingPeople`. A `drop` removes the person's
+   declaration, facts and relations, and any new family left with no
+   relation, with its facts. A fact or relation the draft holds is not added
+   twice; a relation for a held link adds its new `cites` and replaces its
+   `commentary`. Naming a placeholder, fact index or gap the finding does not
+   hold is a fault. So is a finding that already has a `verdict`, unless
+   `force` is true. On such a finding, a placeholder or gap an earlier run
+   removed counts as applied, so the same edit applied again writes
+   byte-identical files. The exception is an entry with both `factEdits` and
+   `drop`: it is refused, because the earlier drop may have moved the indexes.
+3. **Each edited finding is checked** as `validate_finding` checks it against
+   the document, with the findings it cites. With a policy file, each
+   `commentary` the edit writes is held to its banned phrases and patterns.
+   An error or a `Warning`-severity warning is a fault. An `Info` warning is
+   listed as a note.
+
+The gaps are recomputed after the edit. A gap that names, as a whole xref, a
+placeholder the edit bound, dropped or linked by a relation is closed.
+`settleGaps` close, and `openGaps` open. A record person whose `placeholder`
+was bound takes the tree xref as its `xref`. Two kinds of gap are recomputed
+from the tree on every run:
+
+- `citeOnly:` a `citeOnly` fact the tree does not hold at its date and place,
+  naming the tree's more specific date when it holds one.
+- `lead:` a QUAY 0 fact that is not `citeOnly`, `withdraw` or
+  `commentaryOnly`, unless the tree holds an event of its tag whose date
+  covers it (the same date, or a less exact form of it) and whose place covers
+  it (its parts in order, the country ignored). A lead on a placeholder is
+  always a gap.
+
+An `unmatched` entry sets the verdict and removes the argument;
+`draft_changeset` then drafts nothing from that file. The findings are written
+all or none, and `meta` is written back byte for byte. `correlate_finding`
+writes finding files, never the GEDCOM, so it runs under `--read-only`.
+`dryRun` runs every stage and writes nothing.
+
+The result gives each finding's `verdict`, the gaps still open, and its notes.
+It also lists a check for each match whose `argument.cautions` is non-empty
+while its draft carries no commentary, since the family page would print a
+disputed value with no word about the other reading. `reportPath`,
+`overwrite` and `verbose` behave as on the other tools; without `verbose` the
+response leaves out the per-finding list.
+
 ### Research briefs
 
 `research_brief` combines the person's full record with:
@@ -463,8 +581,9 @@ these top-level keys:
 |---|---|---|
 | `draft` | Once the finding can be drafted | One `draft_changeset` findings entry. `draft.id` names the file, as `<id>.json`. |
 | `argument` | No | The identity argument; overrides one inside `draft`. |
+| `verdict` | No | Correlation's verdict: `match` (the record is about `draft.target`; needs `argument`) or `unmatched` (about nobody in the tree; takes no `argument`). `correlate_finding` writes it. `draft_changeset` drafts nothing from an `unmatched` file. |
 | `draftGaps` | No | Strings. A non-empty list blocks drafting. |
-| `record` | No | The record exactly as `match_record` takes it: `persons`, `relationships`, `event`. |
+| `record` | No | The record exactly as `match_record` takes it: `persons`, `relationships`, `event`. A person's optional `placeholder` names the draft's new person who stands for them. |
 | `meta` | No | Any object. It belongs to the caller; GedFire never reads, validates, or rewrites its content. |
 
 `meta` and `record` never reach the changeset. Any other top-level key (such
@@ -567,8 +686,9 @@ still runs every check on the drafted changeset.
 names are `finding`, `finding-file`, `record`, `argument`, `changeset` (see
 [the changeset contract](#the-changeset-contract)), `cards` (the file
 `validate_changeset`'s `cardsPath` reads), `changeset-report` (the `reportPath`
-file of `validate_changeset` and `apply_changeset`) and `draft-report` (the
-`reportPath` file of `draft_changeset`). Each schema
+file of `validate_changeset` and `apply_changeset`), `draft-report` (the
+`reportPath` file of `draft_changeset`) and `correlation` (the edit
+`draft_correlation` writes and `correlate_finding` applies). Each schema
 carries `$id` (`https://github.com/morrillonline/GedFire/schema/<name>/<major>`)
 and `"x-schemaVersion": "<major>.<minor>"`. The tool input and output schemas
 that hold these shapes are built from the same definitions.
@@ -592,10 +712,10 @@ let a fact take `cites` and a cite name a
 finding of any target; 3.2 let a parent relation take `notDuplicateOf`;
 3.1 let a note `withdraw` the note its `match` names; 3.0 required `cites` on
 a biography note; 2.0
-tightened date, tag, excerpt, grade and sex rules), `finding-file` 5.1 (embeds
-`finding` 5.1 and `record` 1.3; 2.0 refused unknown keys and a mismatched `draft.id`),
-`record` 1.3 (a person takes `deceased` and `minAge`, and `deathYear` is scored, request G51; 1.2 documents `match_record`'s `weak` verdict; 1.1 added optional
-`persons[].xref`), `argument` 1.2 (as `finding` 4.6), `changeset` 4.8 (`fact` on `deleteNote`, which names the fact that holds the note, such as a note on the `NAME`, request G64; 4.7: `text` on `deleteCitation`, which selects the one citation of the source that holds that `DATA.TEXT`, request G60; 4.6: `after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
+tightened date, tag, excerpt, grade and sex rules), `finding-file` 5.2 (an optional `verdict`, `match` with an `argument` or
+`unmatched` without one, request G70; embeds `finding` 5.1 and `record` 1.4; 2.0 refused unknown keys and a mismatched `draft.id`),
+`record` 1.4 (a person takes `placeholder`, the draft's new person who stands for them, request G69; 1.3: a person takes `deceased` and `minAge`, and `deathYear` is scored, request G51; 1.2 documents `match_record`'s `weak` verdict; 1.1 added optional
+`persons[].xref`), `correlation` 1.0 (requests G69 and G70), `argument` 1.2 (as `finding` 4.6), `changeset` 4.8 (`fact` on `deleteNote`, which names the fact that holds the note, such as a note on the `NAME`, request G64; 4.7: `text` on `deleteCitation`, which selects the one citation of the source that holds that `DATA.TEXT`, request G60; 4.6: `after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
 anchors and an exclusion's `contradiction`; 4.1: a citation takes `findings`, the ids
 of the findings-table entries it was drafted from; 4.0, breaking: `note` always names an
 existing note by its exact text and `text` is always new text, so `createOrUpdateNote`
@@ -1648,13 +1768,13 @@ media links, media objects and sources added; and files copied and missing.
 
 ## Result reports
 
-`draft_changeset`, `validate_changeset`, `apply_changeset` and `import_gedcom` accept
+`draft_changeset`, `validate_changeset`, `apply_changeset`, `import_gedcom` and `correlate_finding` accept
 `reportPath`. It saves the full result as UTF-8 indented JSON, including
 `reportWrittenTo`, and quiets the tool response to a digest: a draft reports
 each item's number, target, and op count plus its errors and decisions counted
 by kind; a validation or apply reports the selected items, pass/fail, error,
 warning and log counts, deltas, the minted-xref count, `stripOnly` or `pageOnly` with its counts for a changeset that only strips quoted text or page paths, and — with cards — the points
-preview total. Scripts read the file for the full result; `verbose: true`
+preview total; a correlation reports its counts, errors and checks without the per-finding list. Scripts read the file for the full result; `verbose: true`
 returns it inline as well. The saved files follow the `changeset-report` and
 `draft-report` schemas.
 

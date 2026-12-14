@@ -43,11 +43,13 @@ public static class SchemaCatalog
     public const string CardsName = "cards";
     public const string ChangesetReportName = "changeset-report";
     public const string DraftReportName = "draft-report";
+    public const string CorrelationName = "correlation";
 
     public static readonly PublishedSchema Finding = new(FindingName, "5.1", "GedFire finding", () => Parse(FindingSchemas.FindingJson));
-    public static readonly PublishedSchema Record = new(RecordName, "1.3", "GedFire record", () => Parse(FindingSchemas.RecordJson));
+    public static readonly PublishedSchema Record = new(RecordName, "1.4", "GedFire record", () => Parse(FindingSchemas.RecordJson));
     public static readonly PublishedSchema Argument = new(ArgumentName, "1.2", "GedFire identity argument", () => Parse(FindingSchemas.ArgumentJson));
-    public static readonly PublishedSchema FindingFile = new(FindingFileName, "5.1", "GedFire finding file", FindingFileBody);
+    public static readonly PublishedSchema FindingFile = new(FindingFileName, "5.2", "GedFire finding file", FindingFileBody);
+    public static readonly PublishedSchema Correlation = new(CorrelationName, "1.0", "GedFire correlation edit", CorrelationSchemas.Correlation);
 
     // The changeset schema's version is the contract version.
     public static readonly PublishedSchema Changeset = new(ChangesetName, ChangesetDialect.SchemaVersion, "GedFire changeset", ChangesetSchemas.Changeset);
@@ -56,7 +58,7 @@ public static class SchemaCatalog
     public static readonly PublishedSchema DraftReport = new(DraftReportName, "4.8", "GedFire draft_changeset report", ChangesetSchemas.DraftReport);
 
     public static readonly IReadOnlyList<PublishedSchema> All =
-        [Finding, FindingFile, Record, Argument, Changeset, Cards, ChangesetReport, DraftReport];
+        [Finding, FindingFile, Record, Argument, Changeset, Cards, ChangesetReport, DraftReport, Correlation];
 
     public static IEnumerable<string> Names => All.Select(s => s.Name);
 
@@ -74,10 +76,15 @@ public static class SchemaCatalog
               "properties": {
                 "draft": { "anyOf": [{ "$ref": "#/$defs/finding" }, { "type": "null" }], "description": "The draft_changeset findings entry; required once the finding can be drafted. Its id names the file: <id>.json." },
                 "argument": { "anyOf": [{ "$ref": "#/$defs/argument" }, { "type": "null" }], "description": "The finding's identity argument, carried unchanged into the changeset." },
+                "verdict": { "type": ["string", "null"], "enum": ["match", "unmatched", null], "description": "Correlation's verdict: match (the record is about draft.target; argument required) or unmatched (about nobody in the tree; no argument, and draft_changeset drafts nothing from it). Absent until the finding is correlated." },
                 "draftGaps": { "type": ["array", "null"], "items": { "type": "string" }, "description": "What the finding could not place; a non-empty list blocks drafting." },
                 "record": { "anyOf": [{ "$ref": "#/$defs/record" }, { "type": "null" }], "description": "The record as match_record input; match_record's findingPath re-matches it." },
                 "meta": { "type": ["object", "null"], "description": "The caller's own workflow state. GedFire never reads, validates or rewrites its content." }
               },
+              "allOf": [
+                { "if": { "properties": { "verdict": { "const": "match" } }, "required": ["verdict"] }, "then": { "required": ["argument"], "properties": { "argument": { "type": "object" } } } },
+                { "if": { "properties": { "verdict": { "const": "unmatched" } }, "required": ["verdict"] }, "then": { "properties": { "argument": { "type": "null" } } } }
+              ],
               "$defs": {}
             }
             """);

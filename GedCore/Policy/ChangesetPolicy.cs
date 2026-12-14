@@ -72,6 +72,16 @@ public sealed class ChangesetPolicy
         return [.. _rules.SelectMany(rule => rule.Check(items, document)).Select(v => $"policy: {v}")];
     }
 
+    /// <summary>Each banned phrase or pattern that <paramref name="text"/> contains, as a sentence naming it.</summary>
+    public IEnumerable<string> BannedProseIn(string text)
+    {
+        foreach (string phrase in BannedPhrases.Where(p => text.Contains(p, StringComparison.OrdinalIgnoreCase)))
+            yield return $"contains banned phrase \"{phrase.Trim()}\"";
+        foreach (var pattern in BannedExpressions)
+            if (pattern.Match(text) is { Success: true } hit)
+                yield return $"contains \"{hit.Value}\", which matches banned pattern /{pattern}/";
+    }
+
     sealed class EmptyHistory : IRecordHistory
     {
         public static readonly EmptyHistory Instance = new();

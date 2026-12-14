@@ -129,7 +129,7 @@ public static class MatchRecordRequestReader
             return false;
         }
 
-        string? role = null, name = null, birthPlace = null, xref = null;
+        string? role = null, name = null, birthPlace = null, xref = null, placeholder = null;
         bool? isMale = null, deceased = null;
         int? birthYear = null, age = null, deathYear = null, minAge = null;
         foreach (var property in element.EnumerateObject())
@@ -148,8 +148,9 @@ public static class MatchRecordRequestReader
                 // Accepted and checked so a stored record keeps it; not scored.
                 case "maidenName": if (!ReadString(property.Value, $"{field}.maidenName", out _, out error)) return false; break;
                 case "xref": if (!ReadXref(property.Value, $"{field}.xref", out xref, out error)) return false; break;
+                case "placeholder": if (!ReadPlaceholder(property.Value, $"{field}.placeholder", out placeholder, out error)) return false; break;
                 default:
-                    error = $"{field} has an unrecognized property \"{property.Name}\". Accepted properties: role, name, sex, birthYear, age, minAge, birthPlace, deathYear, deceased, maidenName, xref.";
+                    error = $"{field} has an unrecognized property \"{property.Name}\". Accepted properties: role, name, sex, birthYear, age, minAge, birthPlace, deathYear, deceased, maidenName, xref, placeholder.";
                     return false;
             }
         }
@@ -191,6 +192,7 @@ public static class MatchRecordRequestReader
             Deceased = deceased,
             MinAge = minAge,
             Xref = xref,
+            Placeholder = placeholder,
         };
         error = null;
         return true;
@@ -302,6 +304,15 @@ public static class MatchRecordRequestReader
         if (xref!.Length > 2 && xref[0] == '@' && xref[^1] == '@' && !xref[1..^1].Contains('@')) return true;
         error = $"{field} must be an xref such as \"@I1@\", got \"{xref}\".";
         xref = null;
+        return false;
+    }
+
+    static bool ReadPlaceholder(JsonElement element, string field, out string? placeholder, out string? error)
+    {
+        if (!ReadString(element, field, out placeholder, out error)) return false;
+        if (GedCore.Correlation.DraftXrefs.IsPlaceholder(placeholder)) return true;
+        error = $"{field} must be a new person's placeholder such as \"@NewI1@\", got \"{placeholder}\".";
+        placeholder = null;
         return false;
     }
 

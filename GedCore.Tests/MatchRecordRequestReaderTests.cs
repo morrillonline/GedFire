@@ -230,6 +230,18 @@ public class MatchRecordRequestReaderTests
         Assert.Equal("@I2@", record!.Persons[0].Xref);
     }
 
+    [Theory]
+    [InlineData("\"@NewI_wife@\"", true)]
+    [InlineData("\"@I2@\"", false)]
+    public void APlaceholder_MustNameANewPerson(string placeholder, bool accepted)
+    {
+        var (ok, record, error) = Read(persons: $$"""[{ "name": "Hannah", "placeholder": {{placeholder}} }]""");
+
+        Assert.Equal(accepted, ok);
+        if (accepted) Assert.Equal("@NewI_wife@", record!.Persons[0].Placeholder);
+        else Assert.Equal("persons[0].placeholder must be a new person's placeholder such as \"@NewI1@\", got \"@I2@\".", error);
+    }
+
     [Fact]
     public void FocusOutOfRange_IsAnError()
     {

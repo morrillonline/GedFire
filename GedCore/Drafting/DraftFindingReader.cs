@@ -36,6 +36,28 @@ public sealed partial class DraftFindingReader
         return (result, reader._errors);
     }
 
+    /// <summary>Reads facts in a finding's own shape, each at <c>path[i]</c>; an absent list is none.</summary>
+    public static (IReadOnlyList<DraftFact> Facts, IReadOnlyList<string> Errors) ReadFacts(JsonElement facts, string path) =>
+        ReadItems(facts, path, (reader, el, at) => reader.ReadFact(el, at));
+
+    /// <summary>Reads relations in a finding's own shape, each at <c>path[i]</c>; an absent list is none.</summary>
+    public static (IReadOnlyList<DraftRelation> Relations, IReadOnlyList<string> Errors) ReadRelations(JsonElement relations, string path) =>
+        ReadItems(relations, path, (reader, el, at) => reader.ReadRelation(el, at));
+
+    static (IReadOnlyList<T>, IReadOnlyList<string>) ReadItems<T>(
+        JsonElement list, string path, Func<DraftFindingReader, JsonElement, string, T?> read) where T : class
+    {
+        var reader = new DraftFindingReader();
+        var result = new List<T>();
+        if (list.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return (result, []);
+        if (list.ValueKind != JsonValueKind.Array) return (result, [$"{path} must be an array."]);
+
+        int index = 0;
+        foreach (var element in list.EnumerateArray())
+            if (read(reader, element, $"{path}[{index++}]") is { } item) result.Add(item);
+        return (result, reader._errors);
+    }
+
     List<DraftFinding> ReadAll(JsonElement findings)
     {
         var result = new List<DraftFinding>();

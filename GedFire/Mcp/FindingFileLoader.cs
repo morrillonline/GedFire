@@ -24,7 +24,10 @@ public sealed record LoadedFindings(IReadOnlyList<DraftFinding> Findings, IReadO
 
 public static partial class FindingFileLoader
 {
-    /// <summary>Reads every finding file named in <paramref name="paths"/>; the findings are empty when any file has an error, each naming its file.</summary>
+    /// <summary>
+    /// Reads every finding file named in <paramref name="paths"/>; the findings are empty when any file has an error, each naming its
+    /// file. A finding ruled unmatched is about nobody in the tree, so it is left out and nothing is drafted from it.
+    /// </summary>
     public static LoadedFindings Load(JsonElement paths)
     {
         if (!ToolArguments.TryReadOptionalStringList(paths, "findingPaths", out var names, out string? error))
@@ -32,7 +35,10 @@ public static partial class FindingFileLoader
         if (names.Count == 0)
             return new LoadedFindings([], [], ["findingPaths must name at least one finding file."]);
 
-        var loaded = LoadAll(names);
+        var files = names.Select(name => FindingFileReader.ReadPath(Path.GetFullPath(name))).ToList();
+        var loaded = files.Where(f => !(f.IsValid && f.IsUnmatched)).Select(ForDrafting).ToList();
+        if (loaded.Count == 0)
+            return new LoadedFindings([], [], ["every finding file is ruled unmatched, so there is nothing to draft."]);
         var errors = loaded.SelectMany(f => f.Errors).ToList();
         if (errors.Count > 0) return new LoadedFindings([], [], errors);
 

@@ -26,33 +26,33 @@ public static class ReportFile
     /// </summary>
     public static bool TryRead(
         JsonElement reportPath, JsonElement overwrite, JsonElement verbose, string gedcomPath,
-        out ReportRequest? request, out string? error)
+        out ReportRequest? request, out string? error, string field = "reportPath")
     {
         request = null;
-        if (!ToolArguments.TryReadOptionalString(reportPath, "reportPath", out string? path, out error)) return false;
+        if (!ToolArguments.TryReadOptionalString(reportPath, field, out string? path, out error)) return false;
         if (!ToolArguments.TryReadOptionalBool(overwrite, "overwrite", out bool replace, out error)) return false;
         if (!ToolArguments.TryReadOptionalBool(verbose, "verbose", out bool full, out error)) return false;
         if (path is null) return true;
         if (string.IsNullOrWhiteSpace(path))
         {
-            error = "reportPath must not be blank.";
+            error = $"{field} must not be blank.";
             return false;
         }
 
         string fullPath = Path.GetFullPath(path.Trim());
-        if (GedcomOverwriteGuard.Refusal(fullPath, "reportPath", gedcomPath) is { } refusal)
+        if (GedcomOverwriteGuard.Refusal(fullPath, field, gedcomPath) is { } refusal)
         {
             error = refusal;
             return false;
         }
         if (!Directory.Exists(Path.GetDirectoryName(fullPath)))
         {
-            error = $"reportPath {fullPath}: its folder does not exist.";
+            error = $"{field} {fullPath}: its folder does not exist.";
             return false;
         }
         if (File.Exists(fullPath) && !replace)
         {
-            error = $"reportPath {fullPath} already exists; pass overwrite: true to replace it.";
+            error = $"{field} {fullPath} already exists; pass overwrite: true to replace it.";
             return false;
         }
 

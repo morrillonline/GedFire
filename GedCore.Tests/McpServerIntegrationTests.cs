@@ -106,7 +106,7 @@ public class McpServerIntegrationTests : IDisposable
 
         var response = await client.SendRequestAsync("tools/list", null, ShortTimeout);
         var tools = response.GetProperty("result").GetProperty("tools");
-        Assert.Equal(21, tools.GetArrayLength());
+        Assert.Equal(23, tools.GetArrayLength());
 
         // The SDK's own McpServerPrimitiveCollection does not preserve the
         // alphabetical order this server registers tools in — confirmed
@@ -115,22 +115,24 @@ public class McpServerIntegrationTests : IDisposable
         // membership is asserted.
         Assert.Equal(
             new HashSet<string> {
-                "apply_changeset", "check_plausibility", "date_calc", "describe_changeset_ops", "describe_schemas",                 "draft_changeset", "draft_package", "find_person",
-                                "get_document_stats", "get_record", "get_records", "import_gedcom", "match_record", "price_cards", "research_brief", "select_targets",
+                "apply_changeset", "check_plausibility", "correlate_finding", "date_calc", "describe_changeset_ops", "describe_schemas",
+                "draft_changeset", "draft_correlation", "draft_package", "find_person",
+                "get_document_stats", "get_record", "get_records", "import_gedcom", "match_record", "price_cards", "research_brief", "select_targets",
                 "strip_finding_quotations", "strip_page_paths", "validate_changeset", "validate_document", "validate_finding",
             },
             tools.EnumerateArray().Select(t => t.GetProperty("name").GetString()!).ToHashSet());
 
         // apply_changeset and import_gedcom are the tools on this server that write to the
-        // file, so they alone are destructive. draft_changeset can create new changeset files,
+        // file, so they are destructive, as is correlate_finding, which rewrites finding files.
+        // draft_changeset can create new changeset files, draft_correlation a correlation edit,
         // draft_package a new proposal file and strip_finding_quotations and strip_page_paths a cleanup changeset (each replaces one only
         // with overwrite), so they are neither read-only nor destructive. Every other tool — including validate_changeset,
         // its dry-run twin — is read-only, non-destructive, and idempotent.
         foreach (var tool in tools.EnumerateArray())
         {
             string name = tool.GetProperty("name").GetString()!;
-            bool isApply = name is "apply_changeset" or "import_gedcom";
-            bool isDraft = name is "draft_changeset" or "draft_package" or "strip_finding_quotations" or "strip_page_paths";
+            bool isApply = name is "apply_changeset" or "import_gedcom" or "correlate_finding";
+            bool isDraft = name is "draft_changeset" or "draft_correlation" or "draft_package" or "strip_finding_quotations" or "strip_page_paths";
             var annotations = tool.GetProperty("annotations");
             Assert.Equal(!isApply && !isDraft, annotations.GetProperty("readOnlyHint").GetBoolean());
             Assert.Equal(isApply, annotations.GetProperty("destructiveHint").GetBoolean());

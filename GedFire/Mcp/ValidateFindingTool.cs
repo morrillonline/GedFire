@@ -23,7 +23,7 @@ public sealed class ValidateFindingTool
 
     public const string Description =
         "Check findings the way draft_changeset takes them, without drafting: finding files by findingPaths " +
-        "(the finding-file schema: draft, argument, draftGaps, record and the caller's meta; any other top-level key, or " +
+        "(the finding-file schema: draft, argument, verdict, draftGaps, record and the caller's meta; any other top-level key, or " +
         "a draft.id that differs from the file name, is refused), or draft entries by findings or inputPath. Per finding " +
         "it returns valid and errors (by field path), readyToDraft, draftGaps, and bindings: each xref the draft or a " +
         "record person names, with exists, name and lifespan for a document record or declared for a @New...@ " +
