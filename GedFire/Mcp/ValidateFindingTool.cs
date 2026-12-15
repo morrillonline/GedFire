@@ -12,9 +12,10 @@ namespace GedFire.Mcp;
 // ---------------------------------------------------------------------------
 // The validate_finding MCP tool: checks finding files (or findings entries)
 // without drafting a changeset, so a writer can gate its files before
-// draft_changeset. Read-only: never writes the document or any other file.
-// Bound to a document it also resolves every xref; without one (gedfire
-// tools call without --input) it checks shape alone.
+// draft_changeset. Bound to a document it also resolves every xref; without
+// one (gedfire tools call without --input) it checks shape alone. With write
+// it creates one new finding file, only when valid; it never writes the
+// document.
 // ---------------------------------------------------------------------------
 
 public sealed class ValidateFindingTool
@@ -44,7 +45,12 @@ public sealed class ValidateFindingTool
         "finding alone that need only its own draft and record (GEN511 a birth graded above QUAY 1 from a later record, GEN521 " +
         "QUAY 0 alone, GEN531-GEN533 a date, place or name no cited text states, GEN571-GEN573 a derived date), with the same " +
         "codes, severities and commentary clearance, the findings it cites supplied (with findings or inputPath, only the other " +
-        "entries, which carry no record). A finding not ready gets none. Warnings never make a finding invalid. Writes nothing.";
+        "entries, which carry no record). A finding not ready gets none. Warnings never make a finding invalid. Writes nothing, " +
+        "unless given write: {folder, site, recordKey, finding}, which writes one new finding file. finding is a finding file " +
+        "without draft.id; its id is \"F-\" and the first 12 hex digits of sha1(site + \"|\" + recordKey), and it is checked as " +
+        "findingPaths would check <folder>/<id>.json, then written there only when valid (open draftGaps do not stop it). " +
+        "An existing file of that id refuses the call. meta is written exactly as given. The result gives the finding's id " +
+        "and the path written.";
 
     public static readonly string InputSchemaJson = SchemaComposer.Compose("""
         {
@@ -55,7 +61,19 @@ public sealed class ValidateFindingTool
               "type": "array",
               "minItems": 1,
               "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
-              "description": "Paths to finding files. Give findingPaths, or findings or inputPath, not both."
+              "description": "Paths to finding files. Give findingPaths, or findings or inputPath, or write, not more than one."
+            },
+            "write": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Write one new finding file: checked as findingPaths would check it, and written only when valid. Give it alone.",
+              "properties": {
+                "folder": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "An existing folder to write <id>.json into." },
+                "site": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The site the record was found on." },
+                "recordKey": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The record's key on that site. draft.id is \"F-\" and the first 12 hex digits of sha1(site + \"|\" + recordKey)." },
+                "finding": { "type": "object", "description": "A finding file (describe_schemas finding-file) without draft.id; its meta is written exactly as given." }
+              },
+              "required": ["folder", "site", "recordKey", "finding"]
             },
             "findings": {
               "type": "array",
@@ -114,6 +132,7 @@ public sealed class ValidateFindingTool
                     }
                   },
                   "schemaVersion": { "type": "string", "description": "The finding-file (or, for an entry, finding) schema version checked against." },
+                  "path": { "type": "string", "description": "The finding file write created; absent when nothing was written." },
                   "warnings": {
                     "type": "array",
                     "description": "Evidence checks check_plausibility runs that this finding's own draft and record decide (GEN511, GEN521, GEN531-GEN533, GEN571-GEN573), run on the finding alone: only with a document and only when readyToDraft; otherwise empty. Never make the finding invalid.",
@@ -150,13 +169,14 @@ public sealed class ValidateFindingTool
     }
 
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent)
+        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.CreatesFiles)
             .CreateTool(InvokeAsync);
 
     Task<CallToolResult> InvokeAsync(
         JsonElement? findingPaths = null, JsonElement? findings = null, JsonElement? inputPath = null,
-        JsonElement? requireDraft = null, CancellationToken cancellationToken = default) =>
-        HandleAsync(new ValidateFindingArguments(findingPaths ?? default, findings ?? default, inputPath ?? default, requireDraft ?? default),
+        JsonElement? requireDraft = null, JsonElement? write = null, CancellationToken cancellationToken = default) =>
+        HandleAsync(new ValidateFindingArguments(
+                findingPaths ?? default, findings ?? default, inputPath ?? default, requireDraft ?? default, write ?? default),
             cancellationToken);
 
     public Task<CallToolResult> HandleAsync(ValidateFindingArguments arguments, CancellationToken cancellationToken) =>
@@ -167,11 +187,18 @@ public sealed class ValidateFindingTool
         if (!ToolArguments.TryReadOptionalBool(arguments.RequireDraft, "requireDraft", out bool requireDraft, out string? error))
             return CallToolResults.Error(error!);
         bool hasPaths = !IsAbsent(arguments.FindingPaths);
-        if (hasPaths && (!IsAbsent(arguments.Findings) || !IsAbsent(arguments.InputPath)))
-            return CallToolResults.Error("give findingPaths, or findings or inputPath, not both.");
+        bool hasEntries = !IsAbsent(arguments.Findings) || !IsAbsent(arguments.InputPath);
+        bool hasWrite = !IsAbsent(arguments.Write);
+        if (new[] { hasPaths, hasEntries, hasWrite }.Count(given => given) > 1)
+            return CallToolResults.Error("give findingPaths, or findings or inputPath, or write, not more than one.");
 
         var model = _session is null ? null : (await _session.GetSnapshotAsync(cancellationToken).ConfigureAwait(false)).Model;
         IReadOnlyList<FindingValidation> results;
+        if (hasWrite)
+        {
+            if (!FindingWriteRequest.TryRead(arguments.Write, out var request, out error)) return CallToolResults.Error(error!);
+            return WriteNew(request!, model, requireDraft);
+        }
         if (hasPaths)
         {
             if (!ToolArguments.TryReadOptionalStringList(arguments.FindingPaths, "findingPaths", out var names, out error))
@@ -194,6 +221,22 @@ public sealed class ValidateFindingTool
             new ValidateFindingResult(results.All(r => r.Valid), model is not null, results), CallToolResults.JsonOptions);
     }
 
+    // The bytes checked are the bytes written, read as findingPaths reads the file they become.
+    CallToolResult WriteNew(FindingWriteRequest request, GedModel? model, bool requireDraft)
+    {
+        if (File.Exists(request.Path)) return CallToolResults.Error(request.AlreadyWritten);
+        byte[] bytes = request.Serialize();
+        var batch = FindingBatch.Of([FindingFileReader.Read(new MemoryStream(bytes), request.Path)]);
+        var validation = Validator(model, requireDraft, batch.Records).Validate(batch.Files[0], batch.Citable);
+        if (validation.Valid)
+        {
+            if (request.TryCreate(bytes) is { } error) return CallToolResults.Error(error);
+            validation = validation with { Path = request.Path };
+        }
+        return CallToolResults.Success(
+            new ValidateFindingResult(validation.Valid, model is not null, [validation]), CallToolResults.JsonOptions);
+    }
+
     // The evidence checks need the document itself, so they run only with one.
     FindingValidator Validator(GedModel? model, bool requireDraft, IReadOnlyDictionary<string, JsonElement> records) =>
         new(model, _policy, requireDraft,
@@ -202,6 +245,7 @@ public sealed class ValidateFindingTool
     static bool IsAbsent(JsonElement element) => element.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null;
 }
 
-public sealed record ValidateFindingArguments(JsonElement FindingPaths, JsonElement Findings, JsonElement InputPath, JsonElement RequireDraft);
+public sealed record ValidateFindingArguments(
+    JsonElement FindingPaths, JsonElement Findings, JsonElement InputPath, JsonElement RequireDraft, JsonElement Write = default);
 
 public sealed record ValidateFindingResult(bool Success, bool DocumentChecked, IReadOnlyList<FindingValidation> Findings);

@@ -7,7 +7,8 @@ call `describe_changeset_ops` for the operation dialect.
 
 All xrefs belong to the server's bound GEDCOM. Never carry them into another
 document. Only `apply_changeset` and `import_gedcom` modify that GEDCOM. Draft
-and report tools can write separate files, and `correlate_finding` rewrites
+and report tools can write separate files, `validate_finding` can write a new
+finding file, and `correlate_finding` rewrites
 finding files, including when the server uses `--read-only`.
 
 ## Connection mode
@@ -692,7 +693,8 @@ and `validate_finding` all refuse such a file. A file with no `draft` reports
 "has no draft"; GedFire reads nothing of the caller's to explain why.
 
 `validate_finding` checks finding files (`findingPaths`), or draft entries
-(`findings` or `inputPath`), without drafting. It is read-only. For each
+(`findings` or `inputPath`), without drafting. It never modifies the GEDCOM,
+and writes a file only when given `write`. For each
 finding it reports:
 
 - `valid` and `errors`
@@ -777,6 +779,34 @@ records; with `findings` or `inputPath`, the other entries, which carry no
 record. A finding that is not ready, or one checked without a document, has
 no warnings. A warning never makes a finding invalid; `check_plausibility`
 still runs every check on the drafted changeset.
+
+#### Writing a new finding
+
+`validate_finding` with `write: {folder, site, recordKey, finding}`, given
+alone, writes one new finding file. `finding` is a finding file without
+`draft.id`; GedFire gives it the id `F-` followed by the first 12 hex digits of
+sha1(`site` + `|` + `recordKey`), so a record always gets the same id. The
+file is checked exactly as `findingPaths` would check `<folder>/<id>.json`,
+against the document when there is one, and is written only when `valid` is
+true. Open `draftGaps` do not stop the write. The finding's result adds `path`,
+the file written; an invalid finding reports its errors and writes nothing.
+An existing `<id>.json` refuses the call, and a finding that gives its own
+`draft.id` is refused. `folder` must already exist. `meta` is written exactly
+as given.
+
+```json
+{
+  "write": {
+    "folder": "findings",
+    "site": "fictional-archive",
+    "recordKey": "burials/12",
+    "finding": {
+      "draft": { "extract": "...", "source": { "...": "..." }, "target": { "xref": "@I1@" }, "facts": [] },
+      "meta": { "status": "new" }
+    }
+  }
+}
+```
 
 ### Schemas and versions
 
