@@ -245,7 +245,9 @@ writes the GEDCOM. The work runs in four steps:
    `match_record` reports ready to copy. `draft_correlation` turns
    `match_record`'s result into a draft of that argument and the finding's
    bindings, with a to-do for each decision only you can make;
-   `correlate_finding` writes the finished decision into the finding files.
+   `correlate_finding` writes the finished decision into the finding files,
+   and later corrects a finding after review: its grades, values, source,
+   single anchors and a growing extract, each with a reason.
    `validate_finding` checks saved findings (`gedfire schema finding-file`)
    before drafting.
 2. **Draft a changeset.** `draft_changeset` compiles findings into typed edits
@@ -259,14 +261,20 @@ writes the GEDCOM. The work runs in four steps:
    placed after another, rewritten, or retracted by quoting the start of its
    text. Any paragraph the biography area prints is retracted the same way,
    wherever the file holds it. Media entries create, update and link media objects and mark an
-   image as its person's portrait. When validation finds a defect, fix the
-   finding and draft again.
+   image as its person's portrait. With `outFolder` it writes one changeset per
+   person in one call, setting aside a finding that is not ready and briefing
+   each biography still owed; with `check: true` it also validates and checks
+   each changeset and returns the hashes a review lock compares. When
+   validation finds a defect, fix the finding and draft again.
 3. **Package it for review.** Run `validate_changeset` and
    `check_plausibility`, both of which accept `after`, the changesets approved
    ahead of this one. Give `check_plausibility` the finding files as
    `findingPaths` too, so it compares each write with what its records state.
-   Then `draft_package` writes a numbered proposal with the
-   evidence, grades, and identity arguments.
+   (`draft_changeset` with `check: true` does both.) Then `draft_package`
+   writes the reviewer's proposal from the exact changesets it hashes: each
+   person's entry, the notes as the family page prints them, the claims, the
+   identity argument, and every record once. Given the denied proposal as
+   `replaces`, it writes a fix pass that shows only what changed.
 4. **Apply what review accepts.** `apply_changeset` validates and verifies the
    selected items again before writing. `gedfire generate` then publishes
    family pages showing every fact a changeset can write, with its citations.
@@ -281,10 +289,10 @@ covers QUAY ceilings, name corrections, and the full contract.
 | Tool | Purpose |
 |---|---|
 | `draft_correlation` | Draft each finding's identity decision from `match_record`: bindings, anchors, exclusions and a coded to-do for what only the agent can decide. Writes only the draft edit. See [correlating findings](docs/mcp-reference.md#correlating-findings). |
-| `correlate_finding` | Apply a finished correlation edit to finding files: verdict, argument, bindings and gaps, checked as `validate_finding` checks them before any file is written. |
+| `correlate_finding` | Apply a finished correlation edit to finding files: verdict, argument, bindings and gaps, checked as `validate_finding` checks them before any file is written. Also corrects a finding after review. |
 | `validate_finding` | Check finding files for shape, readiness, and xref bindings without drafting, with the evidence warnings a finding alone decides. |
-| `draft_changeset` | Compile findings, biography notes and media into cited changesets and report unresolved decisions. |
-| `draft_package` | Write a review proposal from finished changesets. |
+| `draft_changeset` | Compile findings, biography notes and media into cited changesets, one per person with `outFolder`, and report unresolved decisions; `check` validates each too. |
+| `draft_package` | Write the reviewer's proposal from finished changesets, or a fix pass of a denied one. |
 | `validate_changeset` | Preview selected edits, optionally after earlier changesets, and enforce policy. |
 | `check_plausibility` | Report chronological and biological issues the edits would introduce, and check each write against the text and records it cites (pass `findingPaths`), optionally after earlier changesets. |
 | `apply_changeset` | Validate, apply, and verify selected items, then write the GEDCOM. |

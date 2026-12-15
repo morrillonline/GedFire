@@ -13,12 +13,16 @@ namespace GedCore.Correlation;
 public sealed class CorrelationEditReader
 {
     public static readonly IReadOnlyList<string> MatchKeys =
-        ["id", "draft", "todos", "verdict", "argument", "target", "factEdits", "facts", "relations", "bind", "rename", "drop",
-         "people", "notDuplicateOf", "settleGaps", "openGaps"];
+        ["id", "draft", "todos", "verdict", "reason", "argument", "argumentEdits", "target", "source", "extract", "factEdits", "facts",
+         "relations", "bind", "rename", "drop", "people", "notDuplicateOf", "settleGaps", "openGaps"];
 
-    public static readonly IReadOnlyList<string> UnmatchedKeys = ["id", "draft", "todos", "verdict"];
+    public static readonly IReadOnlyList<string> UnmatchedKeys = ["id", "draft", "todos", "verdict", "reason"];
 
-    public static readonly IReadOnlyList<string> FactEditKeys = ["replaceHeld", "withdraw", "citeOnly", "replacedCitations", "commentary"];
+    public static readonly IReadOnlyList<string> FactEditKeys = [.. EditFields.Fact.Keys];
+
+    public static readonly IReadOnlyList<string> SourceEditKeys = [.. EditFields.Source.Keys];
+
+    public static readonly IReadOnlyList<string> ArgumentEditKeys = ArgumentEditsReader.Keys;
 
     readonly List<string> _errors = [];
 
@@ -74,9 +78,10 @@ public sealed class CorrelationEditReader
         string? verdict = Text(el, "verdict", path, required: true);
         if (verdict is not (null or CorrelationEntry.Match or CorrelationEntry.Unmatched))
             _errors.Add($"{path}.verdict must be match or unmatched, got \"{verdict}\".");
+        string? reason = Line(el, "reason", path);
 
         var entry = verdict == CorrelationEntry.Unmatched ? ReadUnmatched(el, path, id) : ReadMatch(el, path, id);
-        return _errors.Count > before || id is null || verdict is null ? null : entry;
+        return _errors.Count > before || id is null || verdict is null ? null : entry! with { Reason = reason };
     }
 
     CorrelationEntry? ReadUnmatched(JsonElement el, string path, string? id)
@@ -94,7 +99,9 @@ public sealed class CorrelationEditReader
         JsonObject? argument = null;
         if (el.TryGetProperty("argument", out var given) && given.ValueKind != JsonValueKind.Null)
             argument = FindingArgumentReader.Read(given, $"{path}.argument", _errors);
-        else _errors.Add($"{path}.argument is required: a match carries its identity argument.");
+        var argumentEdits = new ArgumentEditsReader(_errors).Read(el, path);
+        if (argument is not null && argumentEdits is not null)
+            _errors.Add($"{path}: give argument, which restates the whole argument, or argumentEdits, which changes parts of the one the finding holds, not both.");
 
         string? target = Text(el, "target", path);
         if (target is not null && (!IsXref(target) || Placeholder.IsPlaceholder(target)))
@@ -103,7 +110,10 @@ public sealed class CorrelationEditReader
         return id is null ? null : new CorrelationEntry(id, CorrelationEntry.Match)
         {
             Argument = argument,
+            ArgumentEdits = argumentEdits,
             Target = target,
+            Source = ReadSourceEdit(el, path),
+            Extract = Text(el, "extract", path),
             FactEdits = ReadFactEdits(el, path),
             Facts = ReadDraftItems(el, "facts", path, DraftFindingReader.ReadFacts),
             Relations = ReadDraftItems(el, "relations", path, DraftFindingReader.ReadRelations),
@@ -158,20 +168,22 @@ public sealed class CorrelationEditReader
     void CheckFactEdit(JsonElement edit, string at)
     {
         foreach (var field in edit.EnumerateObject())
+            if (EditFields.Fault(EditFields.Fact, field.Name, field.Value) is { } fault) _errors.Add($"{at}.{field.Name} {fault}.");
+    }
+
+    // The changes to draft.source, as given: each field checked, a null removing it.
+    JsonObject? ReadSourceEdit(JsonElement el, string path)
+    {
+        if (!el.TryGetProperty("source", out var source) || source.ValueKind == JsonValueKind.Null) return null;
+        string at = $"{path}.source";
+        if (source.ValueKind != JsonValueKind.Object || !source.EnumerateObject().Any())
         {
-            var value = field.Value;
-            if (value.ValueKind == JsonValueKind.Null) continue;
-            string? fault = field.Name switch
-            {
-                "replaceHeld" or "withdraw" when !IsLine(value) => "must be the reason, or null to remove it",
-                "commentary" when !IsLine(value) => "must be one paragraph of text, with no line break, or null to remove it",
-                "citeOnly" when value.ValueKind is not (JsonValueKind.True or JsonValueKind.False) => "must be true, false or null",
-                "replacedCitations" when value.ValueKind != JsonValueKind.String || value.GetString() is not ("keep" or "drop") => "must be keep, drop or null",
-                "replaceHeld" or "withdraw" or "commentary" or "citeOnly" or "replacedCitations" => null,
-                _ => $"is not a recognized field; accepted fields: {string.Join(", ", FactEditKeys)}",
-            };
-            if (fault is not null) _errors.Add($"{at}.{field.Name} {fault}.");
+            _errors.Add($"{at} must be a non-empty object of {string.Join(", ", SourceEditKeys)}.");
+            return null;
         }
+        foreach (var field in source.EnumerateObject())
+            if (EditFields.Fault(EditFields.Source, field.Name, field.Value) is { } fault) _errors.Add($"{at}.{field.Name} {fault}.");
+        return JsonNode.Parse(source.GetRawText())!.AsObject();
     }
 
     List<JsonObject> ReadDraftItems<T>(
@@ -300,11 +312,17 @@ public sealed class CorrelationEditReader
         return null;
     }
 
+    // A one-line text such as a reason; absent is null.
+    string? Line(JsonElement el, string name, string path)
+    {
+        if (!el.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null) return null;
+        if (EditFields.IsLine(value)) return value.GetString()!.Trim();
+        _errors.Add($"{path}.{name} must be one line of text, with no line break.");
+        return null;
+    }
+
     static bool IsString(JsonElement el, string name) =>
         el.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String;
-
-    static bool IsLine(JsonElement value) =>
-        value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString()) && value.GetString()!.IndexOfAny(['\r', '\n']) < 0;
 
     static bool IsXref(string xref) => xref.Length > 2 && xref[0] == '@' && xref[^1] == '@' && !xref[1..^1].Contains('@');
 

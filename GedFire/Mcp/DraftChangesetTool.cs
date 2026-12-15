@@ -1,7 +1,10 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using GedCore.Drafting;
 using GedCore.Policy;
+using GedCore.Validate.Evidence;
 using GedFire.Schemas;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -88,8 +91,19 @@ public sealed class DraftChangesetTool
         "passing it back, or by findingPaths, finding files (see describe_schemas, finding-file) whose \"draft\" entries are compiled " +
         "as one set. Pass reportPath to write the full result JSON to a file a script can read; the response is then " +
         "only a digest (per item its number, target and op count, plus the decisions counted by kind), unless verbose " +
-        "is true. Reads the " +
-        "document for existing sources and names, writes nothing to it; run validate_changeset on the result.";
+        "is true. With outFolder in place of outPath it writes one changeset per person in one call: the findings are sorted by " +
+        "draft.target.xref, each person's changeset goes to its own file, a note joins the changeset of the person it is on, and " +
+        "changesets reports each file with its person, its difficulty (the highest argument.difficulty among its findings) and its " +
+        "cards (the findings' target.card). There a finding that is not ready (validate_finding's readyToDraft is false) is set " +
+        "aside as an open decision naming it and the rest are drafted, and a finding with purpose \"biography\" that no note cites " +
+        "yet is an open decision (\"biography owed\"), not a refusal: its facts are drafted without the biography, briefs gives, for " +
+        "each such person, what the biography findings record and the notes the tree already holds, and the same call with the " +
+        "notes added owes nothing. With check: true each changeset drafted is also validated and checked as validate_changeset " +
+        "(with cards or cardsPath, and studySurnames) and check_plausibility (with the findings drafted and cited) do it, and its " +
+        "check reports whether it validates, each error, each card closed or left open, and each plausibility finding, so no " +
+        "second call is needed; the two tools stay for the reviewer's re-check and for apply. Each changeset written also reports " +
+        "the sha256 of its file and of the draft and argument of each finding it rests on, the values a review lock compares. Reads the " +
+        "document for existing sources and names, writes nothing to it; without check, run validate_changeset on the result.";
 
     public static readonly string InputSchemaJson = SchemaComposer.Compose("""
         {
@@ -140,7 +154,7 @@ public sealed class DraftChangesetTool
               "type": "string",
               "minLength": 1,
               "pattern": "\\S",
-              "description": "Where to write the changeset. Refused when it is this server's GEDCOM file, when the file already exists, unless overwrite is true, or when the draft has errors."
+              "description": "Where to write the changeset, one file for every finding given. Refused when it is this server's GEDCOM file, when the file already exists, unless overwrite is true, or when the draft has errors. Give outPath or outFolder, not both."
             },
             "reportPath": {
               "type": "string",
@@ -150,11 +164,11 @@ public sealed class DraftChangesetTool
             },
             "overwrite": {
               "type": "boolean",
-              "description": "Replace an existing file at outPath or reportPath. Default false."
+              "description": "Replace an existing file at outPath or reportPath, or in outFolder. Default false."
             },
             "verbose": {
               "type": "boolean",
-              "description": "With reportPath, return the full result inline as well as writing the file, instead of the digest. Default false; ignored without reportPath."
+              "description": "With reportPath, return the full result inline as well as writing the file, instead of the digest. With outFolder, list every decision of each changeset, not only the open ones. Default false."
             }
           }
         }
@@ -163,20 +177,21 @@ public sealed class DraftChangesetTool
             schema["properties"]!["findings"]!["items"] = JsonNode.Parse(FindingSchemas.FindingJson);
             schema["properties"]!["notes"]!["items"] = JsonNode.Parse(FindingSchemas.NoteEntryJson);
             schema["properties"]!["media"]!["items"] = JsonNode.Parse(FindingSchemas.MediaEntryJson);
+            DraftChangesetSchemas.AddInputs(schema);
         });
 
-    public const string OutputSchemaJson = """
+    public static readonly string OutputSchemaJson = SchemaComposer.Compose("""
         {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
           "additionalProperties": false,
           "description": "The full result, or -- when reportPath was given without verbose -- a digest, with the full result in the report file.",
           "properties": {
-            "success": { "type": "boolean", "description": "false when errors is non-empty; the changeset is then not written." },
-            "changeset": { "type": ["object", "null"], "description": "The drafted changeset; null when the findings could not be compiled. Absent from the digest; the report file holds it." },
+            "success": { "type": "boolean", "description": "false when errors is non-empty; the changeset is then not written. Also false when a changeset of changesets has errors or, with check, its check finds one; a changeset that was written stays written, to be drafted again from corrected findings." },
+            "changeset": { "type": ["object", "null"], "description": "The drafted changeset; null when the findings could not be compiled, and with outFolder, whose changesets are in their files. Absent from the digest; the report file holds it." },
             "decisions": {
               "type": "array",
-              "description": "Absent from the digest; the report file holds it.",
+              "description": "Absent from the digest; the report file holds it. With outFolder: the decisions that belong to no one changeset, always given in full: each finding set aside as not ready, a biography owed to a person who has no changeset yet, and a card no changeset was priced against.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -204,12 +219,12 @@ public sealed class DraftChangesetTool
             },
             "decisionsSummary": { "type": "string", "description": "Digest only: the decisions counted by kind; the report file holds each one." },
             "errors": { "type": "array", "items": { "type": "string" } },
-            "writtenTo": { "type": ["string", "null"], "description": "The full path written, or null." },
+            "writtenTo": { "type": ["string", "null"], "description": "The full path outPath wrote, or null; with outFolder each changeset names its own path." },
             "reportWrittenTo": { "type": ["string", "null"], "description": "The full path the result was also written to when reportPath was given, else null." }
           },
           "required": ["success", "errors", "writtenTo", "reportWrittenTo"]
         }
-        """;
+        """, DraftChangesetSchemas.AddOutputs);
 
     readonly DocumentSession _session;
     readonly ToolGate _gate;
@@ -232,11 +247,17 @@ public sealed class DraftChangesetTool
         JsonElement? findings = null, JsonElement? inputPath = null, JsonElement? findingPaths = null,
         JsonElement? outPath = null, JsonElement? overwrite = null, JsonElement? reportPath = null,
         JsonElement? verbose = null, JsonElement? notes = null, JsonElement? notesPath = null,
-        JsonElement? media = null, JsonElement? mediaPath = null, CancellationToken cancellationToken = default)
+        JsonElement? media = null, JsonElement? mediaPath = null, JsonElement? outFolder = null, JsonElement? outPrefix = null,
+        JsonElement? check = null, JsonElement? cards = null, JsonElement? cardsPath = null, JsonElement? studySurnames = null,
+        CancellationToken cancellationToken = default)
         => HandleAsync(
             new DraftChangesetArguments(
                 findings ?? default, inputPath ?? default, findingPaths ?? default, outPath ?? default, overwrite ?? default,
-                reportPath ?? default, verbose ?? default, notes ?? default, notesPath ?? default, media ?? default, mediaPath ?? default),
+                reportPath ?? default, verbose ?? default, notes ?? default, notesPath ?? default, media ?? default, mediaPath ?? default)
+            {
+                OutFolder = outFolder ?? default, OutPrefix = outPrefix ?? default, Check = check ?? default,
+                Cards = cards ?? default, CardsPath = cardsPath ?? default, StudySurnames = studySurnames ?? default,
+            },
             cancellationToken);
 
     public Task<CallToolResult> HandleAsync(JsonElement findings, JsonElement outPath, JsonElement overwrite, CancellationToken cancellationToken) =>
@@ -263,114 +284,121 @@ public sealed class DraftChangesetTool
             return CallToolResults.Error(error!);
         if (report is not null && path is not null && Path.GetFullPath(path.Trim()) == report.FullPath)
             return CallToolResults.Error("reportPath must differ from outPath.");
+        if (!DraftFolder.TryRead(arguments, replace, out var folder, out error))
+            return CallToolResults.Error(error!);
+        if (!DraftCheckRequest.TryRead(arguments, out var check, out error))
+            return CallToolResults.Error(error!);
+        if (!ToolArguments.TryReadOptionalBool(arguments.Verbose, "verbose", out bool verbose, out error))
+            return CallToolResults.Error(error!);
 
-        var input = ReadFindings(arguments, out error);
+        if (folder is not null)
+        {
+            var (perPerson, refused) = await new PersonChangesetDrafter(_session, _policy).DraftAsync(arguments, folder, check, cancellationToken).ConfigureAwait(false);
+            return perPerson is null ? CallToolResults.Error(refused!) : RespondPerPerson(perPerson, report, verbose);
+        }
+
+        var input = DraftInputReader.ReadFindings(arguments, out error);
         if (error is not null) return CallToolResults.Error(error);
-        var notes = ReadNotes(arguments, input, out error);
+        var notes = DraftInputReader.ReadNotes(arguments, input.Findings.Concat(input.Cited).Select(f => f.Id), out error);
         if (error is not null) return CallToolResults.Error(error);
         if (!ArgumentFile.TryResolve(arguments.Media, "media", arguments.MediaPath, "mediaPath", out var mediaElement, out error))
             return CallToolResults.Error(error!);
         var media = DraftFindingReader.ReadMedia(mediaElement);
         var inputErrors = input.Errors.Concat(notes.Errors).Concat(media.Errors).ToList();
         if (inputErrors.Count > 0)
-            return Respond(new DraftResult(null, [], inputErrors), null, report);
+            return Respond(new DraftChangesetResult(false, null, [], inputErrors, null), report);
 
         var snapshot = await _session.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
         var draft = new ChangesetDrafter(new ModelDraftLookup(snapshot.Model), _policy)
             .Draft(input.Findings, [.. input.Cited, .. notes.Cited], notes.Notes, media.Media);
         if (input.Files.Count > 0) draft = draft with { Errors = FindingFileLoader.NameFiles(draft.Errors, input.Files) };
 
+        byte[]? bytes = draft.Success ? ChangesetFileWriter.Serialize(draft.Changeset!) : null;
         string? writtenTo = null;
-        if (path is not null && draft.Success)
+        if (path is not null && bytes is not null)
         {
-            var written = TryWrite(Path.GetFullPath(path.Trim()), draft.Changeset!, replace, out string? writeError);
-            if (writeError is not null) return Respond(draft with { Errors = [writeError] }, null, report);
-            writtenTo = written;
-        }
-        return Respond(draft, writtenTo, report);
-    }
-
-    // Files names the file each finding came from when they came from findingPaths, so a check can name it; Cited holds the
-    // findings staged beside those files that they cite, which are cited but not drafted.
-    sealed record FindingInput(IReadOnlyList<DraftFinding> Findings, IReadOnlyList<string> Errors, IReadOnlyList<string> Files)
-    {
-        public IReadOnlyList<DraftFinding> Cited { get; init; } = [];
-    }
-
-    // The findings come from at most one of: the findings argument, the inputPath file, or the finding files. With notes
-    // they may be left out, for a biography that cites only findings staged beside its notes file.
-    static FindingInput ReadFindings(DraftChangesetArguments arguments, out string? error)
-    {
-        error = null;
-        bool hasPaths = Given(arguments.FindingPaths);
-        if (hasPaths)
-        {
-            if (Given(arguments.Findings) || Given(arguments.InputPath))
-            {
-                error = "give findingPaths, or findings or inputPath, not both.";
-                return new FindingInput([], [], []);
-            }
-
-            var loaded = FindingFileLoader.Load(arguments.FindingPaths);
-            return new FindingInput(loaded.Findings, loaded.Errors, loaded.Files) { Cited = loaded.Cited };
+            writtenTo = ChangesetFileWriter.TryWrite(Path.GetFullPath(path.Trim()), bytes, replace, out string? writeError);
+            if (writeError is not null) return Respond(new DraftChangesetResult(false, draft.Changeset, draft.Decisions, [writeError], null), report);
         }
 
-        if (!ArgumentFile.TryResolve(arguments.Findings, "findings", arguments.InputPath, "inputPath", out var findings, out error))
-            return new FindingInput([], [], []);
-        if (!Given(findings) && (Given(arguments.Notes) || Given(arguments.NotesPath) || Given(arguments.Media) || Given(arguments.MediaPath)))
-            return new FindingInput([], [], []);
-        var (read, readErrors) = DraftFindingReader.Read(findings);
-        return new FindingInput(read, readErrors, []);
+        var result = new DraftChangesetResult(draft.Success, draft.Changeset, draft.Decisions, draft.Errors, writtenTo);
+        if (bytes is null || (writtenTo is null && check is null)) return Respond(result, report);
+
+        var digest = check is null ? null : new ChangesetCheck(_session.DocumentPath, _policy)
+            .Run(Encoding.UTF8.GetString(bytes), check, Evidence(input, notes), cancellationToken);
+        var targets = input.Findings.Select(f => f.Target.Xref).Distinct(StringComparer.Ordinal).ToList();
+        var group = new PersonGroup(targets.Count == 1 ? targets[0] : "", input.Findings, notes.Notes);
+        var described = DraftedChangesets.Describe(1, group, draft, bytes, writtenTo, input.Origins, digest).Quiet() with
+        {
+            // A changeset drafted to one file may serve several people; it names its person only when it has one.
+            Target = targets.Count == 1 ? targets[0] : null,
+        };
+        return Respond(result with { Success = described.Success, Changesets = [described] }, report);
     }
 
-    // Notes, and the findings they cite that are staged beside the notes file without being among the findings given.
-    sealed record NoteInput(IReadOnlyList<DraftNote> Notes, IReadOnlyList<string> Errors, IReadOnlyList<DraftFinding> Cited);
-
-    static NoteInput ReadNotes(DraftChangesetArguments arguments, FindingInput findings, out string? error)
+    // The findings drafted and cited, each with its record when its file holds one.
+    static List<EvidenceFinding> Evidence(FindingInput input, NoteInput notes)
     {
-        if (!ArgumentFile.TryResolve(arguments.Notes, "notes", arguments.NotesPath, "notesPath", out var notes, out error))
-            return new NoteInput([], [], []);
-        var (read, errors) = DraftFindingReader.ReadNotes(notes);
-        if (!ToolArguments.TryReadOptionalString(arguments.NotesPath, "notesPath", out string? path, out _) || path is null)
-            return new NoteInput(read, errors, []);
-
-        var known = findings.Findings.Concat(findings.Cited).Select(f => f.Id);
-        var ids = read.SelectMany(n => n.Cites).Select(c => c.Finding!).Distinct(StringComparer.Ordinal);
-        return new NoteInput(read, errors, StagedFindings.NamedBeside(Path.GetFullPath(path.Trim()), ids, known));
+        var records = FindingBatch.Of(input.Read).Records;
+        return [.. input.Findings.Concat(input.Cited).Concat(notes.Cited).DistinctBy(f => f.Id)
+            .Select(f => new EvidenceFinding(f.Id, f.Extract, records.TryGetValue(f.Id, out var record) ? FindingRecord.Read(record) : null))];
     }
-
-    static bool Given(JsonElement element) => element.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null);
-
-    static string? TryWrite(string fullPath, JsonObject changeset, bool replace, out string? error) =>
-        ChangesetFileWriter.TryWrite(fullPath, ChangesetFileWriter.Serialize(changeset), replace, out error);
 
     // The result is also written to the report file when one was asked for. The report never changes the outcome: a write
     // that fails leaves reportWrittenTo null and says so in an open decision. A written report quiets the response to a
     // digest of the result, unless verbose asks for both.
-    static CallToolResult Respond(DraftResult draft, string? writtenTo, ReportRequest? report)
+    static CallToolResult Respond(DraftChangesetResult result, ReportRequest? report)
     {
-        var result = new DraftChangesetResult(draft.Success, draft.Changeset, draft.Decisions, draft.Errors, writtenTo);
         if (report is null) return CallToolResults.Success(result, CallToolResults.JsonOptions);
 
         var reported = result with { ReportWrittenTo = report.FullPath };
         if (!ReportFile.TryWrite(reported, report, out string? error))
-        {
-            result = result with { Decisions = [.. result.Decisions, new DraftDecision(DraftDecisionKinds.Open, $"report not written: {error}", [])] };
-            return CallToolResults.Success(result, CallToolResults.JsonOptions);
-        }
+            return CallToolResults.Success(result with { Decisions = [.. result.Decisions, NotReported(error)] }, CallToolResults.JsonOptions);
         return CallToolResults.Success(
             report.Verbose ? reported : DraftChangesetDigest.Of(reported), CallToolResults.JsonOptions);
     }
+
+    // One changeset per person: the report file holds every decision of each; the response lists only the open ones,
+    // unless verbose asks for all.
+    static CallToolResult RespondPerPerson(DraftChangesetResult result, ReportRequest? report, bool verbose)
+    {
+        if (report is not null)
+        {
+            var reported = result with { ReportWrittenTo = report.FullPath };
+            if (ReportFile.TryWrite(reported, report, out string? error)) result = reported;
+            else result = result with { Decisions = [.. result.Decisions, NotReported(error)] };
+        }
+        return CallToolResults.Success(
+            verbose ? result : result with { Changesets = [.. result.Changesets!.Select(c => c.Quiet())] }, CallToolResults.JsonOptions);
+    }
+
+    static DraftDecision NotReported(string? error) => new(DraftDecisionKinds.Open, $"report not written: {error}", []);
 }
 
 public sealed record DraftChangesetArguments(
     JsonElement Findings, JsonElement InputPath, JsonElement FindingPaths, JsonElement OutPath, JsonElement Overwrite,
     JsonElement ReportPath = default, JsonElement Verbose = default, JsonElement Notes = default, JsonElement NotesPath = default,
-    JsonElement Media = default, JsonElement MediaPath = default);
+    JsonElement Media = default, JsonElement MediaPath = default)
+{
+    public JsonElement OutFolder { get; init; }
+    public JsonElement OutPrefix { get; init; }
+    public JsonElement Check { get; init; }
+    public JsonElement Cards { get; init; }
+    public JsonElement CardsPath { get; init; }
+    public JsonElement StudySurnames { get; init; }
+}
 
 public sealed record DraftChangesetResult(
     bool Success, JsonObject? Changeset, IReadOnlyList<DraftDecision> Decisions, IReadOnlyList<string> Errors, string? WrittenTo)
 {
     /// <summary>The path the result was also written to when reportPath was given.</summary>
     public string? ReportWrittenTo { get; init; }
+
+    /// <summary>Each changeset written or checked: one per person with outFolder, else the one drafted; absent when there is none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<DraftedChangeset>? Changesets { get; init; }
+
+    /// <summary>With outFolder: what to write each owed biography from.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<BiographyBrief>? Briefs { get; init; }
 }

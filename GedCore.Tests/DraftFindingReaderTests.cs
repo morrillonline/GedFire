@@ -427,6 +427,16 @@ public class DraftFindingReaderTests
         Assert.Equal("mother of children born 1735", withdrawn[0].Facts[0].Withdraw);
     }
 
+    [Fact]
+    public void AWithdrawal_NamesTheHeldInstanceByItsValue()
+    {
+        var (findings, errors) = Read($"[{Valid.Replace("\"fact\": \"deat\", \"date\": \"1 Jan 1900\", \"quay\": 2",
+            "\"fact\": \"occu\", \"value\": \"husbandman\", \"quay\": 2, \"withdraw\": \"another man's deed\"")}]");
+
+        Assert.Empty(errors);
+        Assert.Equal(("husbandman", "another man's deed"), (findings[0].Facts[0].Value, findings[0].Facts[0].Withdraw));
+    }
+
     [Theory]
     [InlineData("\"withdraw\": \"x\", \"replaceHeld\": \"y\"", "withdraw deletes the fact")]
     [InlineData("\"withdraw\": \"x\", \"citeOnly\": true", "withdraw deletes the fact")]

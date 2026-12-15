@@ -8,8 +8,11 @@ namespace GedCore.Drafting;
 /// <summary>Strict reader for the findings a draft is compiled from; every rejection names the field by path.</summary>
 public sealed partial class DraftFindingReader
 {
-    static readonly string[] SourceClasses = ["original", "image copy", "derivative", "authored", "user-contributed"];
-    static readonly string[] InformationClasses = ["primary", "secondary", "undetermined"];
+    /// <summary>What a source is: the classes a source or a fact may name.</summary>
+    public static readonly IReadOnlyList<string> SourceClasses = ["original", "image copy", "derivative", "authored", "user-contributed"];
+
+    /// <summary>How the informant knew: the information classes a source or a fact may name.</summary>
+    public static readonly IReadOnlyList<string> InformationClasses = ["primary", "secondary", "undetermined"];
     static readonly string[] RelationKinds =
         [DraftRelation.Spouse, DraftRelation.Child, DraftRelation.Parent, DraftRelation.UnlinkChild, DraftRelation.UnlinkParent];
 
@@ -174,8 +177,8 @@ public sealed partial class DraftFindingReader
         if (commentaryOnly) CommentaryOnlyErrors(el, path, commentary);
         else if (withdraw is not null)
         {
-            if (value is not null || substructures.Count > 0 || replaced is not null || citeOnly || replaceHeld is not null || cites.Count > 0 || commentary is not null || replacesPage is not null)
-                _errors.Add($"{path}.withdraw deletes the fact the record holds; value, substructures, replacedCitations, citeOnly, replaceHeld, cites, commentary and replacesPage do not apply.");
+            if (substructures.Count > 0 || replaced is not null || citeOnly || replaceHeld is not null || cites.Count > 0 || commentary is not null || replacesPage is not null)
+                _errors.Add($"{path}.withdraw deletes the fact the record holds; substructures, replacedCitations, citeOnly, replaceHeld, cites, commentary and replacesPage do not apply.");
         }
         else if (replacesPage is not null && !citeOnly)
             _errors.Add($"{path}.replacesPage corrects the page of a citation the fact already holds, so it needs citeOnly.");
@@ -456,7 +459,7 @@ public sealed partial class DraftFindingReader
         return text;
     }
 
-    string? Choice(JsonElement el, string name, string path, string[] allowed, bool required)
+    string? Choice(JsonElement el, string name, string path, IReadOnlyList<string> allowed, bool required)
     {
         string? value = Text(el, name, path, required)?.ToLowerInvariant().Replace('_', ' ');
         if (value is null) return null;

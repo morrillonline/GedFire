@@ -1,20 +1,42 @@
 using GedCore.Drafting;
+using GedCore.Proposals;
 
 namespace GedCore.Tests;
 
 public class ProposalWriterTests
 {
+    sealed class Tree : IProposalTree
+    {
+        public Dictionary<string, HeldPerson> People { get; } = [];
+        public Dictionary<string, HeldFamily> Families { get; } = [];
+        public HeldPerson? Person(string xref) => People.GetValueOrDefault(xref);
+        public HeldFamily? Family(string xref) => Families.GetValueOrDefault(xref);
+        public string? SourceTitle(string xref) => xref == "@S1@" ? "Find a Grave" : null;
+    }
+
+    static Tree Gladys() => new()
+    {
+        People =
+        {
+            ["@I1@"] = new HeldPerson("Gladys Giedd", [new HeldFact("BIRT", "1850", "Salem"), new HeldFact("RESI", "1880", "Rugby")],
+                [new HeldMarriage("@F1@", "Hiram Giedd", new HeldFact("MARR", "1875", null))], ["She kept the mill."]),
+            ["@I2@"] = new HeldPerson("Hiram Giedd", [], [], []),
+        },
+        Families = { ["@F1@"] = new HeldFamily("@I2@", "@I1@") },
+    };
+
     const string Finding = """
         { "id": "F-1", "item": 1, "extract": "Died 1 Jan 1900.\nBuried at Salem.",
           "source": { "ref": "@S1@", "name": "Find a Grave", "author": "Volunteers", "url": "https://example.org/fg", "locator": "Memorial #1",
                       "accessed": "2 FEB 2026", "class": "derivative", "information": "primary" },
           "claims": [ { "record": "@I1@", "fact": "DEAT", "date": "1 JAN 1900", "place": "Salem", "quay": 2, "class": "original" },
-                      { "relation": "child", "person": "@I1@", "other": "@I2@", "family": "@F1@", "quay": 1 } ] }
+                      { "relation": "child", "person": "@I1@", "other": "@I2@", "family": "@F1@", "quay": 1 } ],
+          "grades": [ { "quay": 2 } ] }
         """;
 
     const string DeathOp = """
         { "op": "createOrUpdateVital", "record": "@I1@", "fact": "DEAT", "date": "1 JAN 1900", "place": "Salem",
-          "citations": [{ "source": "@S1@", "page": "Memorial #1", "dataText": "Died 1 Jan 1900.", "quay": 2 }], "findings": ["F-1"] }
+          "citations": [{ "source": "@S1@", "page": "Memorial #1", "quay": 2, "findings": ["F-1"] }], "findings": ["F-1"] }
         """;
 
     static string Changeset(string ops = DeathOp, string findings = Finding, string people = "") => $$"""
@@ -24,89 +46,137 @@ public class ProposalWriterTests
     static ProposalChangeset Presented(string name = "a.changes.json", string? json = null, string sha = "abc123") =>
         new(name, sha, json ?? Changeset());
 
-    static string Write(params ProposalChangeset[] changesets)
+    static string Write(params ProposalChangeset[] changesets) => Write(null, null, changesets);
+
+    static string Write(IProposalTree? tree, DeniedProposal? replaces, params ProposalChangeset[] changesets)
     {
-        var document = ProposalWriter.Write("W67-test", changesets);
+        var document = ProposalWriter.Write("W67-test", changesets, tree, replaces);
         Assert.True(document.Success, string.Join("; ", document.Errors));
-        return document.Markdown!;
+        return document.Markdown!.ReplaceLineEndings("\n");
+    }
+
+    static string Section(string markdown, string heading, int changeset = 1)
+    {
+        int start = markdown.IndexOf($"## Changeset {changeset}:", StringComparison.Ordinal);
+        start = markdown.IndexOf($"### {heading}\n", start, StringComparison.Ordinal) + heading.Length + 5;
+        int end = new[] { markdown.IndexOf("\n## ", start, StringComparison.Ordinal), markdown.IndexOf("\n### ", start, StringComparison.Ordinal) }
+            .Where(i => i >= 0).Min();
+        return markdown[start..end].Trim();
     }
 
     [Fact]
-    public void EachChangeset_GetsANumberedSectionNamingItsFileAndHash()
+    public void EachChangeset_GetsANumberedSectionNamingItsFileAndHash_WithItsFiveSectionsInOrder()
     {
         string markdown = Write(Presented("one.changes.json", sha: "aaa"), Presented("two.changes.json", sha: "bbb"));
 
         Assert.Contains("# Proposal: W67-test", markdown);
-        Assert.Contains("## Changeset 1: one.changes.json", markdown);
-        Assert.Contains("## Changeset 2: two.changes.json", markdown);
         Assert.Contains("- File: `one.changes.json`", markdown);
         Assert.Contains("- SHA-256: `bbb`", markdown);
-        Assert.True(markdown.IndexOf("Changeset 1:", StringComparison.Ordinal) < markdown.IndexOf("Changeset 2:", StringComparison.Ordinal));
+        foreach (int n in new[] { 1, 2 })
+        {
+            int at = markdown.IndexOf($"## Changeset {n}: {(n == 1 ? "one" : "two")}.changes.json", StringComparison.Ordinal);
+            int[] sections = [.. new[] { "### Entry\n", "### As the family page prints it\n", "### Claims\n", "### Identity\n", "### Records\n" }
+                .Select(h => markdown.IndexOf(h, at, StringComparison.Ordinal))];
+            Assert.True(at >= 0 && sections[0] > at && sections.Zip(sections.Skip(1)).All(p => p.First < p.Second), markdown);
+        }
+        Assert.True(markdown.IndexOf("\n## Records\n", StringComparison.Ordinal) < markdown.IndexOf("\n## Adjudication\n", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void AnItem_ListsItsOperationsWithTheirGradesAndTheFindingsTheyCite()
+    public void TheEntry_PrintsWhatTheTreeHoldsPlain_AndWhatTheChangesetWritesBold_MarkedWithItsRecords()
     {
-        string markdown = Write(Presented());
+        string markdown = Write(Gladys(), null, Presented());
 
-        Assert.Contains("### Item 1: @I1@ Gladys enrich-death", markdown);
-        Assert.Contains("1. `createOrUpdateVital`: Set DEAT on @I1@: 1 JAN 1900 at Salem (QUAY 2), evidence F-1", markdown);
+        Assert.Equal(
+            "**GLADYS GIEDD** (@I1@), b. in Salem, 1850; **d. in Salem, 1 Jan. 1900** [R1]; res. in Rugby, 1880; m. 1875, Hiram Giedd.",
+            Section(markdown, "Entry"));
     }
 
     [Fact]
-    public void EachCitationsCommentary_IsPresentedBesideItsOp()
+    public void WithoutATree_TheEntryShowsOnlyWhatTheChangesetWrites_AndNamesANewPersonFromItsDeclaration()
+    {
+        const string link = """
+            { "op": "createOrUpdateSpouse", "person": "@I1@", "spouse": "@NewI1@", "family": "@NewF1@", "marriage": { "date": "1875" },
+              "familyCitations": [{ "source": "@S1@", "page": "Memorial #1", "quay": 1, "findings": ["F-1"] }], "findings": ["F-1"] }
+            """;
+
+        string entry = Section(Write(Presented(json: Changeset($"{DeathOp}, {link}", people: """{ "xref": "@NewI1@", "name": "Hiram /Giedd/", "sex": "M" }"""))), "Entry");
+
+        Assert.Contains("**@I1@** (@I1@), **d. in Salem, 1 Jan. 1900** [R1]; m. **1875**, **Hiram Giedd** [R1].", entry);
+        Assert.Contains("**HIRAM GIEDD** (@NewI1@) — new to the tree, m. **1875**, **@I1@** [R1].", entry);
+    }
+
+    [Fact]
+    public void EachCommentary_IsLetteredOnceInTheEntry_AndPrintedAsTheFamilyPagePrintsIt()
     {
         string link = """
-            { "op": "createOrUpdateChild", "family": "@F1@", "child": "@I2@", "findings": ["F-1"],
-              "familyCitations": [{ "source": "@S1@", "page": "Memorial #1", "dataText": "Died 1 Jan 1900.", "quay": 1, "commentary": "The index reads Watkin." },
+            { "op": "createOrUpdateChild", "family": "@F1@", "child": "@I1@", "findings": ["F-1"],
+              "familyCitations": [{ "source": "@S1@", "page": "Memorial #1", "quay": 1, "commentary": "The index reads Watkin.", "findings": ["F-1"] },
                                   { "source": "@VOID@", "commentary": "The image shows Walter." }] }
             """;
 
-        string markdown = Write(Presented(json: Changeset(ops: link)));
+        string markdown = Write(Gladys(), null, Presented(json: Changeset(link)));
 
-        Assert.Contains(
-            "1. `createOrUpdateChild`: Add child @I2@ to @F1@ (QUAY 1), evidence F-1\n" +
-            "   - Commentary on @S1@, Memorial #1: \"The index reads Watkin.\"\n" +
-            "   - Commentary citing no source: \"The image shows Walter.\"", markdown.ReplaceLineEndings("\n"));
+        Assert.Contains("**child of Hiram Giedd and Gladys Giedd** [R1]^a^^b^", Section(markdown, "Entry"));
+        Assert.Contains("Commentary:\n\n- a. *The index reads Watkin.* [R1]\n- b. *The image shows Walter.*", Section(markdown, "Entry"));
+        Assert.Equal("""
+            ```text
+            Footnote commentary, family @F1@:
+              [1] Find a Grave, Memorial #1 — The index reads Watkin.
+            Comment citing no source, on family @F1@:
+              "The image shows Walter."
+            ```
+            """.ReplaceLineEndings("\n"), Section(markdown, "As the family page prints it"));
     }
 
     [Fact]
-    public void AnOpWithNoFindings_IsListedWithoutEvidence()
+    public void ANote_IsPrintedAsItsParagraphsAndFootnotes_BesideTheHeldNotes_AndAWithdrawnNoteIsNamed()
     {
-        string note = """{ "op": "createOrUpdateNote", "record": "@I1@", "text": "needs independent verification:\nDEAT" }""";
+        const string notes = """
+            { "op": "createOrUpdateNote", "record": "@I1@", "purpose": "biography", "text": "She kept the mill.\n\nShe died at Salem.",
+              "citations": [{ "source": "@S1@", "page": "Memorial #1", "quay": 2, "commentary": "Her stone says so.", "findings": ["F-1"] }], "findings": ["F-1"] },
+            { "op": "deleteNote", "record": "@I1@", "note": "An old remark." }
+            """;
 
-        string markdown = Write(Presented(json: Changeset(ops: $"{DeathOp}, {note}")));
+        string markdown = Write(Gladys(), null, Presented(json: Changeset(notes)));
 
-        Assert.Contains("2. `createOrUpdateNote`: Add a note on @I1@: \"needs independent verification: DEAT\"", markdown);
-        Assert.DoesNotContain("DEAT\", evidence", markdown);
+        Assert.Equal("""
+            ```text
+            Body of Gladys Giedd (@I1@), 2 paragraphs:
+              "She kept the mill."
+              "She died at Salem."
+              [1] Find a Grave, Memorial #1 — Her stone says so.
+            Note withdrawn from Gladys Giedd (@I1@): "An old remark."
+            ```
+            """.ReplaceLineEndings("\n"), Section(markdown, "As the family page prints it"));
+        Assert.EndsWith("> She kept the mill.\n\n> **She kept the mill. She died at Salem.** [R1]^a^\n\n> ~~An old remark.~~ (withdrawn)", Section(markdown, "Entry").Split("\n\nCommentary:")[0]);
     }
 
     [Fact]
-    public void ACitedFinding_IsPresentedWithItsVerbatimExtractSourceClassesAndGrades()
-    {
-        string markdown = Write(Presented());
+    public void AChangesetThatWritesNoNoteOrCommentary_SaysSo() =>
+        Assert.Equal("The changeset writes no note and no commentary.", Section(Write(Presented()), "As the family page prints it"));
 
-        Assert.Contains("##### F-1: Find a Grave", markdown);
-        Assert.Contains("- Source: Find a Grave, by Volunteers", markdown);
-        Assert.Contains("- Locator: Memorial #1", markdown);
-        Assert.Contains("- URL: https://example.org/fg", markdown);
-        Assert.Contains("- Accessed: 2 FEB 2026", markdown);
-        Assert.Contains("- Source class: derivative", markdown);
-        Assert.Contains("- Information: primary", markdown);
-        Assert.Contains("  - DEAT on @I1@: 1 JAN 1900 at Salem: QUAY 2 (class original for this claim)", markdown);
-        Assert.Contains("  - child @I1@ with @I2@: QUAY 1", markdown);
-        Assert.Contains("> Died 1 Jan 1900.\n> Buried at Salem.", markdown.ReplaceLineEndings("\n"));
+    [Fact]
+    public void EachClaim_IsARowWithItsRecordsAndGrades()
+    {
+        const string note = """{ "op": "createOrUpdateNote", "record": "@I1@", "text": "needs independent verification:\nDEAT" }""";
+
+        string claims = Section(Write(Presented(json: Changeset($"{DeathOp}, {note}"))), "Claims");
+
+        Assert.Equal("""
+            | # | Claim | Records (QUAY) |
+            |---|---|---|
+            | C1 | Set DEAT on @I1@: 1 JAN 1900 at Salem | R1 (2) |
+            | C2 | Add a note on @I1@: "needs independent verification: DEAT" | — |
+            """.ReplaceLineEndings("\n"), claims);
     }
 
     [Fact]
-    public void AFindingOfTheItemNoOpCites_IsStillPresentedAsEvidence()
+    public void ACitationThatNamesNoFinding_IsTracedThroughItsOpsFindingsByPage()
     {
-        string uncited = Finding.Replace("\"F-1\"", "\"F-2\"");
+        string op = DeathOp.Replace("\"quay\": 2, \"findings\": [\"F-1\"] }", "\"quay\": 2 }");
 
-        string markdown = Write(Presented(json: Changeset(findings: $"{Finding}, {uncited}")));
-
-        Assert.Contains("##### F-1:", markdown);
-        Assert.Contains("##### F-2:", markdown);
+        Assert.Contains("| C1 | Set DEAT on @I1@: 1 JAN 1900 at Salem | R1 (2) |", Write(Presented(json: Changeset(op))));
     }
 
     [Fact]
@@ -122,7 +192,9 @@ public class ProposalWriterTests
             { "op": "deleteChild", "family": "@F1@", "child": "@I4@" },
             { "op": "deleteParent", "person": "@I3@", "role": "mother" },
             { "op": "createOrUpdateVital", "record": "@I1@", "fact": "CENS", "mode": "add", "date": "1900" },
-            { "op": "createOrUpdateVital", "record": "@I1@", "fact": "NAME", "value": "Ruth /Giedd/" }
+            { "op": "createOrUpdateVital", "record": "@I1@", "fact": "NAME", "value": "Ruth /Giedd/" },
+            { "op": "createOrUpdateVital", "record": "@I1@", "fact": "OCCU", "value": "yeoman", "date": "1779", "match": { "value": "yeoman" } },
+            { "op": "deleteVital", "record": "@I1@", "fact": "OCCU", "match": { "value": "husbandman" } }
             """;
 
         string markdown = Write(Presented(json: Changeset(ops, people: """{ "xref": "@NewI1@", "name": "Hiram /Giedd/" }""")));
@@ -137,6 +209,33 @@ public class ProposalWriterTests
         Assert.Contains("Remove the mother of @I3@", markdown);
         Assert.Contains("Add CENS on @I1@: 1900", markdown);
         Assert.Contains("Set NAME on @I1@: Ruth /Giedd/", markdown);
+        Assert.Contains("Set OCCU on @I1@: yeoman, 1779", markdown);
+        Assert.Contains("Withdraw OCCU on @I1@ (husbandman)", markdown);
+        Assert.Contains("**occupation withdrawn (husbandman)**", markdown);
+    }
+
+    [Fact]
+    public void ARecordCitedByTwoChangesets_IsListedOnce_WithItsVerbatimExtractSourceClassesAndGrades()
+    {
+        string markdown = Write(Presented("one.changes.json"), Presented("two.changes.json"));
+
+        Assert.Equal("- R1 F-1: Find a Grave, by Volunteers · Memorial #1", Section(markdown, "Records", 1));
+        Assert.Equal("- R1 F-1: Find a Grave, by Volunteers · Memorial #1", Section(markdown, "Records", 2));
+        Assert.Single(markdown.Split("### R1: F-1").Skip(1));
+        Assert.DoesNotContain("### R2", markdown);
+        Assert.Contains("""
+            ### R1: F-1
+
+            - Source: Find a Grave, by Volunteers · Memorial #1 · derivative, primary · [online](https://example.org/fg) · accessed 2 FEB 2026
+            - Claim: DEAT on @I1@: 1 JAN 1900 at Salem: QUAY 2 (class original for this claim)
+            - Claim: child @I1@ with @I2@: QUAY 1
+            - Graded QUAY 2 for the whole extract
+
+            Verbatim extract:
+
+            > Died 1 Jan 1900.
+            > Buried at Salem.
+            """.ReplaceLineEndings("\n"), markdown);
     }
 
     [Fact]
@@ -146,7 +245,7 @@ public class ProposalWriterTests
 
         Assert.False(document.Success);
         Assert.Null(document.Markdown);
-        Assert.Equal("a.changes.json: item 1, operation 1 cites finding F-1, which the changeset does not carry.", Assert.Single(document.Errors));
+        Assert.Equal("a.changes.json: operation 1 cites finding F-1, which the changeset does not carry.", Assert.Single(document.Errors));
     }
 
     [Fact]
@@ -181,7 +280,7 @@ public class ProposalWriterTests
 
     [Fact]
     public void TheSameChangesets_GiveTheSameProposal() =>
-        Assert.Equal(Write(Presented(), Presented("b.json")), Write(Presented(), Presented("b.json")));
+        Assert.Equal(Write(Gladys(), null, Presented(), Presented("b.json")), Write(Gladys(), null, Presented(), Presented("b.json")));
 
     // ---- the identity argument ----
 
@@ -195,98 +294,133 @@ public class ProposalWriterTests
         Changeset(CitingOps(cited), string.Join(", ", findings));
 
     const string FullArgument = """
-        { "anchors": ["Born in Salem in 1850.", "Married Ann Blake in 1875."],
-          "identity": "Searched the tree for Harry Morrill born 1850: three candidates, the runner-up @I9@ at 0.41.",
-          "exclusions": [ { "name": "Harry Morrill", "xref": "@I9@", "fact": "a death in 1801", "finding": "F-2" } ],
+        { "anchors": ["Born in Salem in 1850.", { "class": "A1", "text": "The record names her husband.", "finding": "F-2" }],
+          "identity": "Searched the tree for Gladys Giedd born 1850: three candidates, the runner-up @I9@ at 0.41.",
+          "exclusions": [ { "name": "Gladys Giedd", "xref": "@I9@", "fact": "a death in 1801", "finding": "F-7" },
+                          { "xref": "@I8@", "contradiction": { "field": "sex", "record": "F", "tree": "M" } } ],
           "cautions": "The census gives 1851.", "difficulty": "medium" }
         """;
 
     [Fact]
-    public void AnItem_PresentsTheArgumentOfTheFindingsItsOpsName()
+    public void TheIdentity_StatesTheArgumentWithTheRecordsThatStateIt()
     {
-        string markdown = Write(Presented(json: ArguedChangeset(["F-1"], Argued("F-1", FullArgument))));
+        string identity = Section(Write(Presented(json: ArguedChangeset(["F-1"], Argued("F-1", FullArgument), Argued("F-2", "{}")))), "Identity");
 
-        Assert.Contains("#### Why him\n\n- Born in Salem in 1850.\n- Married Ann Blake in 1875.\n", markdown.ReplaceLineEndings("\n"));
-        Assert.Contains("#### Why not others\n\n- Searched the tree for Harry Morrill born 1850: three candidates, the runner-up @I9@ at 0.41.\n" +
-                        "- Harry Morrill (@I9@) is excluded by a death in 1801 (finding F-2).\n", markdown.ReplaceLineEndings("\n"));
-        Assert.Contains("#### Conflicts and cautions\n\n- The census gives 1851.\n", markdown.ReplaceLineEndings("\n"));
-        Assert.Contains("#### Difficulty\n\nmedium\n", markdown.ReplaceLineEndings("\n"));
+        Assert.Equal("""
+            #### Why him
+
+            - Born in Salem in 1850. [R1]
+            - A1 The record names her husband. [R2]
+
+            #### Why not others
+
+            - Searched the tree for Gladys Giedd born 1850: three candidates, the runner-up @I9@ at 0.41. [R1]
+            - Gladys Giedd (@I9@) is excluded by a death in 1801. [finding F-7]
+            - @I8@ is excluded by sex: record F, tree M. [R1]
+
+            #### Conflicts and cautions
+
+            - The census gives 1851. [R1]
+
+            #### Difficulty
+
+            medium
+            """.ReplaceLineEndings("\n"), identity);
     }
 
     [Fact]
-    public void TheIdentitySentence_IsPresentedExactlyAsTheAuthorWroteIt()
-    {
-        string sentence = "Surveyed outside find_person; the only Morrill in Salem.";
-
-        string markdown = Write(Presented(json: ArguedChangeset(["F-1"], Argued("F-1", $$"""{ "identity": "{{sentence}}" }"""))));
-
-        Assert.Contains($"- {sentence}", markdown);
-    }
-
-    [Fact]
-    public void AnchorsAndCautions_AreDeduplicatedAcrossTheItemsFindings()
+    public void AnchorsAndCautions_AreStatedOncePerChangeset_HoweverManyFindingsRepeatThem()
     {
         string one = Argued("F-1", """{ "anchors": ["Born in Salem.", "Only on F-1."], "cautions": "Same caution.", "difficulty": "low" }""");
         string two = Argued("F-2", """{ "anchors": ["Born in Salem.", "Only on F-2."], "cautions": "Same caution.", "difficulty": "high" }""");
 
-        string markdown = Write(Presented(json: ArguedChangeset(["F-1", "F-2"], one, two))).ReplaceLineEndings("\n");
+        string identity = Section(Write(Presented(json: ArguedChangeset(["F-1", "F-2"], one, two))), "Identity");
 
-        Assert.Contains("- Born in Salem.\n- Only on F-1.\n- Only on F-2.\n", markdown);
-        Assert.Single(markdown.Split("- Same caution.", StringSplitOptions.None).Skip(1));
-        Assert.Contains("#### Difficulty\n\nhigh\n", markdown);
-    }
-
-    [Theory]
-    [InlineData("low", "medium", "medium")]
-    [InlineData("high", "medium", "high")]
-    [InlineData("low", "low", "low")]
-    public void TheDifficulty_IsTheHardestOfTheFindings(string first, string second, string expected)
-    {
-        string one = Argued("F-1", $$"""{ "difficulty": "{{first}}" }""");
-        string two = Argued("F-2", $$"""{ "difficulty": "{{second}}" }""");
-
-        string markdown = Write(Presented(json: ArguedChangeset(["F-1", "F-2"], one, two))).ReplaceLineEndings("\n");
-
-        Assert.Contains($"#### Difficulty\n\n{expected}\n", markdown);
+        Assert.Contains("- Born in Salem. [R1, R2]\n- Only on F-1. [R1]\n- Only on F-2. [R2]\n", identity);
+        Assert.Single(identity.Split("- Same caution.").Skip(1));
+        Assert.EndsWith("#### Difficulty\n\nhigh", identity);
     }
 
     [Fact]
     public void AFindingWithoutAnArgument_RendersNoneRecordedAndLowDifficulty()
     {
-        string markdown = Write(Presented()).ReplaceLineEndings("\n");
+        string identity = Section(Write(Presented()), "Identity");
 
-        Assert.Contains("#### Why him\n\n(none recorded)\n", markdown);
-        Assert.Contains("#### Why not others\n\n(none recorded)\n", markdown);
-        Assert.Contains("#### Conflicts and cautions\n\n(none recorded)\n", markdown);
-        Assert.Contains("#### Difficulty\n\nlow\n", markdown);
+        Assert.Contains("#### Why him\n\n(none recorded)\n", identity);
+        Assert.Contains("#### Why not others\n\n(none recorded)\n", identity);
+        Assert.Contains("#### Conflicts and cautions\n\n(none recorded)\n", identity);
+        Assert.EndsWith("#### Difficulty\n\nlow", identity);
     }
 
     [Fact]
-    public void AFindingNoOpNames_ContributesNoArgument()
+    public void AFindingOnlyCited_ContributesNoArgument()
     {
-        string cited = Argued("F-1", """{ "anchors": ["Cited anchor."], "difficulty": "low" }""");
-        string uncited = Argued("F-2", """{ "anchors": ["Uncited anchor."], "difficulty": "high" }""");
+        string cited = Argued("F-1", """{ "anchors": ["Drafted anchor."], "difficulty": "low" }""");
+        string only = Argued("F-2", """{ "anchors": ["Cited-only anchor."], "difficulty": "high" }""").Replace("\"item\": 1, ", "");
 
-        string markdown = Write(Presented(json: ArguedChangeset(["F-1"], cited, uncited))).ReplaceLineEndings("\n");
+        string identity = Section(Write(Presented(json: ArguedChangeset(["F-1"], cited, only))), "Identity");
 
-        Assert.Contains("- Cited anchor.", markdown);
-        Assert.DoesNotContain("Uncited anchor.", markdown);
-        Assert.Contains("#### Difficulty\n\nlow\n", markdown);
+        Assert.Contains("- Drafted anchor.", identity);
+        Assert.DoesNotContain("Cited-only anchor.", identity);
+        Assert.EndsWith("#### Difficulty\n\nlow", identity);
+    }
+
+    // ---- a fix pass ----
+
+    const string BirthOp = """
+        { "op": "createOrUpdateVital", "record": "@I1@", "fact": "BIRT", "date": "1850", "place": "Salem",
+          "citations": [{ "source": "@S1@", "page": "Memorial #1", "quay": 1, "findings": ["F-1"] }], "findings": ["F-1"] }
+        """;
+
+    static DeniedProposal Denied(string markdown = "# Proposal: W66\n\n## Adjudication\n\n- **deny 1** the death is the burial's date\n") =>
+        new("W66.md", markdown, [Presented("old.changes.json", Changeset($"{DeathOp}, {BirthOp}"))]);
+
+    [Fact]
+    public void AFixPass_OpensWithTheDenial_AndShowsInFullOnlyTheClaimItChanged()
+    {
+        string fixedDeath = DeathOp.Replace("1 JAN 1900", "3 JAN 1900").Replace("\"quay\": 2", "\"quay\": 1");
+
+        string markdown = Write(Gladys(), Denied(), Presented("new.changes.json", Changeset($"{fixedDeath}, {BirthOp}")));
+
+        Assert.Contains("This is a fix pass of W66.md", markdown);
+        Assert.Equal("""
+            Replaces changeset 1 of W66.md, denied: deny 1 the death is the burial's date
+
+            - **Changed C1**: Set DEAT on @I1@: 3 JAN 1900 at Salem: date "1 JAN 1900" → "3 JAN 1900"; R1 QUAY 2 → 1
+            - Unchanged since that review, accepted there: C2. They need no re-review.
+            """.ReplaceLineEndings("\n"), Section(markdown, "Re-review"));
+        Assert.Equal("**GLADYS GIEDD** (@I1@), **d. in Salem, 3 Jan. 1900** [R1].", Section(markdown, "Entry (changed parts only)"));
+        string claims = Section(markdown, "Claims");
+        Assert.Contains("| C1 | Set DEAT on @I1@: 3 JAN 1900 at Salem | R1 (1) |", claims);
+        Assert.DoesNotContain("BIRT", claims);
+        Assert.EndsWith("| C2 | unchanged since the denied review | |", claims);
+        Assert.Equal("Unchanged since the denied review, which accepted it.", Section(markdown, "Identity"));
     }
 
     [Fact]
-    public void EachItem_GetsItsOwnArgumentSections()
+    public void AFixPass_NamesEachClaimAddedAndRemoved()
     {
-        string items = $$"""
-            { "items": [ { "item": 1, "target": "@I1@", "ops": [ {{DeathOp}} ] },
-                         { "item": 2, "target": "@I2@", "ops": [ {{DeathOp.Replace("F-1", "F-2")}} ] } ],
-              "findings": [ {{Argued("F-1", """{ "anchors": ["First anchor."] }""")}}, {{Argued("F-2", """{ "anchors": ["Second anchor."] }""").Replace("\"item\": 1", "\"item\": 2")}} ] }
-            """;
+        const string resi = """{ "op": "createOrUpdateVital", "record": "@I1@", "fact": "RESI", "mode": "add", "date": "1890", "findings": ["F-1"] }""";
 
-        string markdown = Write(Presented(json: items));
+        string reReview = Section(Write(null, Denied("# no ruling\n"), Presented("new.changes.json", Changeset($"{DeathOp}, {resi}"))), "Re-review");
 
-        int second = markdown.IndexOf("### Item 2", StringComparison.Ordinal);
-        Assert.True(markdown.IndexOf("First anchor.", StringComparison.Ordinal) < second);
-        Assert.True(markdown.IndexOf("Second anchor.", StringComparison.Ordinal) > second);
+        Assert.Equal("""
+            Replaces changeset 1 of W66.md, denied: (no ruling found)
+
+            - **Added C2**: Add RESI on @I1@: 1890
+            - **Removed**: Set BIRT on @I1@: 1850 at Salem
+            - Unchanged since that review, accepted there: C1. They need no re-review.
+            """.ReplaceLineEndings("\n"), reReview);
+    }
+
+    [Fact]
+    public void AChangesetThatSharesNoFindingWithTheDeniedProposal_IsPresentedInFull()
+    {
+        string other = Finding.Replace("\"F-1\"", "\"F-5\"");
+
+        string markdown = Write(null, Denied(), Presented("new.changes.json", Changeset(DeathOp.Replace("F-1", "F-5"), other)));
+
+        Assert.DoesNotContain("### Re-review", markdown);
+        Assert.Contains("### Entry\n", markdown);
     }
 }

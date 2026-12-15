@@ -61,12 +61,16 @@ public static class FindingFileReader
     static readonly string[] RecordKeys = ["persons", "relationships", "event"];
 
     /// <summary>Reads the file at <paramref name="fullPath"/>; a file that cannot be opened comes back with that error.</summary>
-    public static FindingFile ReadPath(string fullPath)
+    public static FindingFile ReadPath(string fullPath) => ReadPath(fullPath, out _);
+
+    /// <summary>Reads the file once, also giving the <paramref name="bytes"/> it was read from; null when it could not be opened.</summary>
+    public static FindingFile ReadPath(string fullPath, out byte[]? bytes)
     {
+        bytes = null;
         try
         {
-            using var stream = File.OpenRead(fullPath);
-            return Read(stream, fullPath);
+            bytes = File.ReadAllBytes(fullPath);
+            return Read(new MemoryStream(bytes), fullPath);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {

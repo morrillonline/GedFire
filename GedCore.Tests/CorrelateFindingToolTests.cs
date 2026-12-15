@@ -17,7 +17,7 @@ public class CorrelateFindingToolTests : IDisposable
 
     const string Argument = """{ "anchors": [ { "class": "A2", "text": "The household maps onto Ezra's family." } ], "identity": "match_record surveyed the household." }""";
 
-    async Task<JsonElement> Correlate(string edits, bool force = false, bool dryRun = false, string ged = CorrelationFixtures.Ged, params string[] paths)
+    async Task<JsonElement> Correlate(string edits, bool force = false, bool dryRun = false, string ged = CorrelationFixtures.Ged, string locked = "[]", params string[] paths)
     {
         var tool = new CorrelateFindingTool(_sessions.Open(ged), new ToolGate());
         var result = await tool.HandleAsync(new CorrelateFindingArguments(CorrelationFixtures.Paths(paths))
@@ -25,6 +25,7 @@ public class CorrelateFindingToolTests : IDisposable
             Edits = CorrelationFixtures.Arg(edits),
             Force = CorrelationFixtures.Arg(force ? "true" : "false"),
             DryRun = CorrelationFixtures.Arg(dryRun ? "true" : "false"),
+            Locked = CorrelationFixtures.Arg(locked),
         }, CancellationToken.None);
         Assert.NotEqual(true, result.IsError);
         return result.StructuredContent!.Value;
@@ -194,5 +195,84 @@ public class CorrelateFindingToolTests : IDisposable
         var result = await Correlate(Edit("F-200", """, "bind": { "@NewI_ghost@": "@I2@" }"""), paths: path);
 
         Assert.Contains("F-200: bind @NewI_ghost@: the draft never names it.", result.GetProperty("errors").EnumerateArray().Select(e => e.GetString()));
+    }
+
+    /// <summary>A burial register read for Ezra's death, its date misread as the burial's and graded as high as the source allows.</summary>
+    static JsonObject BurialRegister() => JsonNode.Parse("""
+        {
+          "draft": {
+            "id": "F-300",
+            "extract": "Larkspur burial register: Ezra Quillfeather died 3 March 1860, buried 8 March 1860.",
+            "source": { "name": "Fictional Burial Register of Larkspur", "locator": "p. 9", "class": "original", "information": "primary" },
+            "target": { "xref": "@I1@", "card": "enrich-death" },
+            "facts": [ { "record": "@I1@", "fact": "DEAT", "date": "8 MAR 1860", "place": "Larkspur, Fictional County", "quay": 3 } ]
+          },
+          "meta": { "status": "new" }
+        }
+        """)!.AsObject();
+
+    const string Correction = """
+        { "entries": [ { "id": "F-300", "verdict": "match", "reason": "The register gives 3 March for the death; 8 March is the burial.",
+          "factEdits": { "0": { "quay": 2, "date": "3 MAR 1860" } },
+          "argumentEdits": { "anchors": { "0": { "class": "A1", "text": "The register names his widow Hannah." } } } } ] }
+        """;
+
+    [Fact]
+    public async Task ACorrectionAfterReview_RegradesAFact_CorrectsItsDate_ReplacesOneAnchor_AndReturnsItsReason()
+    {
+        string path = _files.Write(BurialRegister());
+        await Correlate(Edit("F-300", ""), paths: path);
+
+        var result = await Correlate(Correction, force: true, paths: path);
+
+        Assert.True(result.GetProperty("success").GetBoolean(), result.ToString());
+        var file = CorrelationFixtures.Read(path);
+        var fact = file["draft"]!["facts"]![0]!;
+        Assert.Equal(2, fact["quay"]!.GetValue<int>());
+        Assert.Equal("3 MAR 1860", fact["date"]!.GetValue<string>());
+        Assert.Equal("A1", Assert.Single(file["argument"]!["anchors"]!.AsArray())!["class"]!.GetValue<string>());
+        Assert.Equal("match_record surveyed the household.", file["argument"]!["identity"]!.GetValue<string>());
+        Assert.Equal("The register gives 3 March for the death; 8 March is the burial.", result.GetProperty("findings")[0].GetProperty("reason").GetString());
+    }
+
+    [Fact]
+    public async Task ACorrectionToALockedFinding_IsRefused_AndWritesNothing()
+    {
+        string path = _files.Write(BurialRegister());
+        await Correlate(Edit("F-300", ""), paths: path);
+        string before = CorrelationFixtures.Sha256(path);
+
+        var result = await Correlate(Correction, force: true, locked: """["F-300"]""", paths: path);
+
+        Assert.False(result.GetProperty("success").GetBoolean());
+        Assert.StartsWith("F-300: the finding is locked", Assert.Single(result.GetProperty("errors").EnumerateArray()).GetString());
+        Assert.Equal(before, CorrelationFixtures.Sha256(path));
+    }
+
+    [Fact]
+    public void ACorrectionEntry_ConformsToTheCorrelationSchema_AndOneRestatingAndEditingTheArgumentDoesNot()
+    {
+        var schema = SchemaCatalogTests.Compile(GedFire.Schemas.SchemaCatalog.Correlation);
+        string both = Correction.Replace("\"argumentEdits\"", $"\"argument\": {Argument}, \"argumentEdits\"");
+
+        Assert.True(schema.Evaluate(CorrelationFixtures.Arg(Correction)).IsValid);
+        Assert.False(schema.Evaluate(CorrelationFixtures.Arg(both)).IsValid);
+    }
+
+    [Fact]
+    public async Task ACorrectedGradeTheSourceCannotSupport_IsRefusedAsValidateFindingRefusesIt()
+    {
+        var finding = BurialRegister();
+        finding["draft"]!["source"]!["information"] = "secondary";
+        finding["draft"]!["facts"]![0]!["quay"] = 2;
+        string path = _files.Write(finding);
+        await Correlate(Edit("F-300", ""), paths: path);
+        string before = CorrelationFixtures.Sha256(path);
+
+        var result = await Correlate("""{ "entries": [ { "id": "F-300", "verdict": "match", "factEdits": { "0": { "quay": 3 } } } ] }""", force: true, paths: path);
+
+        Assert.False(result.GetProperty("success").GetBoolean());
+        Assert.Contains(result.GetProperty("errors").EnumerateArray(), e => e.GetString()!.Contains("quay"));
+        Assert.Equal(before, CorrelationFixtures.Sha256(path));
     }
 }

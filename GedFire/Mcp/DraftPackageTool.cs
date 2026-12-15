@@ -5,6 +5,7 @@ using GedCore;
 using GedCore.Drafting;
 using GedCore.Packages;
 using GedCore.Policy;
+using GedFire.Gen;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -28,12 +29,18 @@ public sealed class DraftPackageTool
         "Draft the proposal document that presents finished changesets for review. Takes changesetPaths, the " +
         "changeset files draft_changeset produced and that have already been validated (validate_changeset, " +
         "check_plausibility) and corrected, in the order they should be numbered, plus the proposal name and an " +
-        "existing folder. Writes one markdown file, <folder>/<proposal>.md, the document the reviewer reads: for " +
-        "each changeset, numbered so the reviewer can approve or deny it on its own, each operation with the author's " +
-        "commentary on each of its citations beneath it, the findings each operation " +
-        "cites (resolved through the finding references the changeset carries), their verbatim extracts, source " +
-        "and information classes, and quality grades, then, for each item, why him, why not others, conflicts " +
-        "and cautions, and difficulty from the identity arguments those findings carry. It compiles nothing: a changeset that does not validate " +
+        "existing folder. Writes one markdown file, <folder>/<proposal>.md, the document the reviewer reads, from the exact " +
+        "bytes it hashes: for each changeset, numbered so the reviewer can approve or deny it on its own, its Entry (each " +
+        "person it writes on as a compiled genealogy prints them: what the tree holds and, in bold, what the changeset " +
+        "writes, marked with the records behind it and a letter for each commentary), As the family page prints it (each " +
+        "note, footnote commentary and withdrawn note), Claims (one row per fact, link or note it writes, with its records " +
+        "and their grades), Identity (anchors, rivals, survey, cautions and difficulty, each stated once per changeset) and " +
+        "Records (the records it cites, by number); then Records, every record the proposal cites listed once as R1, R2, ... " +
+        "with its source, classes, grades and verbatim extract, and an empty Adjudication for the reviewer. With replaces, " +
+        "the denied proposal and its changeset files, it is a fix pass: each changeset that shares findings with a denied " +
+        "one opens with that changeset's ruling (read from the denied proposal's Adjudication, one line per changeset such " +
+        "as \"- **deny 2** why\") and each claim changed, added and removed; claims, identity and records the fix did not " +
+        "touch are named by number only. It compiles nothing: a changeset that does not validate " +
         "against this server's document, or that carries no findings, fails the call with its errors named, and " +
         "nothing is written; fix the findings and draft the changeset again. The changesets are also checked together, " +
         "and the call fails naming both items when two items grade one source, page and extract at different QUAYs (a drafted " +
@@ -80,6 +87,16 @@ public sealed class DraftPackageTool
                 "maxItems": 2
               },
               "description": "Pairs of new people, by placeholder xref, the package creates under names that share the first given name and surname but who are truly different people, such as a father and son both named John: [[\"@NewI_a@\", \"@NewI_b@\"]]. Any other such pair is refused."
+            },
+            "replaces": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "A fix pass: the denied proposal this one answers, and its changeset files in the order it numbered them. Each changeset is paired with the denied changeset that shares the most findings with it.",
+              "properties": {
+                "proposalPath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The denied proposal's markdown file; its Adjudication section holds the ruling on each changeset." },
+                "changesetPaths": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "pattern": "\\S" }, "description": "The denied proposal's changeset files, in its order." }
+              },
+              "required": ["proposalPath", "changesetPaths"]
             }
           },
           "required": ["changesetPaths", "folder", "proposal"]
@@ -136,11 +153,12 @@ public sealed class DraftPackageTool
     // Arguments arrive as raw JsonElements so a wrong shape is reported by field name rather than failing inside the SDK binder.
     Task<CallToolResult> InvokeAsync(
         JsonElement? changesetPaths = null, JsonElement? folder = null, JsonElement? proposal = null,
-        JsonElement? overwrite = null, JsonElement? sameNamePeople = null, CancellationToken cancellationToken = default)
+        JsonElement? overwrite = null, JsonElement? sameNamePeople = null, JsonElement? replaces = null, CancellationToken cancellationToken = default)
         => HandleAsync(
             new DraftPackageArguments(changesetPaths ?? default, folder ?? default, proposal ?? default, overwrite ?? default)
             {
                 SameNamePeople = sameNamePeople ?? default,
+                Replaces = replaces ?? default,
             },
             cancellationToken);
 
@@ -170,7 +188,8 @@ public sealed class DraftPackageTool
         string? proposalSha = null;
         if (changesets.All(c => c.Success) && errors.Count == 0)
         {
-            var document = ProposalWriter.Write(request.Proposal, ready);
+            var tree = new ModelProposalTree(ModelBuilder.Build(GedReader.ReadFile(_documentPath)));
+            var document = ProposalWriter.Write(request.Proposal, ready, tree, request.Replaces);
             errors.AddRange(document.Errors);
             if (document.Success) (proposalPath, proposalSha) = WriteProposal(request, document.Markdown!, errors);
         }
@@ -217,11 +236,20 @@ public sealed class DraftPackageTool
         return (path, Sha256Hex(bytes));
     }
 
+    static ProposalChangeset Presented(string path)
+    {
+        byte[] bytes = File.ReadAllBytes(path);
+        using var reader = new StreamReader(new MemoryStream(bytes));
+        return new ProposalChangeset(path, Sha256Hex(bytes), reader.ReadToEnd());
+    }
+
     static string Sha256Hex(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
     sealed record Request(
         IReadOnlyList<string> ChangesetPaths, string Folder, string Proposal, bool Overwrite, IReadOnlyList<SameNamePair> SameNamePeople)
     {
+        public DeniedProposal? Replaces { get; init; }
+
         public string ProposalPath => Path.Combine(Folder, $"{Proposal}.md");
     }
 
@@ -264,9 +292,44 @@ public sealed class DraftPackageTool
 
         if (!ToolArguments.TryReadOptionalBool(arguments.Overwrite, "overwrite", out bool overwrite, out error)) return false;
         if (!TryReadSameNamePeople(arguments.SameNamePeople, out var sameNamePeople, out error)) return false;
+        if (!TryReadReplaces(arguments.Replaces, out var replaces, out error)) return false;
 
-        request = new Request(paths, fullFolder, proposal, overwrite, sameNamePeople);
+        request = new Request(paths, fullFolder, proposal, overwrite, sameNamePeople) { Replaces = replaces };
         return true;
+    }
+
+    // The denied proposal and its changesets, read whole, so the fix pass compares with exactly what was reviewed.
+    static bool TryReadReplaces(JsonElement element, out DeniedProposal? denied, out string? error)
+    {
+        denied = null;
+        error = null;
+        if (element.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return true;
+        if (element.ValueKind != JsonValueKind.Object || element.EnumerateObject().Any(p => p.Name is not ("proposalPath" or "changesetPaths")))
+        {
+            error = "replaces must be an object with proposalPath and changesetPaths, and nothing else.";
+            return false;
+        }
+        if (!TryReadRequiredText(element.TryGetProperty("proposalPath", out var proposalPath) ? proposalPath : default, "replaces.proposalPath", out string? path, out error))
+            return false;
+        if (!ToolArguments.TryReadOptionalStringList(element.TryGetProperty("changesetPaths", out var list) ? list : default, "replaces.changesetPaths", out var names, out error))
+            return false;
+        if (names.Count == 0)
+        {
+            error = "replaces.changesetPaths must name the denied proposal's changeset files.";
+            return false;
+        }
+        try
+        {
+            string full = Path.GetFullPath(path!);
+            var changesets = names.Select(Path.GetFullPath).Select(Presented).ToList();
+            denied = new DeniedProposal(Path.GetFileName(full), File.ReadAllText(full), changesets);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            error = $"replaces could not be read: {ex.Message}";
+            return false;
+        }
     }
 
     static bool TryReadSameNamePeople(JsonElement element, out IReadOnlyList<SameNamePair> pairs, out string? error)
@@ -316,6 +379,7 @@ public sealed class DraftPackageTool
 public sealed record DraftPackageArguments(JsonElement ChangesetPaths, JsonElement Folder, JsonElement Proposal, JsonElement Overwrite)
 {
     public JsonElement SameNamePeople { get; init; }
+    public JsonElement Replaces { get; init; }
 }
 
 /// <summary>One changeset the proposal presents, or fails to: its number, path, the hash of its bytes, and why it cannot be presented.</summary>

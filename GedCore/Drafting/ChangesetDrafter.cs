@@ -123,7 +123,7 @@ public sealed class ChangesetDrafter(IDraftLookup lookup, ChangesetPolicy? polic
     // The changeset refuses a garbled string anywhere in an item, so a garbled name is left out of the label.
     string BiographyLabel(string record) =>
         lookup.PersonName(record) is { Length: > 0 } name && GarbledText.Find(name) is null
-            ? $"{record} {string.Join(' ', name.Replace("/", " ").Split(' ', StringSplitOptions.RemoveEmptyEntries))} {BiographyCard}"
+            ? $"{record} {GedNamePayload.Plain(name)} {BiographyCard}"
             : $"{record} {BiographyCard}";
 
     // The same refusal validation gives, so a draft that would be refused is never written.

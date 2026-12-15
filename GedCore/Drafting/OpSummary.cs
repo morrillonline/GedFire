@@ -42,19 +42,19 @@ internal static class OpSummary
             .Where(key => op.TryGetProperty(key, out var many) && many.ValueKind == JsonValueKind.Array)
             .SelectMany(key => op.GetProperty(key).EnumerateArray());
 
-    static string ValueOf(JsonElement op)
-    {
-        if (Text(op, "value") is { } value) return value;
-        string? date = Text(op, "date");
-        string? place = Text(op, "place");
-        return date is not null && place is not null ? $"{date} at {place}" : date ?? place ?? "no value";
-    }
+    static string ValueOf(JsonElement op) => PayloadOf(op) ?? "no value";
 
-    static string MatchOf(JsonElement op)
+    static string MatchOf(JsonElement op) =>
+        op.TryGetProperty("match", out var match) && match.ValueKind == JsonValueKind.Object && PayloadOf(match) is { } selected
+            ? $" ({selected})"
+            : "";
+
+    // "yeoman, 1783 at Salisbury": the value, then the date and place.
+    static string? PayloadOf(JsonElement fields)
     {
-        if (!op.TryGetProperty("match", out var match) || match.ValueKind != JsonValueKind.Object) return "";
-        var parts = new[] { Text(match, "date"), Text(match, "place") }.OfType<string>().ToList();
-        return parts.Count == 0 ? "" : $" ({string.Join(" at ", parts)})";
+        var when = new[] { Text(fields, "date"), Text(fields, "place") }.OfType<string>().ToList();
+        string? dated = when.Count == 0 ? null : string.Join(" at ", when);
+        return Text(fields, "value") is { } value ? (dated is null ? value : $"{value}, {dated}") : dated;
     }
 
     static string FamilyOf(JsonElement op) => Text(op, "family") is { } family ? $" in {family}" : "";

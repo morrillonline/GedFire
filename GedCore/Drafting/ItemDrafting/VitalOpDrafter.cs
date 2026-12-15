@@ -39,12 +39,24 @@ internal sealed class VitalOpDrafter(IRecordHistory history)
                 [.. facts.Select(a => a.Finding.Id).Distinct()]));
         foreach (var value in facts.GroupBy(a => FactKeyOf(a.Fact)))
         {
-            var held = RepeatableFacts.InstanceOnDate(existing, value.Key.Date, value.Key.Value, value.Key.Substructures.Length > 0);
-            var placement = held is null ? new Placement(null, true, null) : new Placement(new JsonObject { ["date"] = held.Date }, false, held);
-            // A year that names a fuller held date leaves that date as it is.
-            var key = held?.Date is { } heldDate && !Specificity.SameDate(heldDate, value.Key.Date!) ? value.Key with { Date = heldDate } : value.Key;
+            var (key, placement) = Place(value.Key, existing);
             yield return VitalOp(key, [.. value], placement, citations, decisions);
         }
+    }
+
+    // An instance on the fact's date is updated by its date, and an undated one with the fact's value is dated by that value;
+    // otherwise the fact is added.
+    static (FactKey Key, Placement Placement) Place(FactKey key, IReadOnlyList<ExistingFact> existing)
+    {
+        if (RepeatableFacts.InstanceOnDate(existing, key.Date, key.Value, key.Substructures.Length > 0) is { Date: { } heldDate } onDate)
+            // A year that names a fuller held date leaves that date as it is.
+            return (Specificity.SameDate(heldDate, key.Date!) ? key : key with { Date = heldDate },
+                new Placement(new JsonObject { ["date"] = heldDate }, false, onDate));
+        if (RepeatableFacts.UndatedInstanceWithValue(existing, key) is { } undated)
+            // A held place that says as much as the fact's is kept.
+            return (undated.Place is { } heldPlace && key.Place is not null && Specificity.PlaceSupersedes(heldPlace, key.Place) ? key with { Place = null } : key,
+                new Placement(new JsonObject { ["value"] = undated.Value }, false, undated));
+        return (key, new Placement(null, true, null));
     }
 
     // A single-valued fact is written once. Findings that differ only in how much they say are reconciled (see

@@ -170,4 +170,89 @@ public class FindingEditorTests
         Assert.Null(file["argument"]);
         Assert.Equal(["draft", "draftGaps", "record", "verdict", "meta"], file.Select(p => p.Key));
     }
+
+    // ---- a correction after review ----
+
+    static CorrelationEntry Correction(string body)
+    {
+        var (entries, errors) = CorrelationEditReader.Read(JsonDocument.Parse($$"""{ "entries": [ { "id": "F-1", "verdict": "match"{{body}} } ] }""").RootElement);
+        Assert.Empty(errors);
+        return entries[0];
+    }
+
+    const string HeldArgument = """
+        { "anchors": [ "Born at Larkspur.", { "class": "A1", "text": "The record names his wife." } ], "identity": "Surveyed.",
+          "exclusions": [ { "xref": "@I9@", "fact": "died in 1790" } ], "cautions": "The census gives 1800.", "difficulty": "low" }
+        """;
+
+    static JsonObject Correlated(string draft)
+    {
+        var file = Finding(draft);
+        file.Insert(1, "argument", JsonNode.Parse(HeldArgument));
+        file.Insert(2, "verdict", "match");
+        return file;
+    }
+
+    const string GradedFact = """
+        "extract": "Born 1799 … at Larkspur.", "source": { "name": "Fictional Register", "locator": "p. 3", "accessed": "2026", "class": "derivative", "information": "primary" },
+        "facts": [ { "record": "@I1@", "fact": "BIRT", "date": "1789", "quay": 3 } ]
+        """;
+
+    [Fact]
+    public void ACorrection_RegradesAndCorrectsAFact_CorrectsTheSource_AndChangesOnlyTheNamedPartsOfTheArgument()
+    {
+        var file = Correlated(GradedFact);
+
+        var faults = Apply(file, Correction("""
+            , "factEdits": { "0": { "quay": 2, "date": "1799" } }, "source": { "class": "image copy", "accessed": null },
+              "argumentEdits": { "anchors": { "0": null, "1": { "class": "A2", "text": "The household is his." } }, "addAnchors": [ "Named for his grandfather." ],
+                                 "exclusions": { "0": null }, "cautions": null, "difficulty": "medium" }
+            """));
+
+        Assert.Empty(faults);
+        Assert.Equal("""{"record":"@I1@","fact":"BIRT","date":"1799","quay":2}""", file["draft"]!["facts"]![0]!.ToJsonString());
+        Assert.Equal("image copy", file["draft"]!["source"]!["class"]!.GetValue<string>());
+        Assert.Null(file["draft"]!["source"]!["accessed"]);
+        Assert.Equal(
+            """{"anchors":[{"class":"A2","text":"The household is his."},"Named for his grandfather."],"identity":"Surveyed.","difficulty":"medium"}""",
+            file["argument"]!.ToJsonString());
+    }
+
+    [Fact]
+    public void AnExtract_IsCorrectedOnlyByAddingText()
+    {
+        var grown = Correlated(GradedFact);
+        var shrunk = Correlated(GradedFact);
+
+        var added = Apply(grown, Correction(""", "extract": "Ezra, son of Amos. Born 1799 in the spring at Larkspur." """));
+        var dropped = Apply(shrunk, Correction(""", "extract": "Born 1799 in the spring." """));
+
+        Assert.Empty(added);
+        Assert.Equal("Ezra, son of Amos. Born 1799 in the spring at Larkspur.", grown["draft"]!["extract"]!.GetValue<string>());
+        Assert.Equal(["F-1: extract drops text the finding holds, and an extract is corrected only by adding to it: \"at Larkspur.\"."], dropped);
+        Assert.Equal("Born 1799 … at Larkspur.", shrunk["draft"]!["extract"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void AnArgumentEditThatLeavesNoAnchor_OrNamesAnEntryTheArgumentLacks_IsAFault()
+    {
+        var faults = Apply(Correlated(GradedFact), Correction(""", "argumentEdits": { "anchors": { "0": null, "1": null, "5": null }, "exclusions": { "2": null } }"""));
+
+        Assert.Contains("F-1: argumentEdits.anchors[\"5\"]: argument.anchors has no entry 5.", faults);
+        Assert.Contains("F-1: argumentEdits.exclusions[\"2\"]: argument.exclusions has no entry 2.", faults);
+        Assert.Contains(faults, f => f.StartsWith("F-1: argument.anchors must list at least one anchor"));
+    }
+
+    [Fact]
+    public void AMatchThatGivesNoArgument_OnAFindingThatHoldsNone_IsAFault_AndOnOneThatDoes_KeepsIt()
+    {
+        var held = Correlated(GradedFact);
+
+        var none = Apply(Finding(GradedFact), Correction(""));
+        var kept = Apply(held, Correction(""));
+
+        Assert.Equal(["F-1: the finding holds no argument, so the entry must give one: a match carries its identity argument."], none);
+        Assert.Empty(kept);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(HeldArgument), held["argument"]));
+    }
 }

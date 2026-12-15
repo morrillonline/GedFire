@@ -158,13 +158,14 @@ public sealed class CheckPlausibilityTool
             return CallToolResults.Error($"Could not open '{_absoluteGedcomPath}': {ex.Message}");
         }
 
-        var evidence = new EvidenceRequest(result, request!.Changeset, request.Json, request.ItemNumbers) { Findings = findings, Options = _options };
-        var diagnostics = EvidenceChecker.Check(evidence)
-            .Select(d => new PlausibilityFinding(d.Code, d.Severity.ToString(), d.Message, d.Xref))
-            .ToList();
-
         return CallToolResults.Success(
-            new CheckPlausibilityResult(result.Success, result.Log, result.Errors, diagnostics),
+            new CheckPlausibilityResult(result.Success, result.Log, result.Errors, Diagnostics(result, request!, findings, _options)),
             CallToolResults.JsonOptions);
     }
+
+    /// <summary>The findings a dry run of <paramref name="request"/> newly introduces, and the evidence checks' findings on its writes.</summary>
+    internal static List<PlausibilityFinding> Diagnostics(
+        ApplyResult run, ChangesetRequest request, IReadOnlyList<EvidenceFinding>? findings, EvidenceOptions options) =>
+        [.. EvidenceChecker.Check(new EvidenceRequest(run, request.Changeset, request.Json, request.ItemNumbers) { Findings = findings, Options = options })
+            .Select(d => new PlausibilityFinding(d.Code, d.Severity.ToString(), d.Message, d.Xref))];
 }
