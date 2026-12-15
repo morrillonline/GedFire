@@ -135,16 +135,33 @@ public sealed record DraftRelation(
     public bool CitesFinding => !IsRemoval && !CommentaryOnly;
 }
 
+/// <summary>The years and place a search covered, <see cref="From"/> to <see cref="To"/> inclusive.</summary>
+public sealed record DraftCoverage(string Place, int From, int To);
+
+/// <summary>
+/// A search as it was run: the <see cref="Query"/> typed, each filter set, the results it returned, what it covered and
+/// every spelling of the name tried.
+/// </summary>
+public sealed record DraftSearch(string Query, IReadOnlyList<string> Filters, int Hits, DraftCoverage Coverage, IReadOnlyList<string> Spellings);
+
 public sealed record DraftFinding(
     string Id, DraftSource Source, string Extract, DraftTarget Target, IReadOnlyList<DraftFact> Facts)
 {
-    /// <summary>The one <see cref="Purpose"/>: the finding's record is cited by a biography note entry, whatever else it asserts.</summary>
+    /// <summary>A <see cref="Purpose"/>: the finding's record is cited by a biography note entry, whatever else it asserts.</summary>
     public const string BiographyPurpose = "biography";
 
-    /// <summary>How the finding will be used, when it declares it; see <see cref="BiographyPurpose"/>.</summary>
+    /// <summary>A <see cref="Purpose"/>: a search that found nothing, kept for the reviewer and never drafted, cited or scored.</summary>
+    public const string DeadEndPurpose = "dead-end";
+
+    /// <summary>How the finding will be used, when it declares it; see <see cref="BiographyPurpose"/> and <see cref="DeadEndPurpose"/>.</summary>
     public string? Purpose { get; init; }
 
     public bool IsForBiography => Purpose == BiographyPurpose;
+
+    public bool IsDeadEnd => Purpose == DeadEndPurpose;
+
+    /// <summary>The search a dead end records; null on any other finding.</summary>
+    public DraftSearch? Search { get; init; }
 
     public IReadOnlyList<DraftPerson> People { get; init; } = [];
     public IReadOnlyList<string> ExistingPeople { get; init; } = [];
@@ -163,7 +180,12 @@ public sealed record DraftFinding(
 }
 
 /// <summary>Something the compiler did or left undone; <see cref="Kind"/> is one of <see cref="DraftDecisionKinds.All"/>.</summary>
-public sealed record DraftDecision(string Kind, string Detail, IReadOnlyList<string> Findings);
+public sealed record DraftDecision(string Kind, string Detail, IReadOnlyList<string> Findings)
+{
+    /// <summary>The dead end given with the findings, from which nothing was drafted.</summary>
+    public static DraftDecision DeadEnd(DraftFinding deadEnd) =>
+        new(DraftDecisionKinds.DeadEnd, $"{deadEnd.Id} is a search that found nothing; nothing is drafted from it", [deadEnd.Id]);
+}
 
 public static class DraftDecisionKinds
 {
@@ -181,6 +203,9 @@ public static class DraftDecisionKinds
     /// <summary>A paragraph the person's name still prints in the biography of a person the draft writes notes for.</summary>
     public const string AlsoPrints = "also-prints";
 
+    /// <summary>A dead end given with the findings, which drafts nothing.</summary>
+    public const string DeadEnd = "dead-end";
+
     public static readonly IReadOnlyList<string> All =
-        [ReusedSource, MintedSource, MintedPerson, MergedCitation, KeptCitation, DroppedSeed, Resolved, Open, AlsoPrints];
+        [ReusedSource, MintedSource, MintedPerson, MergedCitation, KeptCitation, DroppedSeed, Resolved, Open, AlsoPrints, DeadEnd];
 }

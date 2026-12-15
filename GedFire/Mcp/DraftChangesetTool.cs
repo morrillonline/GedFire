@@ -63,6 +63,8 @@ public sealed class DraftChangesetTool
         "(cites), keeping its own citation. A cite may name any finding, whatever its target: one of the draft, or one staged as " +
         "<id>.json beside a finding file or the notes file, which lends only its source and locator and is not drafted; a finding that " +
         "asserts nothing is only cited; a finding with purpose \"biography\" is refused unless a note entry cites it; " +
+        "a dead end (purpose \"dead-end\", a search that found nothing) drafts nothing and adds one dead-end decision naming it, " +
+        "and a fact, relation or note whose cites name a dead end is refused; " +
         "a fact may carry substructures, a replacedCitations disposition, citeOnly to cite a fact already held, " +
         "commentary (a sentence or two on its record's evidence, written on its citation and printed in the fact's footnote; " +
         "every cite, on a fact or a note, takes its own; evidence discussion belongs in commentary, a note holds the life story), " +
@@ -196,7 +198,7 @@ public sealed class DraftChangesetTool
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                  "kind": { "type": "string", "enum": ["reused-source", "minted-source", "minted-person", "merged-citation", "kept-citation", "dropped-seed", "resolved", "open", "also-prints"] },
+                  "kind": { "type": "string", "enum": ["reused-source", "minted-source", "minted-person", "merged-citation", "kept-citation", "dropped-seed", "resolved", "open", "also-prints", "dead-end"] },
                   "detail": { "type": "string" },
                   "findings": { "type": "array", "items": { "type": "string" } }
                 },

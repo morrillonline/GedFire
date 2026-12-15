@@ -73,6 +73,83 @@ public class DraftChangesetToolTests : IDisposable
         Assert.Single(parsed.Items);
     }
 
+    string WriteFile(string name, string content)
+    {
+        string path = Path.Combine(_dir, name);
+        File.WriteAllText(path, content);
+        return path;
+    }
+
+    string Death(string fact = "\"quay\": 2 }") =>
+        WriteFile("F-1.json", "{ \"draft\": " + JsonDocument.Parse(Findings).RootElement[0].GetRawText().Replace("\"quay\": 2 }", fact) + " }");
+
+    string DeadEnd() => WriteFile("F-dead.json", DeadEndFixture.File(source: "Fictional Rugby Register"));
+
+    async Task<(JsonElement Result, byte[]? Written)> DraftFiles(string outName, params string[] paths)
+    {
+        string outPath = Path.Combine(_dir, outName);
+        var result = Structured(await Tool().HandleAsync(
+            new DraftChangesetArguments(default, default, Arg(JsonSerializer.Serialize(paths)), JsonSerializer.SerializeToElement(outPath), default),
+            CancellationToken.None));
+        return (result, File.Exists(outPath) ? File.ReadAllBytes(outPath) : null);
+    }
+
+    [Fact]
+    public async Task ADeadEndWithAFinding_DraftsTheFindingsChangesetAlone_ByteForByte_AndReportsOneDeadEndDecision()
+    {
+        string finding = Death();
+        var (alone, aloneBytes) = await DraftFiles("alone.json", finding);
+        var (withDeadEnd, withBytes) = await DraftFiles("with.json", finding, DeadEnd());
+
+        Assert.True(withDeadEnd.GetProperty("success").GetBoolean(), withDeadEnd.ToString());
+        Assert.Equal(aloneBytes, withBytes);
+        var deadEnd = Assert.Single(withDeadEnd.GetProperty("decisions").EnumerateArray(), d => d.GetProperty("kind").GetString() == "dead-end");
+        Assert.Equal(["F-dead"], deadEnd.GetProperty("findings").EnumerateArray().Select(f => f.GetString()));
+        Assert.DoesNotContain(alone.GetProperty("decisions").EnumerateArray(), d => d.GetProperty("kind").GetString() == "dead-end");
+    }
+
+    [Fact]
+    public async Task AFactCitingADeadEnd_IsRefusedNamingTheDeadEnd()
+    {
+        string finding = Death("\"quay\": 2, \"cites\": [ { \"finding\": \"F-dead\", \"quay\": 2 } ] }");
+        DeadEnd();
+
+        var (result, written) = await DraftFiles("cited.json", finding);
+
+        Assert.False(result.GetProperty("success").GetBoolean());
+        Assert.Null(written);
+        Assert.Contains(result.GetProperty("errors").EnumerateArray(), e => e.GetString()!.Contains(
+            "finding \"F-dead\" is a dead end, a search that found nothing, which supports no fact, link or note and is never cited."));
+    }
+
+    [Fact]
+    public async Task ANoteCitingADeadEnd_IsRefusedNamingTheDeadEnd()
+    {
+        string notesPath = WriteFile("notes.json", """
+            { "notes": [ { "record": "@I1@", "text": "Gladys was not found at Rugby.", "cites": [ { "finding": "F-dead", "quay": 2 } ] } ] }
+            """);
+        DeadEnd();
+
+        var result = Structured(await Tool().HandleAsync(
+            new DraftChangesetArguments(default, default, default, default, default, NotesPath: JsonSerializer.SerializeToElement(notesPath)),
+            CancellationToken.None));
+
+        Assert.False(result.GetProperty("success").GetBoolean());
+        Assert.Contains(result.GetProperty("errors").EnumerateArray(), e => e.GetString()!.StartsWith(
+            "notes[0].cites[0].finding \"F-dead\" is a dead end"));
+    }
+
+    [Fact]
+    public async Task DeadEndsAlone_DraftNothing()
+    {
+        var (result, written) = await DraftFiles("nothing.json", DeadEnd());
+
+        Assert.False(result.GetProperty("success").GetBoolean());
+        Assert.Null(written);
+        Assert.Equal("every finding is a dead end, a search that found nothing, so there is nothing to draft.",
+            Assert.Single(result.GetProperty("errors").EnumerateArray()).GetString());
+    }
+
     [Fact]
     public async Task ANewSpouseThePersonAlreadyHas_IsRefusedByTheDrafterAndReportedByCheckPlausibility()
     {

@@ -39,6 +39,9 @@ public sealed record FindingFile(string Name)
     /// <summary>A finding ruled about nobody in the tree; nothing is drafted from it.</summary>
     public bool IsUnmatched => Verdict == UnmatchedVerdict;
 
+    /// <summary>A valid search that found nothing; it is never drafted, cited or scored.</summary>
+    public bool IsDeadEnd => Draft?.IsDeadEnd == true;
+
     public const string MatchVerdict = "match";
     public const string UnmatchedVerdict = "unmatched";
 
@@ -51,12 +54,15 @@ public sealed record FindingFile(string Name)
         : !HasDraft ? $"{Name} has no draft; correlate the finding to write one."
         : null;
 
-    public bool ReadyToDraft => IsValid && NotReadyReason is null;
+    public bool ReadyToDraft => IsValid && NotReadyReason is null && !IsDeadEnd;
 }
 
 public static class FindingFileReader
 {
     public static readonly IReadOnlyList<string> Keys = ["draft", "argument", "verdict", "draftGaps", "record", "meta"];
+
+    // A search that found nothing is about no record, so it is never correlated, argued or left with gaps.
+    static readonly string[] DeadEndRefuses = ["verdict", "argument", "draftGaps", "record"];
 
     static readonly string[] RecordKeys = ["persons", "relationships", "event"];
 
@@ -95,6 +101,7 @@ public static class FindingFileReader
             return new FindingFile(name) { Errors = [$"{name} must hold a finding object, not {ToolArguments.Describe(root)}."] };
 
         var errors = UnknownKeyErrors(root, name).ToList();
+        errors.AddRange(DeadEndKeyErrors(root, name));
         var gaps = ReadGaps(root, name, errors);
         CheckMeta(root, name, errors);
         var record = ReadRecord(root, name, errors);
@@ -128,6 +135,12 @@ public static class FindingFileReader
     static IEnumerable<string> UnknownKeyErrors(JsonElement root, string name) =>
         root.EnumerateObject().Select(p => p.Name).Where(key => !Keys.Contains(key))
             .Select(key => $"{name}: \"{key}\" is not a finding-file key; accepted keys: {string.Join(", ", Keys)}.");
+
+    static IEnumerable<string> DeadEndKeyErrors(JsonElement root, string name) =>
+        root.TryGetProperty("draft", out var draft) && DraftFindingReader.IsDeadEnd(draft)
+            ? DeadEndRefuses.Where(key => root.TryGetProperty(key, out _))
+                .Select(key => $"{name}: \"{key}\" does not belong beside a dead end: a search that found nothing is never correlated or drafted.")
+            : [];
 
     static List<string> ReadGaps(JsonElement root, string name, List<string> errors)
     {

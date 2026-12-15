@@ -24,14 +24,17 @@ public sealed record ProposalDocument(string? Markdown, IReadOnlyList<string> Er
 /// order given, each with its entry (R1), its notes and commentary as the family page prints them (R2), its claims (R3), its
 /// identity argument (R4) and the records it cites (R5); then every record once, with its verbatim extract, and an empty
 /// Adjudication for the reviewer. Against a denied proposal (R6), each changeset that replaces a denied one opens with the
-/// denial and shows in full only the claims the fix changed or added. Adds nothing to a changeset and compiles nothing.
+/// denial and shows in full only the claims the fix changed or added. Dead ends, searches that found nothing, are listed
+/// after the records, outside every changeset. Adds nothing to a changeset and compiles nothing.
 /// </summary>
 public static class ProposalWriter
 {
     /// <param name="tree">The tree the changesets are applied to, so each entry shows what it already holds; null shows only what they write.</param>
     /// <param name="replaces">The denied proposal this one is a fix pass of; null for a first review.</param>
+    /// <param name="deadEnds">The searches that found nothing to show the reviewer; none, or null, leaves their section out.</param>
     public static ProposalDocument Write(
-        string proposal, IReadOnlyList<ProposalChangeset> changesets, IProposalTree? tree = null, DeniedProposal? replaces = null)
+        string proposal, IReadOnlyList<ProposalChangeset> changesets, IProposalTree? tree = null, DeniedProposal? replaces = null,
+        IReadOnlyList<DraftFinding>? deadEnds = null)
     {
         var errors = new List<string>();
         var parsed = changesets.Select(c => ParsedChangeset.Read(c, errors)).ToList();
@@ -53,6 +56,7 @@ public static class ProposalWriter
 
         RecordsSection.WriteAll(records, markdown);
         if (replaces is not null) markdown.AppendLine("Records cited only by unchanged claims are not repeated; the denied proposal lists them.").AppendLine();
+        DeadEndsSection.Write(deadEnds ?? [], markdown);
         markdown.AppendLine("## Adjudication").AppendLine();
         return new ProposalDocument(markdown.ToString(), []);
     }

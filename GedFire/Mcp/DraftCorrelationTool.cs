@@ -39,7 +39,7 @@ public sealed class DraftCorrelationTool
         "record not of a birth or marriage, two findings (context findings included) giving one record different dates for " +
         "one vital fact, a parent outside studySurnames proposed for drop, and one new person declared under two " +
         "placeholders or spellings across findings, proposed as a rename and name onto the fullest name. A finding that " +
-        "already has a verdict is skipped and listed. The edit at outPath marks every entry draft: true, so correlate_finding " +
+        "already has a verdict, or is a dead end (a search that found nothing), is skipped and listed. The edit at outPath marks every entry draft: true, so correlate_finding " +
         "refuses it until the agent settles each to-do and removes the marker. Never decides identity and never writes a " +
         "finding or the GEDCOM.";
 

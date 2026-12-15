@@ -66,7 +66,7 @@ public sealed class FindingValidator(GedModel? model, ChangesetPolicy? policy, b
         var recordBindings = _binder.Record(file.Record);
         errors.AddRange(recordBindings.Where(b => b.Exists == false).Select(b => $"{file.Name}: {b.At} {b.Ref} is not a person in the document."));
 
-        bool ready = compiles && errors.Count == 0;
+        bool ready = compiles && errors.Count == 0 && !file.IsDeadEnd;
         return new FindingValidation(
             file.Name, file.Id, errors.Count == 0, errors, ready, file.Gaps,
             [.. _binder.Draft(file.Draft, "draft."), .. recordBindings], SchemaCatalog.FindingFile.Version)
@@ -100,10 +100,11 @@ public sealed class FindingValidator(GedModel? model, ChangesetPolicy? policy, b
 
         string? id = entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("id", out var given)
                      && given.ValueKind == JsonValueKind.String ? given.GetString() : null;
+        bool ready = errors.Count == 0 && draft?.IsDeadEnd != true;
         return new FindingValidation(
-            null, id, errors.Count == 0, errors, errors.Count == 0, [], _binder.Draft(draft, path + "."), SchemaCatalog.Finding.Version)
+            null, id, errors.Count == 0, errors, ready, [], _binder.Draft(draft, path + "."), SchemaCatalog.Finding.Version)
         {
-            Warnings = errors.Count == 0 ? Warnings(compiled) : [],
+            Warnings = ready ? Warnings(compiled) : [],
         };
     }
 

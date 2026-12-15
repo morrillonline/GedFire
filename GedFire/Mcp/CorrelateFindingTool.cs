@@ -48,7 +48,7 @@ public sealed class CorrelateFindingTool
         "part by argumentEdits: anchors and exclusions replaced by their index as read (null removes one, so such an edit " +
         "is not applied twice), addAnchors and addExclusions, identity, cautions and difficulty. reason, on any entry, is " +
         "returned with its finding for the caller's log and never written. locked lists the ids of findings whose claims " +
-        "are already in the tree: each is the record of what was applied, so an entry for one refuses the call. " +
+        "are already in the tree: each is the record of what was applied, so an entry for one refuses the call, as does an entry for a dead end (a search that found nothing, never correlated). " +
         "Every edited finding is then checked as validate_finding checks it against the " +
         "document, with the findings it cites, and with the server's policy file each commentary the edit writes is held " +
         "to its banned phrases: a finding validate_finding reports valid: false refuses the call and nothing is written; " +
@@ -285,7 +285,9 @@ public sealed class CorrelateFindingTool
                 faults.AddRange(read.Errors.Select(e => $"{entry.Id}: {e}"));
                 continue;
             }
-            if (read.Verdict is { } verdict && !force)
+            if (read.IsDeadEnd)
+                faults.Add($"{entry.Id}: a dead end, a search that found nothing, is never correlated.");
+            else if (read.Verdict is { } verdict && !force)
                 faults.Add($"{entry.Id}: already correlated (verdict {verdict}); pass force: true to correlate it again.");
             else files[entry.Id] = FindingFileText.Read(path);
         }

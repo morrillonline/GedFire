@@ -2,13 +2,15 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using GedCore.Drafting;
 
 namespace GedFire.Mcp;
 
 // ---------------------------------------------------------------------------
 // A new finding file validate_finding writes. Its id is a pure function of the
-// record it reads (site and record key), the file is only ever created, never
-// replaced, and the caller's meta is written exactly as given.
+// record it reads (site and record key; for a dead end, the search), the file
+// is only ever created, never replaced, and the caller's meta is written
+// exactly as given.
 // ---------------------------------------------------------------------------
 
 public sealed record FindingWriteRequest(string Folder, string Site, string RecordKey, JsonElement Finding)
@@ -26,13 +28,13 @@ public sealed record FindingWriteRequest(string Folder, string Site, string Reco
         request = null;
         if (write.ValueKind != JsonValueKind.Object)
         {
-            error = "write must be an object with folder, site, recordKey and finding.";
+            error = "write must be an object with folder, site, recordKey (none for a dead end) and finding.";
             return false;
         }
         if (!TryReadText(write, "folder", out string folder, out error)
             || !TryReadText(write, "site", out string site, out error)
-            || !TryReadText(write, "recordKey", out string recordKey, out error)
-            || !TryReadFinding(write, out var finding, out error))
+            || !TryReadFinding(write, out var finding, out error)
+            || !TryReadRecordKey(write, finding, out string recordKey, out error))
             return false;
 
         string fullFolder = System.IO.Path.GetFullPath(folder);
@@ -73,7 +75,7 @@ public sealed record FindingWriteRequest(string Folder, string Site, string Reco
         }
     }
 
-    public string AlreadyWritten => $"{Path} already exists: a finding of this record is already written, and is never replaced.";
+    public string AlreadyWritten => $"{Path} already exists: a finding of this record, or a dead end of this search, is already written, and is never replaced.";
 
     JsonObject WithId(JsonObject draft)
     {
@@ -85,6 +87,19 @@ public sealed record FindingWriteRequest(string Folder, string Site, string Reco
             ordered[key] = value;
         }
         return ordered;
+    }
+
+    // A dead end reads no record: its key is the search, computed so the same search is never written twice.
+    static bool TryReadRecordKey(JsonElement write, JsonElement finding, out string recordKey, out string? error)
+    {
+        var draft = finding.TryGetProperty("draft", out var given) ? given : default;
+        if (!DraftFindingReader.IsDeadEnd(draft)) return TryReadText(write, "recordKey", out recordKey, out error);
+
+        recordKey = DeadEndKey.Of(draft);
+        error = write.TryGetProperty("recordKey", out _)
+            ? "write.recordKey is computed for a dead end, from its source.name, search.query and search.filters; leave it out."
+            : null;
+        return error is null;
     }
 
     static bool TryReadText(JsonElement write, string field, out string value, out string? error)

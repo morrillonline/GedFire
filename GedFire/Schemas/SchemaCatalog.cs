@@ -45,17 +45,17 @@ public static class SchemaCatalog
     public const string DraftReportName = "draft-report";
     public const string CorrelationName = "correlation";
 
-    public static readonly PublishedSchema Finding = new(FindingName, "5.1", "GedFire finding", () => Parse(FindingSchemas.FindingJson));
+    public static readonly PublishedSchema Finding = new(FindingName, "5.2", "GedFire finding", () => Parse(FindingSchemas.FindingJson));
     public static readonly PublishedSchema Record = new(RecordName, "1.4", "GedFire record", () => Parse(FindingSchemas.RecordJson));
     public static readonly PublishedSchema Argument = new(ArgumentName, "1.2", "GedFire identity argument", () => Parse(FindingSchemas.ArgumentJson));
-    public static readonly PublishedSchema FindingFile = new(FindingFileName, "5.2", "GedFire finding file", FindingFileBody);
+    public static readonly PublishedSchema FindingFile = new(FindingFileName, "5.3", "GedFire finding file", FindingFileBody);
     public static readonly PublishedSchema Correlation = new(CorrelationName, "1.1", "GedFire correlation edit", CorrelationSchemas.Correlation);
 
     // The changeset schema's version is the contract version.
     public static readonly PublishedSchema Changeset = new(ChangesetName, ChangesetDialect.SchemaVersion, "GedFire changeset", ChangesetSchemas.Changeset);
     public static readonly PublishedSchema Cards = new(CardsName, "1.1", "GedFire cards file", ChangesetSchemas.Cards);
     public static readonly PublishedSchema ChangesetReport = new(ChangesetReportName, "2.3", "GedFire validate_changeset and apply_changeset report", ChangesetSchemas.ChangesetReport);
-    public static readonly PublishedSchema DraftReport = new(DraftReportName, "4.10", "GedFire draft_changeset report", ChangesetSchemas.DraftReport);
+    public static readonly PublishedSchema DraftReport = new(DraftReportName, "4.11", "GedFire draft_changeset report", ChangesetSchemas.DraftReport);
 
     public static readonly IReadOnlyList<PublishedSchema> All =
         [Finding, FindingFile, Record, Argument, Changeset, Cards, ChangesetReport, DraftReport, Correlation];
@@ -83,7 +83,11 @@ public static class SchemaCatalog
               },
               "allOf": [
                 { "if": { "properties": { "verdict": { "const": "match" } }, "required": ["verdict"] }, "then": { "required": ["argument"], "properties": { "argument": { "type": "object" } } } },
-                { "if": { "properties": { "verdict": { "const": "unmatched" } }, "required": ["verdict"] }, "then": { "properties": { "argument": { "type": "null" } } } }
+                { "if": { "properties": { "verdict": { "const": "unmatched" } }, "required": ["verdict"] }, "then": { "properties": { "argument": { "type": "null" } } } },
+                {
+                  "if": { "properties": { "draft": { "type": "object", "properties": { "purpose": { "const": "dead-end" } }, "required": ["purpose"] } }, "required": ["draft"] },
+                  "then": { "not": { "anyOf": [{ "required": ["verdict"] }, { "required": ["argument"] }, { "required": ["draftGaps"] }, { "required": ["record"] }] } }
+                }
               ],
               "$defs": {}
             }

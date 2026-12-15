@@ -50,7 +50,13 @@ public sealed class ValidateFindingTool
         "without draft.id; its id is \"F-\" and the first 12 hex digits of sha1(site + \"|\" + recordKey), and it is checked as " +
         "findingPaths would check <folder>/<id>.json, then written there only when valid (open draftGaps do not stop it). " +
         "An existing file of that id refuses the call. meta is written exactly as given. The result gives the finding's id " +
-        "and the path written.";
+        "and the path written. A dead end (draft.purpose \"dead-end\") records a search that found nothing: its draft holds " +
+        "exactly id, purpose, target (xref, card), source (name, class, information, locator, accessed), extract (the results " +
+        "page's own words) and search {query, filters, hits, coverage {place, from, to}, spellings}; facts, relations, people, " +
+        "existingPeople and notes are refused, even empty, as are verdict, argument, draftGaps and record beside it. A valid dead " +
+        "end is valid but never readyToDraft. Its write takes no recordKey: the key is \"dead-end|\" + source.name + \"|\" + query " +
+        "+ \"|\" + the filters sorted and joined by \";\", each part trimmed, its runs of spaces made one and lower-cased, so the " +
+        "same search written again is refused.";
 
     public static readonly string InputSchemaJson = SchemaComposer.Compose("""
         {
@@ -70,10 +76,10 @@ public sealed class ValidateFindingTool
               "properties": {
                 "folder": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "An existing folder to write <id>.json into." },
                 "site": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The site the record was found on." },
-                "recordKey": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The record's key on that site. draft.id is \"F-\" and the first 12 hex digits of sha1(site + \"|\" + recordKey)." },
+                "recordKey": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The record's key on that site. draft.id is \"F-\" and the first 12 hex digits of sha1(site + \"|\" + recordKey). Required, except for a dead end (draft.purpose \"dead-end\"), whose key GedFire computes from its search and which refuses one." },
                 "finding": { "type": "object", "description": "A finding file (describe_schemas finding-file) without draft.id; its meta is written exactly as given." }
               },
-              "required": ["folder", "site", "recordKey", "finding"]
+              "required": ["folder", "site", "finding"]
             },
             "findings": {
               "type": "array",

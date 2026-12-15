@@ -292,7 +292,8 @@ judge the placeholder and reports it as unlinked.
 people), `studySurnames`, `surveyYears` and `maxCandidates` (default 20). It
 writes the edit to `outPath` (refused when the file exists, unless
 `overwrite`). It never writes a finding or the GEDCOM, so it runs under
-`--read-only`. A finding that already has a `verdict` is skipped and listed.
+`--read-only`. A finding that already has a `verdict`, or is a
+[dead end](#dead-ends), is skipped and listed.
 For each other finding it runs `match_record` on the record and drafts:
 
 - **Bindings.** Each new person is bound to its record person's confident
@@ -631,7 +632,7 @@ existing folder, writes one changeset per person in one call instead:
 - A finding that is not ready (`validate_finding`'s `readyToDraft` is false:
   `draftGaps`, no draft, or an error) is set aside as an open decision naming
   it and why, and the rest are drafted. A finding ruled `unmatched` is left
-  out, as before.
+  out, as before, and a [dead end](#dead-ends) is a `dead-end` decision.
 - A finding with `purpose: "biography"` that no note cites yet is an open
   decision, `biography owed`, not a refusal. Its facts are drafted without the
   biography, and `briefs` gives, for each such person, what the biography
@@ -690,7 +691,9 @@ these top-level keys:
 as `persons`, `correlation` or `status`) is refused, naming the key. So is a
 `draft.id` that differs from the file name. `draft_changeset`, `match_record`
 and `validate_finding` all refuse such a file. A file with no `draft` reports
-"has no draft"; GedFire reads nothing of the caller's to explain why.
+"has no draft"; GedFire reads nothing of the caller's to explain why. A
+[dead end](#dead-ends), a search that found nothing, takes no `verdict`,
+`argument`, `draftGaps` or `record`.
 
 `validate_finding` checks finding files (`findingPaths`), or draft entries
 (`findings` or `inputPath`), without drafting. It never modifies the GEDCOM,
@@ -808,6 +811,49 @@ as given.
 }
 ```
 
+A dead end takes no `recordKey`; giving one refuses the call. Its key is
+computed from the search: `dead-end|` + `source.name` + `|` + `search.query` +
+`|` + `search.filters` sorted and joined by `;`, each part trimmed, with runs
+of spaces made one and letters in lower case. The same search written again,
+however it is spaced or its filters ordered, gets the same id and is refused.
+
+#### Dead ends
+
+A dead end is a finding file that records a search that found nothing, so the
+search is never repeated and a reviewer can weigh the negative evidence. Its
+`draft.purpose` is `"dead-end"`. A dead end never reaches the tree, a family
+page, a biography or any Register-style document, and never earns card points.
+
+Its `draft` holds exactly `id`, `purpose`, `target` (`xref`, and `card` when
+given), `source` (`name`, `class`, `information`, `locator` (the search's URL
+or the collection's place), and `accessed`), `extract` (the results page's own
+words: "No results", or each result row read and why it is not the person) and
+`search`:
+
+| key | type | rule |
+| --- | --- | --- |
+| `query` | string | The search as typed. Must not be empty. |
+| `filters` | string[] | Each filter as set, such as `"place:Larkspur, Fictional County"`. Can be empty. |
+| `hits` | integer | The results the search returned, 0 or more. |
+| `coverage` | object | `{ "place": string, "from": year, "to": year }`, with `from` no later than `to`. |
+| `spellings` | string[] | Every spelling of the name searched. At least one. |
+
+`facts`, `relations`, `people`, `existingPeople` and `notes` are refused, even
+when empty, and so are `verdict`, `argument`, `draftGaps` and `record` beside
+the draft. `validate_finding` reports a valid dead end as `valid: true` and
+`readyToDraft: false`.
+
+- `draft_changeset` drafts nothing from a dead end. It adds one `dead-end`
+  decision naming it, and the changeset is byte-identical to the one drafted
+  without it. A fact, relation or note whose `cites` name a dead end is
+  refused, naming the dead end's id. Dead ends alone are refused: there is
+  nothing to draft.
+- No points preview counts a dead end.
+- `draft_correlation` skips and lists a dead end, and `correlate_finding`
+  refuses an entry for one.
+- `draft_package` shows dead ends to the reviewer through `deadEndPaths`. See
+  [Drafting a package](#drafting-a-package).
+
 ### Schemas and versions
 
 `gedfire schema <name> [--out <file>]` prints a standalone JSON Schema (draft
@@ -827,7 +873,7 @@ that hold these shapes are built from the same definitions.
   the major version and with it the `$id`.
 - Release notes name every schema version change.
 
-Current versions: `finding` 5.1 (an optional `purpose`, whose one value `biography` declares that a biography note entry cites
+Current versions: `finding` 5.2 (`purpose` takes `dead-end`, a search that found nothing, with its `search`, request G81; 5.1: an optional `purpose`, whose one value `biography` declares that a biography note entry cites
 the finding, request G61; 5.0, breaking: a finding holds no `notes`; a biography is given as `draft_changeset` note entries
 that cite the findings, request G55; 4.6: an exclusion's `contradiction.field` may also be `recordPerson`, `recordDeathYear`, `aliveAfter`, `minAge` or `estimatedBirth`, request G51; 4.5: an argument's anchor may be a classed object, an
 exclusion takes `contradiction`, and an argument must give an anchor, a survey, and for
@@ -841,8 +887,8 @@ let a fact take `cites` and a cite name a
 finding of any target; 3.2 let a parent relation take `notDuplicateOf`;
 3.1 let a note `withdraw` the note its `match` names; 3.0 required `cites` on
 a biography note; 2.0
-tightened date, tag, excerpt, grade and sex rules), `finding-file` 5.2 (an optional `verdict`, `match` with an `argument` or
-`unmatched` without one, request G70; embeds `finding` 5.1 and `record` 1.4; 2.0 refused unknown keys and a mismatched `draft.id`),
+tightened date, tag, excerpt, grade and sex rules), `finding-file` 5.3 (a dead end takes no `verdict`, `argument`, `draftGaps` or `record`, request G81; embeds `finding` 5.2; 5.2: an optional `verdict`, `match` with an `argument` or
+`unmatched` without one, request G70; embedded `finding` 5.1 and `record` 1.4; 2.0 refused unknown keys and a mismatched `draft.id`),
 `record` 1.4 (a person takes `placeholder`, the draft's new person who stands for them, request G69; 1.3: a person takes `deceased` and `minAge`, and `deathYear` is scored, request G51; 1.2 documents `match_record`'s `weak` verdict; 1.1 added optional
 `persons[].xref`), `correlation` 1.1 (an entry takes `reason`, `source`, `extract` and `argumentEdits`, a fact edit also its grades and values, and a match may keep the argument the finding holds, request G77; 1.0: requests G69 and G70), `argument` 1.2 (as `finding` 4.6), `changeset` 4.9 (a findings-table entry takes `grades`, each text of its extract the changeset cites with its one QUAY, and a claim takes its `excerpt`, request G71; 4.8: `fact` on `deleteNote`, which names the fact that holds the note, such as a note on the `NAME`, request G64; 4.7: `text` on `deleteCitation`, which selects the one citation of the source that holds that `DATA.TEXT`, request G60; 4.6: `after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
 anchors and an exclusion's `contradiction`; 4.1: a citation takes `findings`, the ids
@@ -870,7 +916,7 @@ legacy shape, including the `schemaVersion` key; 1.1 let `createOrUpdateParent` 
 `deleteCitationPagePart` ops, request G59; 2.2: `stripOnly`, `strippedCitations` and `strippedCharacters`
 for a changeset made only of `deleteCitationText` ops, request G57; 2.1: a `closed` or `notClosed` entry of `pointsPreview`
 repeats the card's `family`; 2.0 dropped `warnings`) and
-`draft-report` 4.10 (`changesets` and `briefs`, requests G74 and G75; 4.9 embedded `changeset` 4.9; 4.8 embedded `changeset` 4.8; 4.7 embedded `changeset` 4.7 and added the `also-prints` decision kind, request G60; 4.6 embedded `changeset` 4.6; 4.5 embedded `changeset` 4.5; 4.4: the `merged-citation` decision kind is no
+`draft-report` 4.11 (the `dead-end` decision kind, request G81; 4.10: `changesets` and `briefs`, requests G74 and G75; 4.9 embedded `changeset` 4.9; 4.8 embedded `changeset` 4.8; 4.7 embedded `changeset` 4.7 and added the `also-prints` decision kind, request G60; 4.6 embedded `changeset` 4.6; 4.5 embedded `changeset` 4.5; 4.4: the `merged-citation` decision kind is no
 longer emitted; 3.0 dropped the `verification-note`
 decision kind). A schema
 document states structure only. `validate_finding` is the full check. In its default
@@ -1351,6 +1397,9 @@ Call `draft_package` with:
   as a father and son both named John: `[["@NewI_a@", "@NewI_b@"]]`.
 - Optional `replaces`: `{proposalPath, changesetPaths}`, the denied proposal
   this one is a fix pass of and its changeset files in its order.
+- Optional `deadEndPaths`: [dead end](#dead-ends) files, the searches that
+  found nothing, to show the reviewer. A path that is not a valid dead end
+  refuses the call.
 
 The tool writes `<folder>/<proposal>.md` and reports its path and changesets.
 It validates changesets against the bound document and fails on invalid input.
@@ -1404,7 +1453,11 @@ is reviewed is what is applied. Each numbered changeset section holds:
 
 Then **Records** lists every record the proposal cites once, as `R1`, `R2` …
 in the order first cited, with its source, classes, claims, grades and
-verbatim extract, and an empty **Adjudication** awaits the reviewer's ruling,
+verbatim extract. With `deadEndPaths`, **Searches that found nothing** follows,
+one entry per dead end: its id, source, query, filters, hits, coverage,
+spellings, accessed date and the results page's words. No changeset section
+names a dead end, and without `deadEndPaths` the section is absent. Last, an
+empty **Adjudication** awaits the reviewer's ruling,
 one line per changeset: `- **approve 1**` or `- **deny 2** why`.
 
 With `replaces`, the proposal is a fix pass. Each changeset is paired with the

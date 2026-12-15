@@ -80,7 +80,29 @@ public static class FindingSchemas
           "additionalProperties": false,
           "properties": {
             "id": { "type": "string", "description": "The finding's identifier, echoed in decisions." },
-            "purpose": { "type": "string", "enum": ["biography"], "description": "How the finding will be used. biography: its record is cited by a biography note entry (draft_changeset notes or notesPath), not only drafted as facts, so it is valid with no facts or relations; it may still carry them. draft_changeset refuses it when no note entry of the draft cites it." },
+            "purpose": { "type": "string", "enum": ["biography", "dead-end"], "description": "How the finding will be used. biography: its record is cited by a biography note entry (draft_changeset notes or notesPath), not only drafted as facts, so it is valid with no facts or relations; it may still carry them. draft_changeset refuses it when no note entry of the draft cites it. dead-end: a search that found nothing, kept for the reviewer: it holds search and no facts, relations, people, existingPeople or argument, is never drafted, cited, correlated or scored, and draft_package lists it under deadEndPaths." },
+            "search": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "A dead end's search, as it was run; only with purpose dead-end.",
+              "properties": {
+                "query": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The search as typed." },
+                "filters": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" }, "description": "Each filter as set, e.g. \"place:Larkspur, Fictional County\"; empty when none was." },
+                "hits": { "type": "integer", "minimum": 0, "description": "The results the search returned." },
+                "coverage": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "place": { "type": "string", "minLength": 1, "pattern": "\\S" },
+                    "from": { "type": "integer", "minimum": 1, "maximum": 9999, "description": "The first year searched." },
+                    "to": { "type": "integer", "minimum": 1, "maximum": 9999, "description": "The last year searched, not before from." }
+                  },
+                  "required": ["place", "from", "to"]
+                },
+                "spellings": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "pattern": "\\S" }, "description": "Every spelling of the name searched." }
+              },
+              "required": ["query", "filters", "hits", "coverage", "spellings"]
+            },
             "extract": { "type": "string", "description": "The verbatim extract of the record: the reviewer's evidence, kept in the changeset's findings table and read by check_plausibility. A drafted citation quotes none of it; it gives the source, page, grade and commentary." },
             "source": {
               "type": "object",
@@ -228,7 +250,14 @@ public static class FindingSchemas
               }
             }
           },
-          "required": ["id", "extract", "source", "target"]
+          "required": ["id", "extract", "source", "target"],
+          "if": { "properties": { "purpose": { "const": "dead-end" } }, "required": ["purpose"] },
+          "then": {
+            "required": ["search"],
+            "properties": { "source": { "required": ["locator", "accessed"], "not": { "anyOf": [{ "required": ["ref"] }, { "required": ["author"] }, { "required": ["url"] }] } }, "target": { "not": { "required": ["name"] } } },
+            "not": { "anyOf": [{ "required": ["facts"] }, { "required": ["relations"] }, { "required": ["people"] }, { "required": ["existingPeople"] }, { "required": ["argument"] }] }
+          },
+          "else": { "not": { "required": ["search"] } }
         }
         """;
 

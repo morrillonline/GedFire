@@ -77,7 +77,7 @@ sealed class PersonChangesetDrafter(DocumentSession session, ChangesetPolicy? po
         var lookup = new ModelDraftLookup(snapshot.Model);
         var citable = candidates.Citable.Concat(notes.Cited).DistinctBy(f => f.Id).ToList();
         var owed = OwedBiographies.Of(candidates.Ready, notes.Notes);
-        var decisions = candidates.NotReadyDecisions.ToList();
+        var decisions = candidates.NotReadyDecisions.Concat(candidates.DeadEndDecisions).ToList();
         var planned = Plan(candidates, notes.Notes, citable, owed, lookup, folder, decisions);
         if (check is not null) decisions.AddRange(UnplacedCards(check, planned));
 

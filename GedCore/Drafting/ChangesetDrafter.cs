@@ -45,7 +45,8 @@ public sealed class ChangesetDrafter(IDraftLookup lookup, ChangesetPolicy? polic
 
     /// <summary>
     /// Compiles <paramref name="findings"/> into a changeset, one item per target and card, and <paramref name="notes"/> into the
-    /// item of the person they are on: the Biography card's item, else any item of that person, else an item of their own.
+    /// item of the person they are on: the Biography card's item, else any item of that person, else an item of their own. A dead end
+    /// among the findings drafts nothing and is reported as a dead-end decision.
     /// </summary>
     /// <param name="cited">
     /// Findings a note or fact may cite, whatever their target, that are not drafted: each lends a citation of its record, and
@@ -63,6 +64,8 @@ public sealed class ChangesetDrafter(IDraftLookup lookup, ChangesetPolicy? polic
         var decisions = new List<DraftDecision>();
         var citable = new CitableFindings(findings, cited ?? []);
         var errors = DraftChecks.Check(findings, notes, lookup, citable).ToList();
+        if (errors.Count == 0 && findings.Count > 0 && findings.All(f => f.IsDeadEnd) && notes is not { Count: > 0 } && media is not { Count: > 0 })
+            errors.Add("every finding is a dead end, a search that found nothing, so there is nothing to draft.");
         if (errors.Count > 0) return new DraftResult(null, decisions, errors);
         notes ??= [];
         var grades = GradedTexts.Of(findings, notes, citable).Where(g => g.Drafted).ToLookup(g => g.Finding);
@@ -104,6 +107,7 @@ public sealed class ChangesetDrafter(IDraftLookup lookup, ChangesetPolicy? polic
 
         errors.AddRange(RelativeDuplicates(changeset));
         if (policy is not null) errors.AddRange(policy.Check(changeset.ToJsonString(), document: lookup));
+        decisions.AddRange(findings.Where(f => f.IsDeadEnd).Select(DraftDecision.DeadEnd));
         return new DraftResult(changeset, decisions, errors);
     }
 

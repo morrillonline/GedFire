@@ -48,6 +48,53 @@ public class DraftFindingReaderTests
             Assert.Single(errors));
     }
 
+    static string DeadEnd(Func<string, string>? change = null)
+    {
+        using var file = JsonDocument.Parse(DeadEndFixture.File());
+        return (change ?? (s => s))(file.RootElement.GetProperty("draft").GetRawText());
+    }
+
+    [Fact]
+    public void ADeadEnd_IsReadWithItsSearch_AndAssertsNothing()
+    {
+        var (findings, errors) = Read($"[{DeadEnd()}]");
+
+        Assert.Empty(errors);
+        var deadEnd = Assert.Single(findings);
+        Assert.True(deadEnd.IsDeadEnd);
+        Assert.False(deadEnd.HasClaims);
+        Assert.Equal(new DraftCoverage("Larkspur, Fictional County", 1840, 1850), deadEnd.Search!.Coverage);
+        Assert.Equal(["Quillfeather", "Quilfeather"], deadEnd.Search.Spellings);
+    }
+
+    [Theory]
+    [InlineData("facts")]
+    [InlineData("relations")]
+    [InlineData("people")]
+    [InlineData("existingPeople")]
+    public void ADeadEnd_RefusesAClaimList_EvenEmpty(string list)
+    {
+        var (findings, errors) = Read($"[{DeadEnd(s => s.Replace("\"purpose\"", $"\"{list}\": [], \"purpose\""))}]");
+
+        Assert.Empty(findings);
+        Assert.Equal($"findings[0].{list} does not belong in a dead end: a search that found nothing asserts nothing, not even an empty {list}.", Assert.Single(errors));
+    }
+
+    [Theory]
+    [InlineData("\"from\": 1840, \"to\": 1850", "\"from\": 1851, \"to\": 1850", "findings[0].search.coverage.from 1851 is after to 1850.")]
+    [InlineData("\"spellings\": [\"Quillfeather\", \"Quilfeather\"]", "\"spellings\": []", "findings[0].search.spellings must list every spelling of the name searched, at least one.")]
+    [InlineData("\"hits\": 0", "\"hits\": -1", "findings[0].search.hits is required: an integer, the results the search returned, 0 or more.")]
+    [InlineData("\"filters\": [\"place:Larkspur, Fictional County\", \"years:1840-1850\"],", "", "findings[0].search.filters is required: each filter as set, or an empty array when none was.")]
+    [InlineData(", \"accessed\": \"15 Dec 2026\"", "", "findings[0].source.accessed is required.")]
+    [InlineData("\"card\": \"enrich-birth\"", "\"card\": \"enrich-birth\", \"name\": \"Ezra\"", "findings[0].target.name is not a recognized field; accepted fields: xref, card.")]
+    public void ADeadEndsSearch_IsReadStrictly(string from, string to, string error)
+    {
+        var (findings, errors) = Read($"[{DeadEnd(s => s.Replace(from, to))}]");
+
+        Assert.Empty(findings);
+        Assert.Equal(error, Assert.Single(errors));
+    }
+
     [Theory]
     [InlineData("1840-06-01")]
     [InlineData("sometime in June")]

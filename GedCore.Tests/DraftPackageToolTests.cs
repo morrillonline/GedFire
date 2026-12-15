@@ -106,6 +106,59 @@ public class DraftPackageToolTests : IDisposable
         Assert.Contains("R1 (2)", markdown);
     }
 
+    Task<CallToolResult> CallWithDeadEnds(string[] changesets, string[] deadEnds) =>
+        _tool.HandleAsync(
+            new DraftPackageArguments(Json(changesets), Json(_out), Json("W67-test"), default) { DeadEndPaths = Json(deadEnds) }, CancellationToken.None);
+
+    [Fact]
+    public async Task DeadEnds_AreListedAfterTheRecordsAndBeforeTheAdjudication_AndInNoChangeset()
+    {
+        string a = await Drafted("a.changes.json", Finding("F-1", "@I1@", "DEAT", "26 Mar 2013"));
+        string deadEnd = Write("F-dead.json", DeadEndFixture.File());
+
+        var structured = Structured(await CallWithDeadEnds([a], [deadEnd]));
+
+        Assert.True(structured.GetProperty("success").GetBoolean(), structured.GetRawText());
+        string markdown = File.ReadAllText(structured.GetProperty("proposalPath").GetString()!);
+        int records = markdown.IndexOf("\n## Records", StringComparison.Ordinal);
+        int searches = markdown.IndexOf("\n## Searches that found nothing", StringComparison.Ordinal);
+        int adjudication = markdown.IndexOf("\n## Adjudication", StringComparison.Ordinal);
+        Assert.True(records < searches && searches < adjudication, markdown);
+        string section = markdown[searches..adjudication];
+        Assert.Contains("### F-dead", section);
+        Assert.Contains("- Query: Ezra Quillfeather", section);
+        Assert.Contains("- Filters: place:Larkspur, Fictional County; years:1840-1850", section);
+        Assert.Contains("- Hits: 0", section);
+        Assert.Contains("- Coverage: Larkspur, Fictional County, 1840–1850", section);
+        Assert.Contains("- Spellings: Quillfeather, Quilfeather", section);
+        Assert.Contains("- Accessed: 15 Dec 2026", section);
+        Assert.Contains("> No results for Quillfeather, Larkspur, 1840-1850.", section);
+        Assert.DoesNotContain("F-dead", markdown[..searches]);
+    }
+
+    [Fact]
+    public async Task WithoutDeadEnds_TheProposalHasNoSearchesSection()
+    {
+        string a = await Drafted("a.changes.json", Finding("F-1", "@I1@", "DEAT", "26 Mar 2013"));
+
+        var structured = Structured(await Call([a]));
+
+        Assert.DoesNotContain("## Searches that found nothing", File.ReadAllText(structured.GetProperty("proposalPath").GetString()!));
+    }
+
+    [Fact]
+    public async Task ADeadEndPathThatIsNotADeadEnd_IsRefused_AndNothingIsWritten()
+    {
+        string a = await Drafted("a.changes.json", Finding("F-1", "@I1@", "DEAT", "26 Mar 2013"));
+        string finding = Write("F-100.json", FindingFixtures.Read("F-100.json"));
+
+        var result = await CallWithDeadEnds([a], [finding]);
+
+        Assert.True(result.IsError);
+        Assert.Contains("deadEndPaths[0]", Text(result));
+        Assert.Empty(Directory.GetFiles(_out));
+    }
+
     [Fact]
     public async Task TheArgumentACorrelatedFindingCarries_ReachesTheProposalFromTheChangesetAlone()
     {
@@ -319,12 +372,12 @@ public class DraftPackageToolTests : IDisposable
     }
 
     [Fact]
-    public void TheInputSchema_TakesChangesetsNotFindings()
+    public void TheInputSchema_TakesChangesetsNotFindings_ExceptDeadEndsToShow()
     {
         using var schema = JsonDocument.Parse(DraftPackageTool.InputSchemaJson);
 
         string[] properties = [.. schema.RootElement.GetProperty("properties").EnumerateObject().Select(p => p.Name)];
-        Assert.Equal(["changesetPaths", "folder", "proposal", "overwrite", "sameNamePeople", "replaces"], properties);
+        Assert.Equal(["changesetPaths", "folder", "proposal", "overwrite", "sameNamePeople", "replaces", "deadEndPaths"], properties);
     }
 
     [Fact]
