@@ -41,21 +41,70 @@ public class CorrelationEditReaderTests
             """);
 
         Assert.Empty(entries);
-        Assert.Contains("entries[0].status is not a recognized field; accepted fields: id, draft, todos, verdict, argument, target, factEdits, facts, relations, bind, rename, drop, people, notDuplicateOf, settleGaps, openGaps.", errors);
+        Assert.Contains($"entries[0].status is not a recognized field; accepted fields: {string.Join(", ", CorrelationEditReader.MatchKeys)}.", errors);
         Assert.Contains("entries[0].bind[\"@NewI_a@\"] must name a tree xref, not \"@NewI_b@\".", errors);
-        Assert.Contains("entries[1].drop: an unmatched entry takes only id, draft, todos, verdict; it drafts nothing.", errors);
+        Assert.Contains("entries[1].drop: an unmatched entry takes only id, draft, todos, verdict, reason; it drafts nothing.", errors);
         Assert.Contains("entries[2] is still marked draft: true; settle its todos, then remove the marker.", errors);
         Assert.Contains("entries[2].factEdits[\"one\"]: the key must be an index into draft.facts.", errors);
         Assert.Contains("entries[2].factEdits[\"one\"].citeOnly must be true, false or null.", errors);
     }
 
     [Fact]
-    public void AMatchWithoutAnArgument_OrWithAnArgumentItsReaderRefuses_IsAFault()
+    public void AMatchWithoutAnArgument_KeepsTheOneTheFindingHolds_AndAnArgumentItsReaderRefuses_IsAFault()
     {
         var (_, errors) = Read("""{ "entries": [ { "id": "F-1", "verdict": "match" }, { "id": "F-2", "verdict": "match", "argument": { "identity": "x" } } ] }""");
 
-        Assert.Contains("entries[0].argument is required: a match carries its identity argument.", errors);
+        Assert.DoesNotContain(errors, e => e.StartsWith("entries[0]"));
         Assert.Contains(errors, e => e.StartsWith("entries[1].argument.anchors must list at least one anchor"));
+    }
+
+    [Fact]
+    public void ACorrection_IsReadWithItsGradesSourceExtractArgumentEditsAndReason()
+    {
+        var (entries, errors) = Read("""
+            { "entries": [ { "id": "F-1", "verdict": "match", "reason": "The image shows 1799.",
+              "factEdits": { "0": { "quay": 2, "class": "derivative", "information": null, "excerpt": "born 1799", "date": "1799", "place": null, "value": "yeoman", "record": "@I2@" } },
+              "source": { "class": "image copy", "locator": "p. 4", "accessed": null, "ref": "@S1@" },
+              "extract": "Born 1799 at Larkspur.",
+              "argumentEdits": { "anchors": { "0": { "class": "A1", "text": "The record names his wife." }, "1": null }, "addAnchors": [ "Born at Larkspur." ],
+                                 "exclusions": { "0": null }, "addExclusions": [ { "xref": "@I9@", "fact": "died in 1790" } ],
+                                 "identity": "Surveyed again.", "cautions": null, "difficulty": "high" } } ] }
+            """);
+
+        Assert.Empty(errors);
+        var entry = Assert.Single(entries);
+        Assert.Equal("The image shows 1799.", entry.Reason);
+        Assert.Equal(2, Assert.Single(entry.FactEdits).Changes["quay"]!.GetValue<int>());
+        Assert.Equal("image copy", entry.Source!["class"]!.GetValue<string>());
+        Assert.Equal("Born 1799 at Larkspur.", entry.Extract);
+        Assert.Equal([0, 1], entry.ArgumentEdits!.Anchors.Select(a => a.Index));
+        Assert.Null(entry.ArgumentEdits.Anchors[1].Value);
+        Assert.Single(entry.ArgumentEdits.AddExclusions);
+        Assert.Equal(["identity", "cautions", "difficulty"], entry.ArgumentEdits.Fields.Select(f => f.Key));
+    }
+
+    [Fact]
+    public void ACorrectionsFaults_AreNamedByPath()
+    {
+        var (entries, errors) = Read($$"""
+            { "entries": [ { "id": "F-1", "verdict": "match", "reason": "two\nlines", "argument": {{Argument}},
+              "factEdits": { "0": { "quay": 4, "record": null, "class": "copy" } },
+              "source": { "name": null, "author": "A. Writer" },
+              "argumentEdits": { "anchors": { "first": "x", "0": { "class": "A9", "text": "x" } }, "addExclusions": [ { "name": "No xref" } ], "identity": null } } ] }
+            """);
+
+        Assert.Empty(entries);
+        Assert.Contains("entries[0].reason must be one line of text, with no line break.", errors);
+        Assert.Contains("entries[0].factEdits[\"0\"].quay must be an integer from 0 to 3, or null to remove it.", errors);
+        Assert.Contains("entries[0].factEdits[\"0\"].record must be an xref such as \"@I1@\"; it cannot be removed.", errors);
+        Assert.Contains(errors, e => e.StartsWith("entries[0].factEdits[\"0\"].class must be one of original, image copy"));
+        Assert.Contains("entries[0].source.name must be a non-blank string; it cannot be removed.", errors);
+        Assert.Contains(errors, e => e.StartsWith("entries[0].source.author is not a recognized field; accepted fields: class, information, locator, accessed, name, ref"));
+        Assert.Contains("entries[0].argumentEdits.anchors[\"first\"]: the key must be an index into argument.anchors.", errors);
+        Assert.Contains("entries[0].argumentEdits.anchors[\"0\"].class must be one of A1, A2, A3, A4.", errors);
+        Assert.Contains("entries[0].argumentEdits.addExclusions[0].xref is required.", errors);
+        Assert.Contains("entries[0].argumentEdits.identity must be one line saying how the identity was resolved; it cannot be removed.", errors);
+        Assert.Contains(errors, e => e.StartsWith("entries[0]: give argument, which restates the whole argument, or argumentEdits"));
     }
 
     [Fact]

@@ -35,4 +35,8 @@ public static class GedNamePayload
         string surname = (slash2 >= 0 ? rest[..slash2] : rest).Trim();
         return (givenMiddle, surname);
     }
+
+    /// <summary>The name as prose writes it: the surname's slashes dropped and runs of spaces closed up.</summary>
+    public static string Plain(string? rawName) =>
+        string.Join(' ', (rawName ?? "").Replace('/', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries));
 }

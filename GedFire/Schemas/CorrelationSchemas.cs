@@ -15,7 +15,7 @@ public static class CorrelationSchemas
         {
           "type": "object",
           "additionalProperties": false,
-          "description": "What correlation decided for one finding. A match carries its argument and the changes to the finding's draft; an unmatched entry takes only id and verdict. correlate_finding refuses an entry still marked draft.",
+          "description": "What correlation decided for one finding. A match carries its argument and the changes to the finding's draft; an unmatched entry takes only id, verdict and reason. correlate_finding refuses an entry still marked draft. The same entry corrects a finding after review: source, extract, factEdits and argumentEdits change what the finding holds, and reason says why.",
           "properties": {
             "id": { "type": "string", "minLength": 1, "description": "The finding's draft.id, which names its file (<id>.json)." },
             "draft": { "type": "boolean", "description": "true on an entry draft_correlation proposed and the agent has not finished; correlate_finding refuses it. Remove it, or set it false, once every to-do is settled." },
@@ -30,8 +30,39 @@ public static class CorrelationSchemas
               }
             },
             "verdict": { "type": "string", "enum": ["match", "unmatched"], "description": "match: the record is about draft.target. unmatched: it is about nobody in the tree, and nothing is drafted from it." },
-            "argument": { "type": "object", "description": "A match's identity argument (describe_schemas argument), written to the finding." },
+            "reason": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$", "description": "Why the edit is made, one line. correlate_finding returns it with the finding for the caller's log and never writes it." },
+            "argument": { "type": "object", "description": "A match's identity argument (describe_schemas argument), written to the finding. Required unless the finding already holds one, which is then kept." },
+            "argumentEdits": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": false,
+              "description": "Changes to single parts of the argument the finding holds, in place of restating it in argument; never with argument. The edited argument is held to the argument's own rules.",
+              "properties": {
+                "anchors": { "type": "object", "description": "Anchors by their index as read: an anchor replaces that one, null removes it.", "propertyNames": { "pattern": "^(0|[1-9][0-9]*)$" }, "additionalProperties": {} },
+                "addAnchors": { "type": "array", "minItems": 1, "description": "Anchors added after the others; one the argument holds is not added twice.", "items": {} },
+                "exclusions": { "type": "object", "description": "Exclusions by their index as read: an exclusion replaces that one, null removes it.", "propertyNames": { "pattern": "^(0|[1-9][0-9]*)$" }, "additionalProperties": {} },
+                "addExclusions": { "type": "array", "minItems": 1, "description": "Exclusions added after the others; one the argument holds is not added twice.", "items": {} },
+                "identity": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$", "description": "The survey, rewritten." },
+                "cautions": { "type": ["string", "null"], "minLength": 1, "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$", "description": "The conflicts weighed, rewritten; null removes them." },
+                "difficulty": { "enum": ["low", "medium", "high", null] }
+              }
+            },
             "target": { "type": "string", "pattern": "^@[^@]+@$", "description": "Re-aims draft.target.xref at this tree person; the card stays." },
+            "source": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": false,
+              "description": "Corrections to draft.source, held to the rules validate_finding applies to a source; null removes locator, accessed or ref.",
+              "properties": {
+                "class": { "type": "string", "enum": ["original", "image copy", "derivative", "authored", "user-contributed"] },
+                "information": { "type": "string", "enum": ["primary", "secondary", "undetermined"] },
+                "locator": { "type": ["string", "null"], "minLength": 1 },
+                "accessed": { "type": ["string", "null"], "minLength": 1 },
+                "name": { "type": "string", "minLength": 1 },
+                "ref": { "type": ["string", "null"], "pattern": "^@[^@]+@$" }
+              }
+            },
+            "extract": { "type": "string", "minLength": 1, "description": "The extract with text added. It must hold every part of the extract the finding holds, the runs between ellipses (…), word for word, so a correction never drops evidence." },
             "factEdits": {
               "type": "object",
               "description": "Changes to draft.facts, keyed by each fact's index as read; null removes the field.",
@@ -45,7 +76,15 @@ public static class CorrelationSchemas
                   "withdraw": { "type": ["string", "null"], "minLength": 1 },
                   "citeOnly": { "type": ["boolean", "null"] },
                   "replacedCitations": { "enum": ["keep", "drop", null] },
-                  "commentary": { "type": ["string", "null"], "minLength": 1, "pattern": "^[^\\r\\n]*$" }
+                  "commentary": { "type": ["string", "null"], "minLength": 1, "pattern": "^[^\\r\\n]*$" },
+                  "quay": { "type": ["integer", "null"], "minimum": 0, "maximum": 3 },
+                  "class": { "enum": ["original", "image copy", "derivative", "authored", "user-contributed", null] },
+                  "information": { "enum": ["primary", "secondary", "undetermined", null] },
+                  "excerpt": { "type": ["string", "null"], "minLength": 1 },
+                  "date": { "type": ["string", "null"], "minLength": 1 },
+                  "place": { "type": ["string", "null"], "minLength": 1 },
+                  "value": { "type": ["string", "null"], "minLength": 1 },
+                  "record": { "type": "string", "pattern": "^@[^@]+@$" }
                 }
               }
             },
@@ -77,12 +116,9 @@ public static class CorrelationSchemas
             },
             {
               "if": { "properties": { "verdict": { "const": "unmatched" } }, "required": ["verdict"] },
-              "then": { "propertyNames": { "enum": ["id", "draft", "todos", "verdict"] } }
+              "then": { "propertyNames": { "enum": ["id", "draft", "todos", "verdict", "reason"] } }
             },
-            {
-              "if": { "properties": { "verdict": { "const": "match" }, "draft": { "const": false } }, "required": ["verdict"] },
-              "then": { "required": ["argument"] }
-            }
+            { "not": { "required": ["argument", "argumentEdits"] } }
           ]
         }
         """;
@@ -92,10 +128,18 @@ public static class CorrelationSchemas
     {
         var entry = JsonNode.Parse(EntryJson)!.AsObject();
         var finding = JsonNode.Parse(FindingSchemas.FindingJson)!["properties"]!;
+        var argument = JsonNode.Parse(FindingSchemas.ArgumentJson)!["properties"]!;
         var properties = entry["properties"]!;
         properties["facts"]!["items"] = finding["facts"]!["items"]!.DeepClone();
         properties["relations"]!["items"] = finding["relations"]!["items"]!.DeepClone();
         entry["allOf"]![0]!["else"]!["properties"]!["argument"] = JsonNode.Parse(FindingSchemas.ArgumentJson);
+        var edits = properties["argumentEdits"]!["properties"]!;
+        foreach (var (list, added) in new[] { ("anchors", "addAnchors"), ("exclusions", "addExclusions") })
+        {
+            var item = argument[list]!["items"]!;
+            edits[list]!["additionalProperties"] = new JsonObject { ["anyOf"] = new JsonArray(item.DeepClone(), new JsonObject { ["type"] = "null" }) };
+            edits[added]!["items"] = item.DeepClone();
+        }
 
         return new JsonObject
         {

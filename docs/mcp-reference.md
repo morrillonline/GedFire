@@ -343,11 +343,14 @@ stage refuses the whole call and writes nothing:
 1. **The edit is checked** before any finding is read. An unknown key, a
    malformed value, or an entry still marked `draft: true` is a fault, named
    by its path. Facts and relations are held to the finding's own shapes. An
-   `unmatched` entry takes only `id` and `verdict`.
-2. **Each entry is applied** in this order: `factEdits` (keyed by the
-   `draft.facts` index as the file holds it; `null` removes a field), `facts`,
+   `unmatched` entry takes only `id`, `verdict` and `reason`. So is an entry
+   for a finding named in `locked`.
+2. **Each entry is applied** in this order: `source`, `extract`, `factEdits`
+   (keyed by the `draft.facts` index as the file holds it; `null` removes a
+   field), `facts`,
    `target`, `bind`, `rename`, `drop`, `people`, `relations`,
-   `notDuplicateOf`, the gaps, then `argument` and `verdict`. A `bind`
+   `notDuplicateOf`, the gaps, then `argument` (or `argumentEdits`) and
+   `verdict`. A `bind`
    rewrites the placeholder everywhere in the draft, and a bound person no
    relation names joins `existingPeople`. A `drop` removes the person's
    declaration, facts and relations, and any new family left with no
@@ -391,6 +394,44 @@ while its draft carries no commentary, since the family page would print a
 disputed value with no word about the other reading. `reportPath`,
 `overwrite` and `verbose` behave as on the other tools; without `verbose` the
 response leaves out the per-finding list.
+
+#### Correcting a finding after review
+
+Review often sends a finding back: a fact is graded above what its record
+supports, a date is misread, or the identity argument needs an anchor. The
+same entry corrects it, applied with `force: true`:
+
+- **`factEdits`** also sets a fact's `quay`, `class`, `information`,
+  `excerpt`, `date`, `place`, `value` and `record` (by its index as read;
+  `null` removes a field, but never `record`).
+- **`source`** corrects `draft.source`: `class`, `information`, `locator`,
+  `accessed`, `name` and `ref`. `null` removes `locator`, `accessed` or `ref`.
+- **`extract`** corrects the extract only by adding text. The new extract
+  must hold each part of the old one, the runs between ellipses (`…`), word
+  for word, so a correction never drops evidence.
+- **`argumentEdits`** changes single parts of the argument the finding holds,
+  in place of restating it in `argument` (never both): `anchors` and
+  `exclusions` map an index as read to a replacement, or to `null` to remove
+  it; `addAnchors` and `addExclusions` add entries, not twice; `identity`,
+  `cautions` and `difficulty` are rewritten (`null` removes `cautions` or
+  `difficulty`). The edited argument is held to every rule an argument meets.
+  An entry that gives neither keeps the argument the finding holds.
+- **`reason`**, one line on any entry, is returned with its finding in the
+  result for the caller's log, and never written.
+
+A finding whose claims are already in the tree is the record of what was
+applied. GedFire never reads `meta`, so the caller names such findings in
+`locked`, a list of finding ids: an entry for one refuses the call, and
+nothing is written. Every corrected finding is then checked as
+`validate_finding` checks it, so a grade its source cannot support is
+refused.
+
+```json
+{ "entries": [ { "id": "F-300", "verdict": "match",
+  "reason": "The register gives 3 March for the death; 8 March is the burial.",
+  "factEdits": { "0": { "quay": 2, "date": "3 MAR 1860" } },
+  "argumentEdits": { "anchors": { "0": { "class": "A1", "text": "The register names his widow Hannah." } } } } ] }
+```
 
 ### Research briefs
 
@@ -572,6 +613,61 @@ file. A missing `draft` or a non-empty `draftGaps` prevents drafting. A
 finding that names a record the document does not hold, such as an absent
 `target.xref`, is refused by path.
 
+### One changeset per person
+
+`outPath` writes every finding given into one changeset file. `outFolder`, an
+existing folder, writes one changeset per person in one call instead:
+
+- The findings are sorted by `draft.target.xref`, in the order the people
+  first appear. Each person's changeset goes to
+  `<outFolder>/[<outPrefix>.]<xref without its @>.changes.json`; `outPrefix`,
+  such as the proposal's name, lets two packages share a folder. A note joins
+  the changeset of the person it is on, or of the finding that declares the
+  new person it is on.
+- A finding that is not ready (`validate_finding`'s `readyToDraft` is false:
+  `draftGaps`, no draft, or an error) is set aside as an open decision naming
+  it and why, and the rest are drafted. A finding ruled `unmatched` is left
+  out, as before.
+- A finding with `purpose: "biography"` that no note cites yet is an open
+  decision, `biography owed`, not a refusal. Its facts are drafted without the
+  biography, and `briefs` gives, for each such person, what the biography
+  findings record (their id, extract, source and claims) and the text of the
+  notes the tree already holds. Write the life story from the brief; the same
+  call with the notes added owes nothing.
+- `changesets` reports each file: its `number`, `target`, `name`, `path`,
+  `sha256`, `items`, `difficulty` (the highest `argument.difficulty` among its
+  findings, `low` when none states one), `cards` (the findings'
+  `target.card`, each once), its `findings` hashes, and its open `decisions`
+  (`verbose` and the report file list all of them). The top-level `decisions`
+  hold what belongs to no one changeset.
+
+No file is written when one of them already exists, unless `overwrite` is
+true. Media belong to no one person, so they are drafted with `outPath`.
+
+### Checking what is drafted
+
+With `check: true`, each changeset drafted is also validated as
+`validate_changeset` validates it (with `cards` or `cardsPath`, and
+`studySurnames`) and checked as `check_plausibility` checks it (with the
+findings drafted and cited), and its `check` reports `valid`, each error,
+`pointsPreview` when cards were given, and each plausibility diagnostic. With
+`outFolder` each changeset is priced against the cards whose `xref` is its
+person; a card for the person of no changeset is an open decision. `success`
+is false when a check finds an error; a changeset already written stays
+written, to be drafted again from corrected findings. `validate_changeset` and
+`check_plausibility` stay as they are, for the reviewer's re-check and for
+apply.
+
+Each changeset written (or, without a file, checked) reports the `sha256` of
+its bytes and, for each finding it rests on, the `sha256` of what determines
+the changeset in it: the UTF-8 text `{"draft":<draft>,"argument":<argument>}`,
+the finding file's `draft` and `argument` (`null` when absent) as compact
+JSON with keys in the file's order, exactly as JavaScript's `JSON.stringify`
+writes them. `meta` is left out, so a review lock that records these hashes
+refuses a changeset only when a finding's draft or argument changed after it
+was drafted. A findings entry given inline is its own draft, with argument
+`null`.
+
 ### Finding files
 
 GedFire owns the finding-file format. A finding file is one JSON object with
@@ -715,7 +811,7 @@ a biography note; 2.0
 tightened date, tag, excerpt, grade and sex rules), `finding-file` 5.2 (an optional `verdict`, `match` with an `argument` or
 `unmatched` without one, request G70; embeds `finding` 5.1 and `record` 1.4; 2.0 refused unknown keys and a mismatched `draft.id`),
 `record` 1.4 (a person takes `placeholder`, the draft's new person who stands for them, request G69; 1.3: a person takes `deceased` and `minAge`, and `deathYear` is scored, request G51; 1.2 documents `match_record`'s `weak` verdict; 1.1 added optional
-`persons[].xref`), `correlation` 1.0 (requests G69 and G70), `argument` 1.2 (as `finding` 4.6), `changeset` 4.9 (a findings-table entry takes `grades`, each text of its extract the changeset cites with its one QUAY, and a claim takes its `excerpt`, request G71; 4.8: `fact` on `deleteNote`, which names the fact that holds the note, such as a note on the `NAME`, request G64; 4.7: `text` on `deleteCitation`, which selects the one citation of the source that holds that `DATA.TEXT`, request G60; 4.6: `after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
+`persons[].xref`), `correlation` 1.1 (an entry takes `reason`, `source`, `extract` and `argumentEdits`, a fact edit also its grades and values, and a match may keep the argument the finding holds, request G77; 1.0: requests G69 and G70), `argument` 1.2 (as `finding` 4.6), `changeset` 4.9 (a findings-table entry takes `grades`, each text of its extract the changeset cites with its one QUAY, and a claim takes its `excerpt`, request G71; 4.8: `fact` on `deleteNote`, which names the fact that holds the note, such as a note on the `NAME`, request G64; 4.7: `text` on `deleteCitation`, which selects the one citation of the source that holds that `DATA.TEXT`, request G60; 4.6: `after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
 anchors and an exclusion's `contradiction`; 4.1: a citation takes `findings`, the ids
 of the findings-table entries it was drafted from; 4.0, breaking: `note` always names an
 existing note by its exact text and `text` is always new text, so `createOrUpdateNote`
@@ -741,7 +837,7 @@ legacy shape, including the `schemaVersion` key; 1.1 let `createOrUpdateParent` 
 `deleteCitationPagePart` ops, request G59; 2.2: `stripOnly`, `strippedCitations` and `strippedCharacters`
 for a changeset made only of `deleteCitationText` ops, request G57; 2.1: a `closed` or `notClosed` entry of `pointsPreview`
 repeats the card's `family`; 2.0 dropped `warnings`) and
-`draft-report` 4.9 (embeds `changeset` 4.9; 4.8 embedded `changeset` 4.8; 4.7 embedded `changeset` 4.7 and added the `also-prints` decision kind, request G60; 4.6 embedded `changeset` 4.6; 4.5 embedded `changeset` 4.5; 4.4: the `merged-citation` decision kind is no
+`draft-report` 4.10 (`changesets` and `briefs`, requests G74 and G75; 4.9 embedded `changeset` 4.9; 4.8 embedded `changeset` 4.8; 4.7 embedded `changeset` 4.7 and added the `also-prints` decision kind, request G60; 4.6 embedded `changeset` 4.6; 4.5 embedded `changeset` 4.5; 4.4: the `merged-citation` decision kind is no
 longer emitted; 3.0 dropped the `verification-note`
 decision kind). A schema
 document states structure only. `validate_finding` is the full check. In its default
@@ -823,8 +919,11 @@ assigns each fact's grade.
   that year, whose fuller date is kept. A date several instances have is
   refused, naming them. A fact with a `value`, such as an occupation, matches
   only an instance with that value, so `husbandman` in 1783 is added beside
-  `yeoman` in 1783. A fact with no date, or with `substructures`, is
-  always added.
+  `yeoman` in 1783. A dated value that no instance holds on that date dates
+  the one undated instance with that value, drafting
+  `"match": {"value": …}`, when no other instance holds the value and the
+  places agree; a held place that says as much is kept. A fact with no date,
+  or with `substructures`, is always added.
 - At apply, `"mode": "add"` creates nothing when the person already holds an
   instance with the same value, date and place: the op's citations are added
   to it beside the ones it has, and the log says `cited existing`. Two
@@ -979,7 +1078,8 @@ The warning requests source review, is not an error, and does not block applicat
   the record's, even a more specific or better-cited one. A contradicted value's
   citations are removed unless `replacedCitations` says otherwise.
 - `withdraw: "<reason>"` deletes the record's fact with nothing in its place;
-  date/place select the instance, and its citations are removed with it. The
+  date, place and `value` select the instance, so one of two undated
+  occupations is named by its value. Its citations are removed with it. The
   reason and the finding's evidence are shown to the reviewer in the
   changeset's findings table; nothing about the removed value goes into a note.
 - One fact asserted from one page at two grades, or one note citing a page at
@@ -1192,9 +1292,7 @@ refused; any other 4.4 argument is still valid unchanged.
 `outPath` writes the changeset to a new file; `overwrite: true` permits
 replacement. The changeset embeds evidence under top-level `findings`, and
 each operation names its supporting findings. The apply engine ignores this
-evidence metadata; the proposal renderer uses it. The proposal also lists,
-under each operation, the commentary on each citation it carries, family
-citations included.
+evidence metadata; the proposal renderer uses it.
 
 Each `findings` entry traces back to the finding it was compiled from. Its
 `id` is the draft's `id`, and so names the finding file. `extract` and the
@@ -1206,7 +1304,8 @@ relations, not a copy of them; the finding file stays the full record.
 ## Drafting a package
 
 First compile with `draft_changeset`, then run `validate_changeset` and
-`check_plausibility`. Fix inputs and redraft when either check exposes a defect.
+`check_plausibility` (or pass `check: true` to `draft_changeset`). Fix inputs
+and redraft when either check exposes a defect.
 
 Call `draft_package` with:
 
@@ -1217,6 +1316,8 @@ Call `draft_package` with:
 - Optional `sameNamePeople`: pairs of new people, by placeholder xref, that
   share a first given name and surname but are truly different people, such
   as a father and son both named John: `[["@NewI_a@", "@NewI_b@"]]`.
+- Optional `replaces`: `{proposalPath, changesetPaths}`, the denied proposal
+  this one is a fix pass of and its changeset files in its order.
 
 The tool writes `<folder>/<proposal>.md` and reports its path and changesets.
 It validates changesets against the bound document and fails on invalid input.
@@ -1246,14 +1347,45 @@ record are listed in `warnings` as GEN543, naming both items. The proposal is
 still written; keep one value, cite both records on it, and explain the choice
 in commentary.
 
-Each numbered item presents its cited findings, extracts, source and
-information classes, grades, and supplied identity arguments:
-*Why him*, *Why not others*, *Conflicts and cautions*, and *Difficulty*.
-A classed anchor prints as its class and sentence (`A1 The record names …`),
-and an exclusion's contradiction as `field: record …, tree …`.
-Difficulty uses the hardest finding; an unspecified difficulty counts as low.
-A missing argument renders `(none recorded)` and does not block output.
-Package creation therefore does not certify evidentiary completeness or approval.
+The proposal is written from the exact bytes `draft_package` hashes, so what
+is reviewed is what is applied. Each numbered changeset section holds:
+
+1. **Entry.** Each person the changeset writes on, as a compiled genealogy
+   prints them: what the tree holds plain and, in bold, what the changeset
+   writes, each marked with its records (`[R1, R2]`) and a letter for each
+   commentary, which is printed once beneath the entries. A note the
+   changeset writes stands beside the person's held notes.
+2. **As the family page prints it.** Each note as its body paragraphs with
+   their footnotes, each footnote commentary after its source, each comment
+   citing no source, and each note withdrawn.
+3. **Claims.** One row per op, `C1`, `C2` …: what it writes, and its records
+   with their QUAY.
+4. **Identity.** *Why him*, *Why not others* (the survey and each exclusion),
+   *Conflicts and cautions* and *Difficulty*, from the arguments of the
+   findings the changeset drafts. Each line is stated once per changeset,
+   marked with every record that states it; a finding the changeset does not
+   carry is named by its id. Difficulty uses the hardest finding; an
+   unspecified difficulty counts as low, and a missing argument renders
+   `(none recorded)`.
+5. **Records.** The records the changeset cites, by number.
+
+Then **Records** lists every record the proposal cites once, as `R1`, `R2` …
+in the order first cited, with its source, classes, claims, grades and
+verbatim extract, and an empty **Adjudication** awaits the reviewer's ruling,
+one line per changeset: `- **approve 1**` or `- **deny 2** why`.
+
+With `replaces`, the proposal is a fix pass. Each changeset is paired with the
+denied changeset that shares the most findings with it, and opens with
+**Re-review**: the denied changeset's ruling, read from the denied proposal's
+Adjudication, then each claim changed (what changed: values, text by sentence,
+and each citation added, dropped, regraded or given new commentary), added and
+removed. Claims pair by what they are about: a fact by its record, tag and, for
+a repeatable fact, its selector; a link by its people; a note by the note it
+replaces. Its entry, family page and claims show in full only the claims the
+fix changed or added; the rest are named by number. Its identity restates only
+arguments the fix changed. A changeset that shares no finding with the denied
+proposal is presented in full. Package creation does not certify evidentiary
+completeness or approval.
 
 ## Changeset policy file
 

@@ -453,6 +453,62 @@ public class VitalOpDrafterTests
             (occupation.Value, occupation.FirstChild("DATE")?.Value, occupation.FirstChild("PLAC")?.Value));
     }
 
+    static DraftFinding Occupation(string id, string value, string date, string? place = null)
+    {
+        var finding = Finding(id, date, place, tag: "OCCU");
+        return finding with { Facts = [finding.Facts[0] with { Value = value }] };
+    }
+
+    static GedRecord[] OccupationsAfter(string document, DraftResult result)
+    {
+        var applied = ChangesetApplier.Run(Encoding.UTF8.GetBytes(document), Changeset.Parse(result.Changeset!.ToJsonString()), [1], dryRun: false);
+        Assert.True(applied.Success, string.Join("; ", applied.Errors));
+        return [.. GedCore.Ged70.Ged70Parser.Read(new MemoryStream(applied.OutputBytes!)).ByXref["@I1@"].ChildrenByTag("OCCU")];
+    }
+
+    [Fact]
+    public void DatingTwoUndatedOccupations_UpdatesEachInPlace()
+    {
+        const string undated = "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I1@ INDI\n1 NAME Hiram /Test/\n1 OCCU yeoman\n1 OCCU husbandman\n0 TRLR\n";
+        var lookup = new FakeLookup(new() { ["@I1@|OCCU"] = [new ExistingFact(null, null, [], "yeoman"), new ExistingFact(null, null, [], "husbandman")] });
+
+        var result = new ChangesetDrafter(lookup).Draft([Occupation("F-1", "yeoman", "1779"), Occupation("F-2", "husbandman", "1790")]);
+
+        var vitals = Vitals(result).ToList();
+        Assert.Equal(["yeoman", "husbandman"], vitals.Select(v => v.GetProperty("match").GetProperty("value").GetString()));
+        Assert.All(vitals, v => Assert.False(v.TryGetProperty("mode", out _)));
+        Assert.Equal([("yeoman", "1779"), ("husbandman", "1790")],
+            OccupationsAfter(undated, result).Select(o => (o.Value, o.FirstChild("DATE")?.Value)));
+    }
+
+    [Fact]
+    public void DatingAnUndatedOccupation_KeepsTheMoreDetailedPlaceItHolds()
+    {
+        const string undated = "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I1@ INDI\n1 NAME Hiram /Test/\n1 OCCU yeoman\n2 PLAC Salisbury, Essex, Massachusetts\n0 TRLR\n";
+        var lookup = new FakeLookup(new() { ["@I1@|OCCU"] = [new ExistingFact(null, "Salisbury, Essex, Massachusetts", [], "yeoman")] });
+
+        var result = new ChangesetDrafter(lookup).Draft([Occupation("F-1", "yeoman", "1779", "Massachusetts")]);
+
+        var occupation = Assert.Single(OccupationsAfter(undated, result));
+        Assert.Equal(("1779", "Salisbury, Essex, Massachusetts"), (occupation.FirstChild("DATE")?.Value, occupation.FirstChild("PLAC")?.Value));
+    }
+
+    [Theory]
+    [InlineData("1790", null)]
+    [InlineData(null, "Amesbury, Essex, Massachusetts")]
+    public void AnUndatedOccupationThatValueCannotNameAlone_IsNotDated(string? otherDate, string? heldPlace)
+    {
+        ExistingFact[] held = otherDate is null
+            ? [new ExistingFact(null, heldPlace, [], "yeoman")]
+            : [new ExistingFact(null, null, [], "yeoman"), new ExistingFact(otherDate, null, [], "yeoman")];
+
+        var result = new ChangesetDrafter(new FakeLookup(new() { ["@I1@|OCCU"] = held }))
+            .Draft([Occupation("F-1", "yeoman", "1779", "Salisbury, Essex, Massachusetts")]);
+
+        var vital = Assert.Single(Vitals(result));
+        Assert.Equal("add", vital.GetProperty("mode").GetString());
+    }
+
     [Fact]
     public void ACitationOnlyResolution_IsAcceptedByTheApplier()
     {

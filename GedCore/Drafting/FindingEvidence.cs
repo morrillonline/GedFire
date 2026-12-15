@@ -11,14 +11,13 @@ internal static class FindingEvidence
 {
     public static JsonObject Describe(DraftFinding finding, int item, string? sourceRef, IEnumerable<GradedText> grades)
     {
-        var claims = finding.Facts.Where(f => !f.CommentaryOnly).Select(FactClaim).Concat(finding.Relations.Where(r => r.CitesFinding).Select(RelationClaim));
         var evidence = new JsonObject
         {
             ["id"] = finding.Id,
             ["item"] = item,
             ["extract"] = finding.Extract,
             ["source"] = SourceOf(finding.Source, sourceRef),
-            ["claims"] = new JsonArray([.. claims]),
+            ["claims"] = new JsonArray([.. Claims(finding)]),
         };
         SetGrades(evidence, finding, grades);
         if (finding.Argument is not null) evidence["argument"] = finding.Argument.DeepClone();
@@ -40,6 +39,18 @@ internal static class FindingEvidence
         SetGrades(evidence, finding, grades);
         return evidence;
     }
+
+    /// <summary>What a finding records, with no item, grades or argument: its extract, its source and its claims, as the table words them.</summary>
+    public static JsonNode Summary(DraftFinding finding) => new JsonObject
+    {
+        ["id"] = finding.Id,
+        ["extract"] = finding.Extract,
+        ["source"] = SourceOf(finding.Source, finding.Source.Ref),
+        ["claims"] = new JsonArray([.. Claims(finding)]),
+    };
+
+    static IEnumerable<JsonNode> Claims(DraftFinding finding) =>
+        finding.Facts.Where(f => !f.CommentaryOnly).Select(FactClaim).Concat(finding.Relations.Where(r => r.CitesFinding).Select(RelationClaim));
 
     // Each text of the extract the changeset cites, once, with its one grade; an excerpt is named, the whole extract is not.
     static void SetGrades(JsonObject evidence, DraftFinding finding, IEnumerable<GradedText> grades)

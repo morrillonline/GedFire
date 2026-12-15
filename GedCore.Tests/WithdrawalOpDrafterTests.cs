@@ -74,4 +74,21 @@ public class WithdrawalOpDrafterTests
         Assert.True(applied.Success, string.Join("; ", applied.Errors));
         Assert.Contains(applied.Log, line => line.Contains("deleteVital BIRT on @I1@: deleted (1 citation(s) dropped)"));
     }
+
+    [Fact]
+    public void OneOfTwoUndatedOccupations_IsWithdrawnByItsValue()
+    {
+        const string undated = "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I1@ INDI\n1 NAME Micajah /Test/\n1 OCCU yeoman\n1 OCCU husbandman\n0 TRLR\n";
+        var lookup = new FakeLookup(facts: new() { ["@I1@|OCCU"] = [new ExistingFact(null, null, [], "yeoman"), new ExistingFact(null, null, [], "husbandman")] });
+        var finding = WithdrawingBirth(null, "another man's deed");
+        finding = finding with { Facts = [finding.Facts[0] with { Tag = "OCCU", Value = "Husbandman" }] };
+
+        var result = new ChangesetDrafter(lookup).Draft([finding]);
+        var applied = ChangesetApplier.Run(Encoding.UTF8.GetBytes(undated), Changeset.Parse(result.Changeset!.ToJsonString()), [1], dryRun: false);
+
+        Assert.Equal("husbandman", Assert.Single(OpsOf(result, "deleteVital")).GetProperty("match").GetProperty("value").GetString());
+        Assert.True(applied.Success, string.Join("; ", applied.Errors));
+        var left = GedCore.Ged70.Ged70Parser.Read(new MemoryStream(applied.OutputBytes!)).ByXref["@I1@"].ChildrenByTag("OCCU");
+        Assert.Equal(["yeoman"], left.Select(o => o.Value));
+    }
 }

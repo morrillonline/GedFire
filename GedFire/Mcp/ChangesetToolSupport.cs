@@ -56,8 +56,7 @@ static class ChangesetToolSupport
         var request = loaded!;
 
         after ??= PriorChangesets.None;
-        var violations = policy?.Check(request.Json, request.ItemNumbers.ToHashSet(),
-            PolicyDocument(() => (dryRun ? after : PriorChangesets.None).DocumentAfter(absoluteGedcomPath, cancellationToken))) ?? [];
+        var violations = Violations(policy, request, () => (dryRun ? after : PriorChangesets.None).DocumentAfter(absoluteGedcomPath, cancellationToken));
         if (violations.Count > 0 && !dryRun)
             return Respond(new ChangesetResult(false, [], [.. violations], [], [], []), request.ItemNumbers, report);
 
@@ -71,9 +70,19 @@ static class ChangesetToolSupport
             return CallToolResults.Error($"Could not open '{absoluteGedcomPath}': {ex.Message}");
         }
 
+        return Respond(Describe(result, violations, cards, scope), request.ItemNumbers, report);
+    }
+
+    /// <summary>Every violation of <paramref name="policy"/> in the request's items, read against <paramref name="document"/> when a rule asks.</summary>
+    internal static IReadOnlyList<string> Violations(ChangesetPolicy? policy, ChangesetRequest request, Func<GedDocument?> document) =>
+        policy?.Check(request.Json, request.ItemNumbers.ToHashSet(), PolicyDocument(document)) ?? [];
+
+    /// <summary>A run as the changeset tools report it: its violations ahead of its own errors, and the cards it closes when cards are given.</summary>
+    internal static ChangesetResult Describe(
+        ApplyResult result, IReadOnlyList<string> violations, IReadOnlyList<PointsCard>? cards, StudyScope? scope)
+    {
         var mapped = Map(result, violations);
-        if (cards is not null) mapped = mapped with { PointsPreview = CardScorer.Preview(cards, result.Changes, Deal(result, scope)) };
-        return Respond(mapped, request.ItemNumbers, report);
+        return cards is null ? mapped : mapped with { PointsPreview = CardScorer.Preview(cards, result.Changes, Deal(result, scope)) };
     }
 
     // A run that changed nothing has no before and after to compare, and closes no card.

@@ -66,6 +66,13 @@ public static partial class FindingArgumentReader
         return problems.Count == 0 ? JsonNode.Parse(argument.GetRawText())!.AsObject() : null;
     }
 
+    /// <summary>The problems in one anchor given on its own: a sentence, or a classed object.</summary>
+    public static IReadOnlyList<string> AnchorErrors(JsonElement anchor, string path) =>
+        anchor.ValueKind is JsonValueKind.String or JsonValueKind.Object ? [.. Anchor(anchor, path)] : [$"{path} must be a sentence or an object {{class, text}}."];
+
+    /// <summary>The problems in one exclusion given on its own.</summary>
+    public static IReadOnlyList<string> ExclusionErrors(JsonElement exclusion, string path) => [.. Exclusion(exclusion, path)];
+
     // An argument says why this person (an anchor) and how the identity was resolved (the survey); a wrong shape is reported once, by its shape.
     static IEnumerable<string> Substance(JsonElement argument, string path)
     {

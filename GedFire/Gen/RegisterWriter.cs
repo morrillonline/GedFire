@@ -1,3 +1,4 @@
+using GedCore;
 using static GedFire.Gen.EventProse;
 using static GedFire.Gen.Html;
 

@@ -5,6 +5,7 @@ namespace GedCore.Drafting;
 /// <summary>
 /// Places a fact of a repeatable tag (CENS, RESI, OCCU…) among the instances a record already holds, by its date:
 /// a date no instance has is added, a date one instance has updates that instance, and a date several have is refused.
+/// A dated value that only an undated instance holds dates that instance.
 /// Placing by date keeps a drafted op landing where it was meant to after another changeset adds instances of the tag.
 /// </summary>
 internal static class RepeatableFacts
@@ -22,6 +23,19 @@ internal static class RepeatableFacts
         var onDate = OnDate(WithValue(held, value), date);
         return onDate.Count == 1 ? onDate[0] : null;
     }
+
+    /// <summary>
+    /// The undated held instance a dated fact with this value dates, or null when there is none to date. The op selects it
+    /// by value alone, so no other instance may hold that value, and a place it holds must agree with the fact's.
+    /// </summary>
+    public static ExistingFact? UndatedInstanceWithValue(IReadOnlyList<ExistingFact> held, ItemDrafting.FactKey fact)
+    {
+        if (fact.Date is null || fact.Value is null || fact.Substructures.Length > 0) return null;
+        return WithValue(held, fact.Value) is [{ Date: null } only] && PlacesAgree(only.Place, fact.Place) ? only : null;
+    }
+
+    static bool PlacesAgree(string? held, string? given) =>
+        held is null || given is null || Specificity.PlaceSupersedes(held, given) || Specificity.PlaceSupersedes(given, held);
 
     /// <summary>The refusal for each fact whose date several held instances have, so the draft cannot tell which it means.</summary>
     public static IEnumerable<string> Errors(IReadOnlyList<DraftFinding> findings, IRecordHistory? history)

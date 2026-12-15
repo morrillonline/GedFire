@@ -102,8 +102,8 @@ public class DraftPackageToolTests : IDisposable
         Assert.Contains("## Changeset 2: b.changes.json", markdown);
         Assert.Contains("> extract of F-1", markdown);
         Assert.Contains("> extract of F-2", markdown);
-        Assert.Contains("Source class: derivative", markdown);
-        Assert.Contains("QUAY 2", markdown);
+        Assert.Contains("derivative, primary", markdown);
+        Assert.Contains("R1 (2)", markdown);
     }
 
     [Fact]
@@ -117,11 +117,70 @@ public class DraftPackageToolTests : IDisposable
         string proposal = Structured(await Call([changeset])).GetProperty("proposalPath").GetString()!;
 
         string markdown = File.ReadAllText(proposal).ReplaceLineEndings("\n");
-        Assert.Contains("#### Why him\n\n- Wife of Hiram.\n- A1 The record names Hiram as spouse.\n", markdown);
-        Assert.Contains("- Gladys Giedd (@I3@) is excluded by a death in 1801 (finding F-7).", markdown);
-        Assert.Contains("- @I3@ is excluded by sex: record M, tree F.", markdown);
-        Assert.Contains("#### Conflicts and cautions\n\n- Spelling varies.\n", markdown);
+        Assert.Contains("#### Why him\n\n- Wife of Hiram. [R1]\n- A1 The record names Hiram as spouse. [R1]\n", markdown);
+        Assert.Contains("- Gladys Giedd (@I3@) is excluded by a death in 1801. [finding F-7]", markdown);
+        Assert.Contains("- @I3@ is excluded by sex: record M, tree F. [R1]", markdown);
+        Assert.Contains("#### Conflicts and cautions\n\n- Spelling varies. [R1]\n", markdown);
         Assert.Contains("#### Difficulty\n\nhigh\n", markdown);
+    }
+
+    [Fact]
+    public async Task APackageOfTwoChangesets_HoldsTheFiveSectionsForEach_AndListsARecordBothCiteOnce()
+    {
+        string a = await Drafted("a.changes.json", Finding("F-1", "@I1@", "DEAT", "26 Mar 2013"));
+        string citedOnly = Finding("F-1", "@I1@", "DEAT", "26 Mar 2013").Trim().TrimStart('[').TrimEnd(']')
+            .Replace("[ { \"record\": \"@I1@\", \"fact\": \"DEAT\", \"date\": \"26 Mar 2013\", \"place\": \"Rugby\", \"quay\": 2 } ]", "[]");
+        string citing = Finding("F-2", "@I2@", "RESI", "1900").Replace("\"quay\": 2 }", "\"quay\": 2, \"cites\": [ { \"finding\": \"F-1\", \"quay\": 2 } ] }");
+        string b = await Drafted("b.changes.json", citing.TrimEnd().TrimEnd(']') + ", " + citedOnly + " ]");
+
+        var structured = Structured(await Call([a, b]));
+
+        Assert.True(structured.GetProperty("success").GetBoolean(), structured.GetRawText());
+        string markdown = File.ReadAllText(structured.GetProperty("proposalPath").GetString()!).ReplaceLineEndings("\n");
+        foreach (string section in new[] { "### Entry\n", "### As the family page prints it\n", "### Claims\n", "### Identity\n", "### Records\n" })
+            Assert.Equal(2, markdown.Split(section).Length - 1);
+        Assert.Single(markdown.Split("> extract of F-1\n").Skip(1));
+        Assert.Contains("**GLADYS GIEDD** (@I1@), **d. in Rugby, 26 March 2013** [R1].", markdown);
+        Assert.Contains("**HIRAM GIEDD** (@I2@), **res. in Rugby, 1900** [R2, R1].", markdown);
+    }
+
+    [Fact]
+    public async Task WithReplaces_AChangesetWhoseOneFactChanged_ShowsOnlyThatClaimInFull()
+    {
+        string twoFacts = Finding("F-1", "@I1@", "DEAT", "26 Mar 2013").Replace("\"quay\": 2 } ]", "\"quay\": 2 }, { \"record\": \"@I1@\", \"fact\": \"RESI\", \"date\": \"1990\", \"place\": \"Rugby\", \"quay\": 2 } ]");
+        string denied = await Drafted("denied.changes.json", twoFacts);
+        string deniedProposal = Write("W66.md", "# Proposal: W66\n\n## Adjudication\n\n- **deny 1** the death is the burial's date\n");
+        string fix = await Drafted("fix.changes.json", twoFacts.Replace("26 Mar 2013", "24 Mar 2013"));
+
+        var structured = Structured(await _tool.HandleAsync(
+            new DraftPackageArguments(Json(new[] { fix }), Json(_out), Json("W67-fix"), default)
+            {
+                Replaces = Json(new { proposalPath = deniedProposal, changesetPaths = new[] { denied } }),
+            }, CancellationToken.None));
+
+        Assert.True(structured.GetProperty("success").GetBoolean(), structured.GetRawText());
+        string markdown = File.ReadAllText(structured.GetProperty("proposalPath").GetString()!).ReplaceLineEndings("\n");
+        Assert.Contains("Replaces changeset 1 of W66.md, denied: deny 1 the death is the burial's date", markdown);
+        Assert.Contains("- **Changed C1**: Set DEAT on @I1@: 24 MAR 2013 at Rugby: date \"26 MAR 2013\" → \"24 MAR 2013\"", markdown);
+        Assert.Contains("- Unchanged since that review, accepted there: C2. They need no re-review.", markdown);
+        Assert.Contains("| C1 | Set DEAT on @I1@: 24 MAR 2013 at Rugby | R1 (2) |", markdown);
+        Assert.Contains("| C2 | unchanged since the denied review | |", markdown);
+        Assert.DoesNotContain("RESI", markdown[..markdown.IndexOf("\n## Records", StringComparison.Ordinal)]);
+    }
+
+    [Fact]
+    public async Task AReplacesThatCannotBeRead_IsRefusedNamingIt()
+    {
+        string a = await Drafted("a.changes.json", Finding("F-1", "@I1@", "DEAT", "26 Mar 2013"));
+
+        var result = await _tool.HandleAsync(
+            new DraftPackageArguments(Json(new[] { a }), Json(_out), Json("p"), default)
+            {
+                Replaces = Json(new { proposalPath = Path.Combine(_dir, "missing.md"), changesetPaths = new[] { a } }),
+            }, CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.StartsWith("replaces could not be read", Text(result));
     }
 
     [Fact]
@@ -265,7 +324,7 @@ public class DraftPackageToolTests : IDisposable
         using var schema = JsonDocument.Parse(DraftPackageTool.InputSchemaJson);
 
         string[] properties = [.. schema.RootElement.GetProperty("properties").EnumerateObject().Select(p => p.Name)];
-        Assert.Equal(["changesetPaths", "folder", "proposal", "overwrite", "sameNamePeople"], properties);
+        Assert.Equal(["changesetPaths", "folder", "proposal", "overwrite", "sameNamePeople", "replaces"], properties);
     }
 
     [Fact]

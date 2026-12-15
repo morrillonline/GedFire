@@ -7,11 +7,12 @@ namespace GedCore.Correlation;
 public sealed record FindingEditResult(IReadOnlyList<string> Faults);
 
 /// <summary>
-/// Applies one correlation entry to a finding file in memory, in a fixed order: factEdits (by the indexes as read), facts,
-/// target, bind, rename, drop, people, relations, notDuplicateOf, gaps, then argument and verdict. An edit naming a
-/// placeholder, index or gap the finding does not hold is a fault, except that on a finding already correlated a
-/// placeholder or gap an earlier run removed is taken as applied, so the same edit applied again changes nothing. The
-/// caller's meta is never touched.
+/// Applies one correlation entry to a finding file in memory, in a fixed order: source, extract, factEdits (by the indexes
+/// as read), facts, target, bind, rename, drop, people, relations, notDuplicateOf, gaps, then argument and verdict. An edit
+/// naming a placeholder, index or gap the finding does not hold is a fault, except that on a finding already correlated a
+/// placeholder or gap an earlier run removed is taken as applied, so the same edit applied again changes nothing. An entry
+/// that gives no argument keeps the one the finding holds, with the entry's argumentEdits applied to it. The caller's meta
+/// is never touched.
 /// </summary>
 public sealed class FindingEditor(IPersonNames people, IRecordHistory history)
 {
@@ -31,9 +32,24 @@ public sealed class FindingEditor(IPersonNames people, IRecordHistory history)
         run.Edit();
         var faults = run.Faults;
         faults.AddRange(FindingGaps.Refresh(file, entry, run.Settled, entry.Rename, new TreeGaps(history).For(draft), again));
-        FindingFileKeys.Set(file, "argument", entry.Argument!.DeepClone());
+        if (Argument(file, entry, faults) is { } argument) FindingFileKeys.Set(file, "argument", argument);
         FindingFileKeys.Set(file, "verdict", CorrelationEntry.Match);
         return new FindingEditResult(faults);
+    }
+
+    // The entry's own argument, else the one the finding holds with the entry's changes to its parts.
+    static JsonObject? Argument(JsonObject file, CorrelationEntry entry, List<string> faults)
+    {
+        if (entry.Argument is not null) return entry.Argument.DeepClone().AsObject();
+        if (file["argument"] is not JsonObject held)
+        {
+            faults.Add($"{entry.Id}: the finding holds no argument, so the entry must give one: a match carries its identity argument.");
+            return null;
+        }
+        if (entry.ArgumentEdits is null) return null;
+        var (argument, editFaults) = ArgumentEditor.Apply(held, entry.ArgumentEdits);
+        faults.AddRange(editFaults.Select(fault => $"{entry.Id}: {fault}"));
+        return argument;
     }
 
     sealed class Run(JsonObject file, JsonObject draft, CorrelationEntry entry, IPersonNames tree, bool again)
@@ -47,6 +63,8 @@ public sealed class FindingEditor(IPersonNames people, IRecordHistory history)
 
         public void Edit()
         {
+            EditSource();
+            EditExtract();
             EditFacts();
             DraftAdditions.AddFacts(DraftXrefs.Facts(draft), entry.Facts.Select(Renamed));
             Retarget();
@@ -70,6 +88,36 @@ public sealed class FindingEditor(IPersonNames people, IRecordHistory history)
             return copy;
         }
 
+        void EditSource()
+        {
+            if (entry.Source is null) return;
+            if (draft["source"] is not JsonObject source)
+            {
+                Fault("source: the draft holds no source to correct.");
+                return;
+            }
+            SetFields(source, entry.Source);
+        }
+
+        void EditExtract()
+        {
+            if (entry.Extract is not { } corrected) return;
+            var lost = ExtractGrowth.Lost(DraftXrefs.Text(draft["extract"]) ?? "", corrected);
+            if (lost.Count == 0) draft["extract"] = corrected;
+            else Fault($"extract drops text the finding holds, and an extract is corrected only by adding to it: {string.Join(", ", lost.Select(Quoted))}.");
+        }
+
+        static string Quoted(string part) => $"\"{(part.Length <= 80 ? part : part[..80] + "…")}\"";
+
+        static void SetFields(JsonObject holder, JsonObject changes)
+        {
+            foreach (var (key, value) in changes)
+            {
+                if (value is null) holder.Remove(key);
+                else holder[key] = value.DeepClone();
+            }
+        }
+
         void EditFacts()
         {
             // A drop on the earlier run removed facts, so the indexes the entry gives may no longer be the ones it meant.
@@ -86,11 +134,7 @@ public sealed class FindingEditor(IPersonNames people, IRecordHistory history)
                     Fault($"factEdits[\"{edit.Index}\"]: draft.facts has no fact {edit.Index}.");
                     continue;
                 }
-                foreach (var (key, value) in edit.Changes)
-                {
-                    if (value is null) facts[edit.Index].Remove(key);
-                    else facts[edit.Index][key] = value.DeepClone();
-                }
+                SetFields(facts[edit.Index], edit.Changes);
             }
         }
 

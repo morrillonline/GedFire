@@ -35,7 +35,12 @@ public static partial class FindingFileLoader
         if (names.Count == 0)
             return new LoadedFindings([], [], ["findingPaths must name at least one finding file."]);
 
-        var files = names.Select(name => FindingFileReader.ReadPath(Path.GetFullPath(name))).ToList();
+        return Load([.. names.Select(name => FindingFileReader.ReadPath(Path.GetFullPath(name)))]);
+    }
+
+    /// <summary>The drafts of finding files already read, under the same rules.</summary>
+    public static LoadedFindings Load(IReadOnlyList<FindingFile> files)
+    {
         var loaded = files.Where(f => !(f.IsValid && f.IsUnmatched)).Select(ForDrafting).ToList();
         if (loaded.Count == 0)
             return new LoadedFindings([], [], ["every finding file is ruled unmatched, so there is nothing to draft."]);

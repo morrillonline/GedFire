@@ -27,6 +27,7 @@ public sealed class CorrelateFindingTool
         "finding, matched to a file in findingPaths by its id (<id>.json). The edit is checked strictly first: an unknown " +
         "key, a malformed value, or an entry still marked draft: true refuses the whole call, listing every fault by path, " +
         "before any finding is read. A match sets the finding's verdict and argument and edits its draft in this order: " +
+        "source (class, information, locator, accessed, name, ref), extract, " +
         "factEdits (by draft.facts index as read; null removes a field), facts, target, bind (the placeholder becomes the " +
         "tree xref everywhere in the draft; a bound person no relation names joins existingPeople), rename, drop (the " +
         "person's declaration, facts and relations, and a new family left with no relation, with its facts), people, " +
@@ -40,11 +41,19 @@ public sealed class CorrelateFindingTool
         "placeholder, index or gap the finding does not hold is a fault, and a finding that already has a verdict is " +
         "refused unless force is true; on such a finding a placeholder or gap an earlier run removed counts as applied, so " +
         "the same edit applied again writes the same files, except that factEdits with a drop are refused, as the drop " +
-        "may have moved the indexes. Every edited finding is then checked as validate_finding checks it against the " +
+        "may have moved the indexes. The same entry corrects a finding after review, with force: a factEdits entry also " +
+        "sets a fact's quay, class, information, excerpt, date, place, value and record; source corrects draft.source; " +
+        "extract corrects the extract only by adding text (it must hold every part of the old one, the runs between " +
+        "ellipses, word for word); and an entry that gives no argument keeps the one the finding holds, changed part by " +
+        "part by argumentEdits: anchors and exclusions replaced by their index as read (null removes one, so such an edit " +
+        "is not applied twice), addAnchors and addExclusions, identity, cautions and difficulty. reason, on any entry, is " +
+        "returned with its finding for the caller's log and never written. locked lists the ids of findings whose claims " +
+        "are already in the tree: each is the record of what was applied, so an entry for one refuses the call. " +
+        "Every edited finding is then checked as validate_finding checks it against the " +
         "document, with the findings it cites, and with the server's policy file each commentary the edit writes is held " +
         "to its banned phrases: any error or Warning-severity warning refuses the call and nothing is written; Info " +
         "warnings are listed as notes. Findings are written all or none; meta stays byte-for-byte as it was. The result " +
-        "gives each finding's verdict and open gaps, and a check for each match whose argument.cautions is non-empty while " +
+        "gives each finding's verdict, open gaps and reason, and a check for each match whose argument.cautions is non-empty while " +
         "its draft carries no commentary. dryRun runs every check and writes nothing. Pass reportPath to write the full " +
         "result to a file; the response then leaves out the per-finding list unless verbose is true.";
 
@@ -56,7 +65,8 @@ public sealed class CorrelateFindingTool
             "findingPaths": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "pattern": "\\S" }, "description": "The finding files the edit may change, each <id>.json; a file no entry names is left alone." },
             "edits": { "description": "The correlation edit, {\"entries\": [...]}. Give edits or editsPath, not both." },
             "editsPath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "A file holding the correlation edit, such as the one draft_correlation wrote." },
-            "force": { "type": "boolean", "description": "Correlate a finding that already has a verdict again. Default false." },
+            "force": { "type": "boolean", "description": "Correlate a finding that already has a verdict again, as a correction after review does. Default false." },
+            "locked": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" }, "description": "The ids of findings whose claims are already in the tree. GedFire never reads meta, so the caller names them; an entry for one refuses the call and nothing is written." },
             "dryRun": { "type": "boolean", "description": "Run every check and report the result, writing nothing. Default false." },
             "reportPath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "Write the full result to this file; the response then leaves out the per-finding list unless verbose is true. The folder must exist; refused when it is the GEDCOM file, or exists unless overwrite is true." },
             "overwrite": { "type": "boolean", "description": "Replace an existing file at reportPath. Default false." },
@@ -97,7 +107,8 @@ public sealed class CorrelateFindingTool
                   "file": { "type": "string" },
                   "verdict": { "type": "string", "enum": ["match", "unmatched"] },
                   "openGaps": { "type": "array", "items": { "type": "string" } },
-                  "notes": { "type": "array", "items": { "type": "string" }, "description": "Info-severity warnings validate_finding gives the edited finding." }
+                  "notes": { "type": "array", "items": { "type": "string" }, "description": "Info-severity warnings validate_finding gives the edited finding." },
+                  "reason": { "type": "string", "description": "The entry's reason, for the caller's log; absent when the entry gave none." }
                 },
                 "required": ["id", "file", "verdict", "openGaps", "notes"]
               }
@@ -126,11 +137,11 @@ public sealed class CorrelateFindingTool
     Task<CallToolResult> InvokeAsync(
         JsonElement? findingPaths = null, JsonElement? edits = null, JsonElement? editsPath = null, JsonElement? force = null,
         JsonElement? dryRun = null, JsonElement? reportPath = null, JsonElement? overwrite = null, JsonElement? verbose = null,
-        CancellationToken cancellationToken = default) =>
+        JsonElement? locked = null, CancellationToken cancellationToken = default) =>
         HandleAsync(new CorrelateFindingArguments(findingPaths ?? default)
         {
             Edits = edits ?? default, EditsPath = editsPath ?? default, Force = force ?? default, DryRun = dryRun ?? default,
-            ReportPath = reportPath ?? default, Overwrite = overwrite ?? default, Verbose = verbose ?? default,
+            ReportPath = reportPath ?? default, Overwrite = overwrite ?? default, Verbose = verbose ?? default, Locked = locked ?? default,
         }, cancellationToken);
 
     public Task<CallToolResult> HandleAsync(CorrelateFindingArguments arguments, CancellationToken cancellationToken) =>
@@ -142,6 +153,8 @@ public sealed class CorrelateFindingTool
 
         var (entries, editErrors) = CorrelationEditReader.Read(request!.Edits);
         if (editErrors.Count > 0) return Respond(request, Refused(request, editErrors));
+        var lockedFaults = LockedFaults(entries, request.Locked);
+        if (lockedFaults.Count > 0) return Respond(request, Refused(request, lockedFaults));
 
         var files = ReadFindings(request.Paths, entries, request.Force, out var faults);
         if (faults.Count > 0) return Respond(request, Refused(request, faults));
@@ -156,7 +169,7 @@ public sealed class CorrelateFindingTool
         }
         if (faults.Count > 0) return Respond(request, Refused(request, faults));
 
-        var checkedFiles = Check([.. entries.Select(e => files[e.Id])], snapshot, out faults);
+        var checkedFiles = Check(entries, files, snapshot, out faults);
         if (faults.Count > 0) return Respond(request, Refused(request, faults));
 
         bool written = false;
@@ -169,7 +182,15 @@ public sealed class CorrelateFindingTool
         return Respond(request, CorrelateFindingResult.Of(request.DryRun, written, checkedFiles.Select(c => c.Outcome).ToList()));
     }
 
-    sealed record Request(IReadOnlyList<string> Paths, JsonElement Edits, bool Force, bool DryRun, ReportRequest? Report);
+    sealed record Request(IReadOnlyList<string> Paths, JsonElement Edits, bool Force, bool DryRun, ReportRequest? Report)
+    {
+        public IReadOnlySet<string> Locked { get; init; } = new HashSet<string>();
+    }
+
+    // A finding whose claims are in the tree is the record of what was applied.
+    static List<string> LockedFaults(IReadOnlyList<CorrelationEntry> entries, IReadOnlySet<string> locked) =>
+        [.. entries.Where(e => locked.Contains(e.Id))
+            .Select(e => $"{e.Id}: the finding is locked: its claims are in the tree, so it is the record of what was applied and is not rewritten.")];
 
     bool TryReadRequest(CorrelateFindingArguments arguments, out Request? request, out string? error)
     {
@@ -182,10 +203,14 @@ public sealed class CorrelateFindingTool
         }
         if (!ToolArguments.TryReadOptionalBool(arguments.Force, "force", out bool force, out error)) return false;
         if (!ToolArguments.TryReadOptionalBool(arguments.DryRun, "dryRun", out bool dryRun, out error)) return false;
+        if (!ToolArguments.TryReadOptionalStringList(arguments.Locked, "locked", out var locked, out error)) return false;
         if (!ReportFile.TryRead(arguments.ReportPath, arguments.Overwrite, arguments.Verbose, _session.DocumentPath, out var report, out error)) return false;
         if (!TryReadEdits(arguments.Edits, arguments.EditsPath, out var edits, out error)) return false;
 
-        request = new Request([.. paths.Select(Path.GetFullPath)], edits, force, dryRun, report);
+        request = new Request([.. paths.Select(Path.GetFullPath)], edits, force, dryRun, report)
+        {
+            Locked = locked.Select(id => id.Trim()).ToHashSet(StringComparer.Ordinal),
+        };
         return true;
     }
 
@@ -259,9 +284,11 @@ public sealed class CorrelateFindingTool
     sealed record CheckedFile(FindingFileText Text, byte[] Bytes, CorrelatedFinding Outcome);
 
     // Every edited finding as validate_finding checks it: an error or a Warning refuses; an Info is a note.
-    List<CheckedFile> Check(IReadOnlyList<FindingFileText> edited, DocumentSnapshot snapshot, out List<string> faults)
+    List<CheckedFile> Check(
+        IReadOnlyList<CorrelationEntry> entries, Dictionary<string, FindingFileText> texts, DocumentSnapshot snapshot, out List<string> faults)
     {
         faults = [];
+        var edited = entries.Select(e => texts[e.Id]).ToList();
         var bytes = edited.Select(f => f.Serialize()).ToList();
         var files = edited.Select((f, i) => FindingFileReader.Read(new MemoryStream(bytes[i]), f.Path)).ToList();
         var batch = FindingBatch.Of(files);
@@ -279,6 +306,7 @@ public sealed class CorrelateFindingTool
                 [.. validation.Warnings.Where(w => w.Severity != "Warning").Select(w => $"{w.Code} {w.Message}")])
             {
                 Check = SilentCaution(edited[i].Content, id),
+                Reason = entries[i].Reason,
             };
             result.Add(new CheckedFile(edited[i], bytes[i], outcome));
         }
@@ -314,12 +342,15 @@ public sealed record CorrelateFindingArguments(JsonElement FindingPaths)
     public JsonElement ReportPath { get; init; }
     public JsonElement Overwrite { get; init; }
     public JsonElement Verbose { get; init; }
+    public JsonElement Locked { get; init; }
 }
 
-/// <summary>One edited finding: its verdict, the gaps still open, and the Info warnings validate_finding gives it.</summary>
+/// <summary>One edited finding: its verdict, the gaps still open, the Info warnings validate_finding gives it, and the entry's reason.</summary>
 public sealed record CorrelatedFinding(string Id, string File, string Verdict, IReadOnlyList<string> OpenGaps, IReadOnlyList<string> Notes)
 {
     [JsonIgnore] public string? Check { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Reason { get; init; }
 }
 
 public sealed record CorrelateFindingCounts(int Findings, int Matched, int Unmatched, int OpenGaps, int Notes, int Checks);
