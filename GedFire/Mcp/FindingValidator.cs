@@ -31,6 +31,9 @@ public sealed record FindingValidation(
 {
     /// <summary>The evidence diagnostics on a finding ready to draft against a document; they never make it invalid.</summary>
     public IReadOnlyList<FindingWarning> Warnings { get; init; } = [];
+
+    /// <summary>The file validate_finding's write created; null when it wrote none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Path { get; init; }
 }
 
 /// <summary>

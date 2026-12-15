@@ -125,14 +125,15 @@ public class McpServerIntegrationTests : IDisposable
         // apply_changeset and import_gedcom are the tools on this server that write to the
         // file, so they are destructive, as is correlate_finding, which rewrites finding files.
         // draft_changeset can create new changeset files, draft_correlation a correlation edit,
-        // draft_package a new proposal file and strip_finding_quotations and strip_page_paths a cleanup changeset (each replaces one only
-        // with overwrite), so they are neither read-only nor destructive. Every other tool — including validate_changeset,
-        // its dry-run twin — is read-only, non-destructive, and idempotent.
+        // draft_package a new proposal file, strip_finding_quotations and strip_page_paths a cleanup changeset (each replaces one only
+        // with overwrite) and validate_finding a new finding file (never replacing one), so they are neither read-only nor destructive.
+        // Every other tool — including validate_changeset, its dry-run twin — is read-only, non-destructive, and idempotent.
         foreach (var tool in tools.EnumerateArray())
         {
             string name = tool.GetProperty("name").GetString()!;
             bool isApply = name is "apply_changeset" or "import_gedcom" or "correlate_finding";
-            bool isDraft = name is "draft_changeset" or "draft_correlation" or "draft_package" or "strip_finding_quotations" or "strip_page_paths";
+            bool isDraft = name is "draft_changeset" or "draft_correlation" or "draft_package" or "strip_finding_quotations" or "strip_page_paths"
+                or "validate_finding";
             var annotations = tool.GetProperty("annotations");
             Assert.Equal(!isApply && !isDraft, annotations.GetProperty("readOnlyHint").GetBoolean());
             Assert.Equal(isApply, annotations.GetProperty("destructiveHint").GetBoolean());

@@ -28,7 +28,8 @@ edits drafted from findings.
 GedFire handles the mechanics. You and your reviewer judge the evidence.
 The server exposes twenty-three typed tools; only `apply_changeset` and
 `import_gedcom` can modify the bound GEDCOM. Other tools can write drafts and
-reports to separate files, and `correlate_finding` rewrites finding files.
+reports to separate files, `validate_finding` can write a new finding file, and
+`correlate_finding` rewrites finding files.
 [Review and permission limits](#safety-and-review) matter: GedFire validates
 changes, but it does not collect or authenticate your approval.
 
@@ -290,7 +291,7 @@ covers QUAY ceilings, name corrections, and the full contract.
 |---|---|
 | `draft_correlation` | Draft each finding's identity decision from `match_record`: bindings, anchors, exclusions and a coded to-do for what only the agent can decide. Writes only the draft edit. See [correlating findings](docs/mcp-reference.md#correlating-findings). |
 | `correlate_finding` | Apply a finished correlation edit to finding files: verdict, argument, bindings and gaps, checked as `validate_finding` checks them before any file is written. Also corrects a finding after review. |
-| `validate_finding` | Check finding files for shape, readiness, and xref bindings without drafting, with the evidence warnings a finding alone decides. |
+| `validate_finding` | Check finding files for shape, readiness, and xref bindings without drafting, with the evidence warnings a finding alone decides. With `write`, writes a new finding file under the id its record decides, only when valid. |
 | `draft_changeset` | Compile findings, biography notes and media into cited changesets, one per person with `outFolder`, and report unresolved decisions; `check` validates each too. |
 | `draft_package` | Write the reviewer's proposal from finished changesets, or a fix pass of a denied one. |
 | `validate_changeset` | Preview selected edits, optionally after earlier changesets, and enforce policy. |

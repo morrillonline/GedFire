@@ -98,7 +98,7 @@ public static class McpToolCollectionFactory
                 ValidateDocumentTool.InputSchemaJson, ValidateDocumentTool.OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent),
             s => new ValidateDocumentTool(s.DocumentPath, s.Gate).ToMcpServerTool()),
         new(new(ValidateFindingTool.ToolName, ValidateFindingTool.Description,
-                ValidateFindingTool.InputSchemaJson, ValidateFindingTool.OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent),
+                ValidateFindingTool.InputSchemaJson, ValidateFindingTool.OutputSchemaJson, ToolBehavior.CreatesFiles),
             s => new ValidateFindingTool(s.Session, s.Gate, s.Policy).ToMcpServerTool(),
             gate => new ValidateFindingTool(null, gate).ToMcpServerTool()),
     ];

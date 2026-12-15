@@ -375,4 +375,78 @@ public class ValidateFindingToolTests : IDisposable
 
         Assert.Equal(before, File.ReadAllBytes(gedPath));
     }
+
+    // F-100 without its draft.id, so write may give it one.
+    static string NewFinding(Func<string, string>? change = null) =>
+        (change ?? (s => s))(FindingFixtures.Read("F-100.json").Replace("\"id\": \"F-100\",", ""));
+
+    ValidateFindingArguments Write(string finding) =>
+        new(default, default, default, default, Arg($$"""
+            { "folder": {{JsonSerializer.Serialize(_dir)}}, "site": "fictional-archive", "recordKey": "burials/12", "finding": {{finding}} }
+            """));
+
+    string Written => Path.Combine(_dir, "F-9eacde35d736.json");
+
+    [Fact]
+    public async Task Write_CreatesTheFindingUnderItsRecordsId_WithMetaAsGiven()
+    {
+        var result = Structured(await new ValidateFindingTool(_sessions.Open(Ged), new ToolGate()).HandleAsync(Write(NewFinding()), CancellationToken.None));
+
+        var finding = result.GetProperty("findings")[0];
+        Assert.True(result.GetProperty("success").GetBoolean(), result.ToString());
+        Assert.Equal("F-9eacde35d736", finding.GetProperty("id").GetString());
+        Assert.Equal(Written, finding.GetProperty("path").GetString());
+        using var file = JsonDocument.Parse(File.ReadAllText(Written));
+        Assert.Equal("F-9eacde35d736", file.RootElement.GetProperty("draft").GetProperty("id").GetString());
+        Assert.Equal("""{ "status": "new", "anything": [1, 2] }""", file.RootElement.GetProperty("meta").GetRawText());
+    }
+
+    [Fact]
+    public async Task Write_OfARecordAlreadyWritten_IsRefused_AndChangesNothing()
+    {
+        var tool = new ValidateFindingTool(_sessions.Open(Ged), new ToolGate());
+        await tool.HandleAsync(Write(NewFinding()), CancellationToken.None);
+        byte[] before = File.ReadAllBytes(Written);
+
+        var again = await tool.HandleAsync(Write(NewFinding(s => s.Replace("\"new\"", "\"changed\""))), CancellationToken.None);
+
+        Assert.True(again.IsError);
+        Assert.Equal(before, File.ReadAllBytes(Written));
+    }
+
+    [Fact]
+    public async Task Write_OfAnInvalidFinding_WritesNothing()
+    {
+        var result = Structured(await new ValidateFindingTool(_sessions.Open(Ged), new ToolGate()).HandleAsync(
+            Write(NewFinding(s => s.Replace("\"quay\": 3", "\"quay\": 3, \"class\": \"derivative\""))), CancellationToken.None));
+
+        var finding = result.GetProperty("findings")[0];
+        Assert.False(finding.GetProperty("valid").GetBoolean());
+        Assert.Contains(finding.GetProperty("errors").EnumerateArray(), e => e.GetString()!.Contains("supports at most 2"));
+        Assert.False(finding.TryGetProperty("path", out _));
+        Assert.False(File.Exists(Written));
+    }
+
+    [Fact]
+    public async Task Write_OfAFindingWithAnOpenGap_WritesIt()
+    {
+        var result = Structured(await new ValidateFindingTool(_sessions.Open(Ged), new ToolGate()).HandleAsync(
+            Write(NewFinding(s => s.Replace("\"draft\": {", "\"draftGaps\": [\"unbound: @NewI_wife@ Hannah Quillfeather (wife)\"],\n  \"draft\": {"))),
+            CancellationToken.None));
+
+        var finding = result.GetProperty("findings")[0];
+        Assert.False(finding.GetProperty("readyToDraft").GetBoolean());
+        Assert.Equal(Written, finding.GetProperty("path").GetString());
+        Assert.True(File.Exists(Written));
+    }
+
+    [Fact]
+    public async Task Write_OfAFindingThatGivesItsOwnId_IsRefused()
+    {
+        var result = await new ValidateFindingTool(null, new ToolGate()).HandleAsync(
+            Write(FindingFixtures.Read("F-100.json")), CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.False(File.Exists(Written));
+    }
 }
