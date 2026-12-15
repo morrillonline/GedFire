@@ -365,8 +365,9 @@ stage refuses the whole call and writes nothing:
 3. **Each edited finding is checked** as `validate_finding` checks it against
    the document, with the findings it cites. With a policy file, each
    `commentary` the edit writes is held to its banned phrases and patterns.
-   An error or a `Warning`-severity warning is a fault. An `Info` warning is
-   listed as a note.
+   A finding `validate_finding` reports `valid: false` is a fault. One it
+   reports valid is written, whatever its warnings, so a finding that already
+   has a warning can take an unrelated correction.
 
 The gaps are recomputed after the edit. A gap that names, as a whole xref, a
 placeholder the edit bound, dropped or linked by a relation is closed.
@@ -388,7 +389,9 @@ all or none, and `meta` is written back byte for byte. `correlate_finding`
 writes finding files, never the GEDCOM, so it runs under `--read-only`.
 `dryRun` runs every stage and writes nothing.
 
-The result gives each finding's `verdict`, the gaps still open, and its notes.
+The result gives each finding's `verdict`, the gaps still open, its
+`warnings` (`{code, severity, message}`, as `validate_finding` returns them)
+and its `notes` (the `Info` warnings, each as its code and message).
 It also lists a check for each match whose `argument.cautions` is non-empty
 while its draft carries no commentary, since the family page would print a
 disputed value with no word about the other reading. `reportPath`,
