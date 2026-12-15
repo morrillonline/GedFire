@@ -51,9 +51,10 @@ public sealed class CorrelateFindingTool
         "are already in the tree: each is the record of what was applied, so an entry for one refuses the call. " +
         "Every edited finding is then checked as validate_finding checks it against the " +
         "document, with the findings it cites, and with the server's policy file each commentary the edit writes is held " +
-        "to its banned phrases: any error or Warning-severity warning refuses the call and nothing is written; Info " +
-        "warnings are listed as notes. Findings are written all or none; meta stays byte-for-byte as it was. The result " +
-        "gives each finding's verdict, open gaps and reason, and a check for each match whose argument.cautions is non-empty while " +
+        "to its banned phrases: a finding validate_finding reports valid: false refuses the call and nothing is written; " +
+        "one it reports valid is written, whatever its warnings. Findings are written all or none; meta stays " +
+        "byte-for-byte as it was. The result gives each finding's verdict, open gaps, warnings (as validate_finding " +
+        "returns them), notes (its Info warnings) and reason, and a check for each match whose argument.cautions is non-empty while " +
         "its draft carries no commentary. dryRun runs every check and writes nothing. Pass reportPath to write the full " +
         "result to a file; the response then leaves out the per-finding list unless verbose is true.";
 
@@ -107,10 +108,24 @@ public sealed class CorrelateFindingTool
                   "file": { "type": "string" },
                   "verdict": { "type": "string", "enum": ["match", "unmatched"] },
                   "openGaps": { "type": "array", "items": { "type": "string" } },
-                  "notes": { "type": "array", "items": { "type": "string" }, "description": "Info-severity warnings validate_finding gives the edited finding." },
+                  "warnings": {
+                    "type": "array",
+                    "description": "The warnings validate_finding gives the edited finding, as it returns them. None refuses the call.",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": { "type": "string" },
+                        "severity": { "type": "string", "enum": ["Warning", "Info"] },
+                        "message": { "type": "string" }
+                      },
+                      "required": ["code", "severity", "message"]
+                    }
+                  },
+                  "notes": { "type": "array", "items": { "type": "string" }, "description": "The Info-severity warnings, each as its code and message." },
                   "reason": { "type": "string", "description": "The entry's reason, for the caller's log; absent when the entry gave none." }
                 },
-                "required": ["id", "file", "verdict", "openGaps", "notes"]
+                "required": ["id", "file", "verdict", "openGaps", "warnings", "notes"]
               }
             },
             "reportWrittenTo": { "type": ["string", "null"] }
@@ -283,7 +298,7 @@ public sealed class CorrelateFindingTool
 
     sealed record CheckedFile(FindingFileText Text, byte[] Bytes, CorrelatedFinding Outcome);
 
-    // Every edited finding as validate_finding checks it: an error or a Warning refuses; an Info is a note.
+    // Every edited finding as validate_finding checks it: only an error refuses, so a finding keeps the warnings it had.
     List<CheckedFile> Check(
         IReadOnlyList<CorrelationEntry> entries, Dictionary<string, FindingFileText> texts, DocumentSnapshot snapshot, out List<string> faults)
     {
@@ -301,9 +316,7 @@ public sealed class CorrelateFindingTool
             var validation = validator.Validate(files[i], batch.Citable);
             string id = Path.GetFileNameWithoutExtension(edited[i].Path);
             faults.AddRange(validation.Errors.Select(e => $"{id}: {e}"));
-            faults.AddRange(validation.Warnings.Where(w => w.Severity == "Warning").Select(w => $"{id}: {w.Code} {w.Message}"));
-            var outcome = new CorrelatedFinding(id, edited[i].Path, files[i].Verdict!, files[i].Gaps,
-                [.. validation.Warnings.Where(w => w.Severity != "Warning").Select(w => $"{w.Code} {w.Message}")])
+            var outcome = new CorrelatedFinding(id, edited[i].Path, files[i].Verdict!, files[i].Gaps, validation.Warnings)
             {
                 Check = SilentCaution(edited[i].Content, id),
                 Reason = entries[i].Reason,
@@ -345,9 +358,12 @@ public sealed record CorrelateFindingArguments(JsonElement FindingPaths)
     public JsonElement Locked { get; init; }
 }
 
-/// <summary>One edited finding: its verdict, the gaps still open, the Info warnings validate_finding gives it, and the entry's reason.</summary>
-public sealed record CorrelatedFinding(string Id, string File, string Verdict, IReadOnlyList<string> OpenGaps, IReadOnlyList<string> Notes)
+/// <summary>One edited finding: its verdict, the gaps still open, the warnings validate_finding gives it, and the entry's reason.</summary>
+public sealed record CorrelatedFinding(string Id, string File, string Verdict, IReadOnlyList<string> OpenGaps, IReadOnlyList<FindingWarning> Warnings)
 {
+    /// <summary>The Info warnings, each as its code and message.</summary>
+    public IReadOnlyList<string> Notes { get; } = [.. Warnings.Where(w => w.Severity != "Warning").Select(w => $"{w.Code} {w.Message}")];
+
     [JsonIgnore] public string? Check { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Reason { get; init; }

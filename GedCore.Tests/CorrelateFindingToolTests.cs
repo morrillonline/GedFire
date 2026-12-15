@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using GedCore.Policy;
 using GedFire.Mcp;
 
 namespace GedCore.Tests;
@@ -17,9 +18,11 @@ public class CorrelateFindingToolTests : IDisposable
 
     const string Argument = """{ "anchors": [ { "class": "A2", "text": "The household maps onto Ezra's family." } ], "identity": "match_record surveyed the household." }""";
 
-    async Task<JsonElement> Correlate(string edits, bool force = false, bool dryRun = false, string ged = CorrelationFixtures.Ged, string locked = "[]", params string[] paths)
+    async Task<JsonElement> Correlate(
+        string edits, bool force = false, bool dryRun = false, string ged = CorrelationFixtures.Ged, string locked = "[]",
+        ChangesetPolicy? policy = null, params string[] paths)
     {
-        var tool = new CorrelateFindingTool(_sessions.Open(ged), new ToolGate());
+        var tool = new CorrelateFindingTool(_sessions.Open(ged), new ToolGate(), policy);
         var result = await tool.HandleAsync(new CorrelateFindingArguments(CorrelationFixtures.Paths(paths))
         {
             Edits = CorrelationFixtures.Arg(edits),
@@ -273,6 +276,57 @@ public class CorrelateFindingToolTests : IDisposable
 
         Assert.False(result.GetProperty("success").GetBoolean());
         Assert.Contains(result.GetProperty("errors").EnumerateArray(), e => e.GetString()!.Contains("quay"));
+        Assert.Equal(before, CorrelationFixtures.Sha256(path));
+    }
+
+    /// <summary>A marriage register that gives the bride no surname, drafted with one: validate_finding warns (GEN533) and finds it valid.</summary>
+    static JsonObject MarriageRegister() => JsonNode.Parse("""
+        {
+          "draft": {
+            "id": "F-400",
+            "extract": "Larkspur marriages, 1848: Silas Quillfeather and Orla, of this parish.",
+            "source": { "name": "Fictional Marriage Register of Larkspur", "locator": "p. 14", "class": "original", "information": "primary" },
+            "target": { "xref": "@I3@", "card": "new-spouse" },
+            "people": [ { "xref": "@NewI_bride@", "name": "Orla /Brackenridge/", "sex": "F" } ],
+            "relations": [ { "kind": "spouse", "person": "@I3@", "spouse": "@NewI_bride@", "family": "@NewF_1@", "quay": 2 } ]
+          },
+          "meta": { "status": "new" }
+        }
+        """)!.AsObject();
+
+    static string Cautions(string id) =>
+        $$"""{ "entries": [ { "id": "{{id}}", "verdict": "match", "argumentEdits": { "cautions": "The register is torn at the date." } } ] }""";
+
+    [Fact]
+    public async Task ACorrectionToAFindingThatKeepsAWarning_IsWritten_AndListsTheWarning()
+    {
+        string path = _files.Write(MarriageRegister());
+        await Correlate(Edit("F-400", ""), paths: path);
+
+        var result = await Correlate(Cautions("F-400"), force: true, paths: path);
+
+        Assert.True(result.GetProperty("success").GetBoolean(), result.ToString());
+        Assert.Equal("The register is torn at the date.", CorrelationFixtures.Read(path)["argument"]!["cautions"]!.GetValue<string>());
+        var warning = Assert.Single(result.GetProperty("findings")[0].GetProperty("warnings").EnumerateArray());
+        Assert.Equal("GEN533", warning.GetProperty("code").GetString());
+        Assert.Equal("Warning", warning.GetProperty("severity").GetString());
+        Assert.Contains("name \"Orla /Brackenridge/\"", warning.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task ACorrectionToAFindingThePolicyMakesInvalid_IsRefused_AndWritesNothing()
+    {
+        var finding = BurialRegister();
+        finding["draft"]!["source"]!["locator"] = "lake/raw/burials-p9.jpg";
+        string path = _files.Write(finding);
+        await Correlate(Edit("F-300", ""), paths: path);
+        string before = CorrelationFixtures.Sha256(path);
+        var policy = ChangesetPolicy.Load(new MemoryStream("""{ "bannedPatterns": ["\\blake[\\\\/]raw[\\\\/]"] }"""u8.ToArray()));
+
+        var result = await Correlate(Cautions("F-300"), force: true, policy: policy, paths: path);
+
+        Assert.False(result.GetProperty("success").GetBoolean());
+        Assert.StartsWith("F-300: ", Assert.Single(result.GetProperty("errors").EnumerateArray()).GetString());
         Assert.Equal(before, CorrelationFixtures.Sha256(path));
     }
 }
