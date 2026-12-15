@@ -34,6 +34,30 @@ public class FindingFileReaderTests
     }
 
     [Theory]
+    [InlineData("\"verdict\": \"unmatched\"", "verdict")]
+    [InlineData("\"draftGaps\": []", "draftGaps")]
+    [InlineData("\"record\": { \"persons\": [ { \"name\": \"Ezra Quillfeather\" } ] }", "record")]
+    [InlineData("\"argument\": null", "argument")]
+    public void BesideADeadEnd_ACorrelationOrRecordKey_IsRefused(string member, string key)
+    {
+        var file = Read(DeadEndFixture.File().TrimEnd().TrimEnd('}') + $", {member} }}", "F-dead.json");
+
+        Assert.Equal(
+            $"F-dead.json: \"{key}\" does not belong beside a dead end: a search that found nothing is never correlated or drafted.",
+            Assert.Single(file.Errors));
+    }
+
+    [Fact]
+    public void AValidDeadEnd_IsNeverReadyToDraft()
+    {
+        var file = Read(DeadEndFixture.File(), "F-dead.json");
+
+        Assert.True(file.IsValid, string.Join("; ", file.Errors));
+        Assert.True(file.IsDeadEnd);
+        Assert.False(file.ReadyToDraft);
+    }
+
+    [Theory]
     [InlineData("\"verdict\": \"match\"", null)]
     [InlineData("\"verdict\": \"unmatched\"", "F-100.json: verdict unmatched takes no argument: the record is about nobody in the tree.")]
     [InlineData("\"verdict\": \"park\"", "F-100.json: verdict must be match or unmatched.")]

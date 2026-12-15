@@ -229,7 +229,7 @@ internal static class DraftChecks
         for (int f = 0; f < findings.Count; f++)
         {
             var finding = findings[f];
-            if (!finding.HasClaims && !finding.IsForBiography && !cited.Contains(finding.Id))
+            if (!finding.HasClaims && !finding.IsForBiography && !finding.IsDeadEnd && !cited.Contains(finding.Id))
                 yield return $"findings[{f}] has no facts or relations, and no note or fact cites it.";
         }
     }
@@ -247,7 +247,7 @@ internal static class DraftChecks
     public static HashSet<string> CitedIds(IReadOnlyList<DraftFinding> findings, IReadOnlyList<DraftNote> notes) =>
         [.. findings.SelectMany(f => f.CitedIds).Concat(notes.SelectMany(n => n.Cites).Select(c => c.Finding).OfType<string>())];
 
-    // A cite may name any finding, whatever its target; the cited finding lends its record and is graded by its source.
+    // A cite may name any finding, whatever its target, but a dead end; the cited finding lends its record and is graded by its source.
     static IEnumerable<string> CiteErrors(IReadOnlyList<DraftFinding> findings, IReadOnlyList<DraftNote> notes, CitableFindings citable)
     {
         foreach (var (owner, cite, path, citedBy) in Cites(findings, notes))
@@ -256,6 +256,8 @@ internal static class DraftChecks
                 yield return $"{path}.finding \"{cite.Finding}\" is the {citedBy}'s own finding, which the {citedBy} already cites at its quay; a {citedBy}'s cites name other findings.";
             else if (citable.Cited(owner, cite) is not { } cited)
                 yield return $"{path}.finding \"{cite.Finding}\" is not a finding of this draft, nor a finding file beside it ({cite.Finding}.json).";
+            else if (cited.IsDeadEnd)
+                yield return $"{path}.finding \"{cited.Id}\" is a dead end, a search that found nothing, which supports no fact, link or note and is never cited.";
             else if (QuayError(cited, cite.Quay, null, null, $"{path}.quay") is { } error)
                 yield return error;
         }

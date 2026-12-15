@@ -152,6 +152,19 @@ public class CorrelateFindingToolTests : IDisposable
     }
 
     [Fact]
+    public async Task AnEntryForADeadEnd_IsRefused_AndChangesNothing()
+    {
+        string path = _files.Write(JsonNode.Parse(DeadEndFixture.File())!.AsObject());
+        string before = CorrelationFixtures.Sha256(path);
+
+        var result = await Correlate("""{ "entries": [ { "id": "F-dead", "verdict": "unmatched" } ] }""", force: true, paths: path);
+
+        Assert.False(result.GetProperty("success").GetBoolean());
+        Assert.Equal("F-dead: a dead end, a search that found nothing, is never correlated.", result.GetProperty("errors")[0].GetString());
+        Assert.Equal(before, CorrelationFixtures.Sha256(path));
+    }
+
+    [Fact]
     public async Task ADryRun_ReportsTheFullResult_AndChangesNoFile()
     {
         string path = _files.Write(CorrelationFixtures.Household());

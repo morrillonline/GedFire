@@ -18,6 +18,9 @@ sealed record DraftCandidate(string Label, DraftFinding? Draft, FindingValidatio
     /// <summary>A finding ruled about nobody in the tree is left out, as a draft to one file leaves it out.</summary>
     public bool Unmatched { get; init; }
 
+    /// <summary>A valid search that found nothing drafts nothing, and is reported as a dead-end decision.</summary>
+    public bool DeadEnd => Validation.Valid && Draft?.IsDeadEnd == true;
+
     public bool Ready => !Unmatched && Draft is not null && Validation.ReadyToDraft;
 
     /// <summary>The open decision that sets the finding aside; the stage that owns the fault settles it.</summary>
@@ -39,7 +42,9 @@ sealed record DraftCandidates(
 
     public IReadOnlyList<DraftFinding> Ready => [.. All.Where(c => c.Ready).Select(c => c.Draft!)];
 
-    public IEnumerable<DraftDecision> NotReadyDecisions => All.Where(c => !c.Ready && !c.Unmatched).Select(c => c.NotReady());
+    public IEnumerable<DraftDecision> NotReadyDecisions => All.Where(c => !c.Ready && !c.Unmatched && !c.DeadEnd).Select(c => c.NotReady());
+
+    public IEnumerable<DraftDecision> DeadEndDecisions => All.Where(c => c.DeadEnd).Select(c => DraftDecision.DeadEnd(c.Draft!));
 
     /// <summary>Where the finding came from, by its id.</summary>
     public DraftCandidate? Of(string id) => All.FirstOrDefault(c => c.Draft?.Id == id);

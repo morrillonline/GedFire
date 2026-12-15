@@ -193,6 +193,17 @@ public class DraftCorrelationToolTests : IDisposable
     }
 
     [Fact]
+    public async Task ADeadEnd_IsSkippedAndListed()
+    {
+        var (result, edit) = await Draft(CorrelationFixtures.Ged, [_files.Write(JsonNode.Parse(DeadEndFixture.File())!.AsObject())]);
+
+        Assert.Null(edit);
+        var skipped = Assert.Single(result.GetProperty("skipped").EnumerateArray());
+        Assert.Equal(("F-dead", "is a dead end, a search that found nothing, which is never correlated"),
+            (skipped.GetProperty("finding").GetString(), skipped.GetProperty("reason").GetString()));
+    }
+
+    [Fact]
     public async Task TheEditWritten_ConformsToTheCorrelationSchema()
     {
         var (_, edit) = await Draft(CorrelationFixtures.Ged, [_files.Write(CorrelationFixtures.Household())], surveyYears: 25);

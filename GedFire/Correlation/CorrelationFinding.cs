@@ -28,6 +28,7 @@ public sealed record CorrelationFinding(string Id, DraftFinding Draft, RecordDes
     {
         reason = file.Verdict is { } verdict ? $"already correlated (verdict {verdict})"
             : file.Draft is null ? "has no draft"
+            : file.IsDeadEnd ? "is a dead end, a search that found nothing, which is never correlated"
             : null;
         if (reason is not null) return null;
         RecordDescription? record = null;

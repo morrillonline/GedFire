@@ -291,9 +291,9 @@ covers QUAY ceilings, name corrections, and the full contract.
 |---|---|
 | `draft_correlation` | Draft each finding's identity decision from `match_record`: bindings, anchors, exclusions and a coded to-do for what only the agent can decide. Writes only the draft edit. See [correlating findings](docs/mcp-reference.md#correlating-findings). |
 | `correlate_finding` | Apply a finished correlation edit to finding files: verdict, argument, bindings and gaps, checked as `validate_finding` checks them before any file is written. Also corrects a finding after review. |
-| `validate_finding` | Check finding files for shape, readiness, and xref bindings without drafting, with the evidence warnings a finding alone decides. With `write`, writes a new finding file under the id its record decides, only when valid. |
+| `validate_finding` | Check finding files for shape, readiness, and xref bindings without drafting, with the evidence warnings a finding alone decides. With `write`, writes a new finding file under the id its record decides, only when valid; a [dead end](docs/mcp-reference.md#dead-ends) records a search that found nothing. |
 | `draft_changeset` | Compile findings, biography notes and media into cited changesets, one per person with `outFolder`, and report unresolved decisions; `check` validates each too. |
-| `draft_package` | Write the reviewer's proposal from finished changesets, or a fix pass of a denied one. |
+| `draft_package` | Write the reviewer's proposal from finished changesets, or a fix pass of a denied one, with the searches that found nothing listed apart. |
 | `validate_changeset` | Preview selected edits, optionally after earlier changesets, and enforce policy. |
 | `check_plausibility` | Report chronological and biological issues the edits would introduce, and check each write against the text and records it cites (pass `findingPaths`), optionally after earlier changesets. |
 | `apply_changeset` | Validate, apply, and verify selected items, then write the GEDCOM. |

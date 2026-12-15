@@ -449,4 +449,55 @@ public class ValidateFindingToolTests : IDisposable
         Assert.True(result.IsError);
         Assert.False(File.Exists(Written));
     }
+
+    ValidateFindingArguments WriteDeadEnd(string finding, string? recordKey = null) =>
+        new(default, default, default, default, Arg($$"""
+            { "folder": {{JsonSerializer.Serialize(_dir)}}, "site": "fictional-archive",{{(recordKey is null ? "" : $" \"recordKey\": \"{recordKey}\",")}} "finding": {{finding}} }
+            """));
+
+    // The id R2 computes: the search, normalized, keyed under its site.
+    static string DeadEndId => "F-" + Convert.ToHexStringLower(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(
+        "fictional-archive|dead-end|fictional county register|ezra quillfeather|place:larkspur, fictional county;years:1840-1850")))[..12];
+
+    [Fact]
+    public async Task Write_OfADeadEndWithEmptyFacts_IsRefused_AndWithoutFacts_IsWrittenValidButNotReady()
+    {
+        var tool = new ValidateFindingTool(_sessions.Open(Ged), new ToolGate());
+
+        var refused = Structured(await tool.HandleAsync(
+            WriteDeadEnd(DeadEndFixture.File(id: null).Replace("\"purpose\"", "\"facts\": [], \"purpose\"")), CancellationToken.None));
+        var written = Structured(await tool.HandleAsync(WriteDeadEnd(DeadEndFixture.File(id: null)), CancellationToken.None));
+
+        Assert.False(refused.GetProperty("findings")[0].GetProperty("valid").GetBoolean());
+        var finding = written.GetProperty("findings")[0];
+        Assert.True(finding.GetProperty("valid").GetBoolean(), finding.ToString());
+        Assert.False(finding.GetProperty("readyToDraft").GetBoolean());
+        Assert.Equal(DeadEndId, finding.GetProperty("id").GetString());
+        Assert.True(File.Exists(Path.Combine(_dir, DeadEndId + ".json")));
+    }
+
+    [Fact]
+    public async Task Write_OfTheSameSearchAgain_SpacedAndOrderedOtherwise_IsRefusedAsADuplicate()
+    {
+        var tool = new ValidateFindingTool(_sessions.Open(Ged), new ToolGate());
+        await tool.HandleAsync(WriteDeadEnd(DeadEndFixture.File(id: null)), CancellationToken.None);
+        string again = DeadEndFixture.File(id: null)
+            .Replace("\"Ezra Quillfeather\"", "\"  Ezra   QUILLFEATHER \"")
+            .Replace("[\"place:Larkspur, Fictional County\", \"years:1840-1850\"]", "[\"years:1840-1850\", \"place:Larkspur,  Fictional County\"]");
+
+        var result = await tool.HandleAsync(WriteDeadEnd(again), CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.Contains("already exists", ((TextContentBlock)result.Content[0]).Text);
+    }
+
+    [Fact]
+    public async Task Write_OfADeadEndGivenARecordKey_IsRefused()
+    {
+        var result = await new ValidateFindingTool(null, new ToolGate()).HandleAsync(
+            WriteDeadEnd(DeadEndFixture.File(id: null), recordKey: "burials/12"), CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.Empty(Directory.EnumerateFiles(_dir));
+    }
 }

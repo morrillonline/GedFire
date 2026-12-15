@@ -64,6 +64,22 @@ public class SchemaCatalogTests
     }
 
     [Theory]
+    [InlineData(null, null, true)]
+    [InlineData("\"purpose\"", "\"facts\": [], \"purpose\"", false)]
+    [InlineData("\"search\": {", "\"argument\": { \"anchors\": [], \"identity\": \"none\" }, \"search\": {", false)]
+    [InlineData("\"meta\"", "\"verdict\": \"unmatched\", \"meta\"", false)]
+    [InlineData("\"meta\"", "\"draftGaps\": [], \"meta\"", false)]
+    [InlineData(", \"accessed\": \"15 Dec 2026\"", "", false)]
+    [InlineData("\"purpose\": \"dead-end\",", "", false)]
+    public void ADeadEnd_IsAcceptedAndRefusedAlikeByTheSchemaAndTheReader(string? from, string? to, bool valid)
+    {
+        string json = from is null ? DeadEndFixture.File() : DeadEndFixture.File().Replace(from, to);
+
+        Assert.Equal(valid, SchemaAccepts(json));
+        Assert.Equal(valid, ReaderAccepts(json, "F-dead.json"));
+    }
+
+    [Theory]
     [InlineData("{ \"finding\": \"F-105\", \"quay\": 2, \"excerpt\": \"farmer\" }", true)]
     [InlineData("{ \"quay\": 2 }", false)]
     [InlineData("{ \"finding\": \"F-105\" }", false)]

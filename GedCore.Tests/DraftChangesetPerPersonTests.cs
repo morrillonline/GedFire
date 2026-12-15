@@ -229,6 +229,32 @@ public class DraftChangesetPerPersonTests : IDisposable
 
     const string BirthCard = """[ { "xref": "@I2@", "class": "enrich-person", "gap": "enrich-birth", "points": 7 } ]""";
 
+    string DeadEnd() => WriteFile("F-dead.json", DeadEndFixture.File(target: "@I2@", source: "Fictional Rugby Births"));
+
+    [Fact]
+    public async Task ADeadEnd_ScoresNothing_SoThePointsPreviewIsTheSameWithOrWithoutIt()
+    {
+        string finding = LaterRecord();
+        var alone = Structured(await Draft([finding], with: a => a with { Check = Arg("true"), Cards = Arg(BirthCard) }));
+        var withDeadEnd = Structured(await Draft([finding, DeadEnd()], overwrite: true, with: a => a with { Check = Arg("true"), Cards = Arg(BirthCard) }));
+
+        static string Preview(JsonElement result) =>
+            Assert.Single(result.GetProperty("changesets").EnumerateArray()).GetProperty("check").GetProperty("pointsPreview").GetRawText();
+        Assert.True(withDeadEnd.GetProperty("success").GetBoolean(), withDeadEnd.GetRawText());
+        Assert.Equal(Preview(alone), Preview(withDeadEnd));
+    }
+
+    [Fact]
+    public async Task WithOutFolder_ADeadEnd_IsADeadEndDecision_NotAFindingSetAside()
+    {
+        var result = Structured(await Draft([LaterRecord(), DeadEnd()]));
+
+        Assert.True(result.GetProperty("success").GetBoolean(), result.GetRawText());
+        var decision = Assert.Single(result.GetProperty("decisions").EnumerateArray());
+        Assert.Equal("dead-end", decision.GetProperty("kind").GetString());
+        Assert.Equal(["F-dead"], decision.GetProperty("findings").EnumerateArray().Select(f => f.GetString()));
+    }
+
     [Fact]
     public async Task OneCallWithCheck_WritesTheChangeset_AndReturnsItsPlausibilityWarningTheCardsItClosesAndTheHashes()
     {

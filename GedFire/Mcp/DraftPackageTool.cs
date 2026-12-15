@@ -36,7 +36,9 @@ public sealed class DraftPackageTool
         "note, footnote commentary and withdrawn note), Claims (one row per fact, link or note it writes, with its records " +
         "and their grades), Identity (anchors, rivals, survey, cautions and difficulty, each stated once per changeset) and " +
         "Records (the records it cites, by number); then Records, every record the proposal cites listed once as R1, R2, ... " +
-        "with its source, classes, grades and verbatim extract, and an empty Adjudication for the reviewer. With replaces, " +
+        "with its source, classes, grades and verbatim extract; with deadEndPaths, Searches that found nothing, one entry per dead end " +
+        "(its id, source, query, filters, hits, coverage, spellings, accessed date and the results page's words), which no changeset " +
+        "holds; and an empty Adjudication for the reviewer. With replaces, " +
         "the denied proposal and its changeset files, it is a fix pass: each changeset that shares findings with a denied " +
         "one opens with that changeset's ruling (read from the denied proposal's Adjudication, one line per changeset such " +
         "as \"- **deny 2** why\") and each claim changed, added and removed; claims, identity and records the fix did not " +
@@ -97,6 +99,11 @@ public sealed class DraftPackageTool
                 "changesetPaths": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "pattern": "\\S" }, "description": "The denied proposal's changeset files, in its order." }
               },
               "required": ["proposalPath", "changesetPaths"]
+            },
+            "deadEndPaths": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
+              "description": "Dead end finding files (draft.purpose \"dead-end\"): searches that found nothing, listed for the reviewer under Searches that found nothing, after Records. Any other finding file is refused."
             }
           },
           "required": ["changesetPaths", "folder", "proposal"]
@@ -153,12 +160,14 @@ public sealed class DraftPackageTool
     // Arguments arrive as raw JsonElements so a wrong shape is reported by field name rather than failing inside the SDK binder.
     Task<CallToolResult> InvokeAsync(
         JsonElement? changesetPaths = null, JsonElement? folder = null, JsonElement? proposal = null,
-        JsonElement? overwrite = null, JsonElement? sameNamePeople = null, JsonElement? replaces = null, CancellationToken cancellationToken = default)
+        JsonElement? overwrite = null, JsonElement? sameNamePeople = null, JsonElement? replaces = null, JsonElement? deadEndPaths = null,
+        CancellationToken cancellationToken = default)
         => HandleAsync(
             new DraftPackageArguments(changesetPaths ?? default, folder ?? default, proposal ?? default, overwrite ?? default)
             {
                 SameNamePeople = sameNamePeople ?? default,
                 Replaces = replaces ?? default,
+                DeadEndPaths = deadEndPaths ?? default,
             },
             cancellationToken);
 
@@ -189,7 +198,7 @@ public sealed class DraftPackageTool
         if (changesets.All(c => c.Success) && errors.Count == 0)
         {
             var tree = new ModelProposalTree(ModelBuilder.Build(GedReader.ReadFile(_documentPath)));
-            var document = ProposalWriter.Write(request.Proposal, ready, tree, request.Replaces);
+            var document = ProposalWriter.Write(request.Proposal, ready, tree, request.Replaces, request.DeadEnds);
             errors.AddRange(document.Errors);
             if (document.Success) (proposalPath, proposalSha) = WriteProposal(request, document.Markdown!, errors);
         }
@@ -250,6 +259,8 @@ public sealed class DraftPackageTool
     {
         public DeniedProposal? Replaces { get; init; }
 
+        public IReadOnlyList<DraftFinding> DeadEnds { get; init; } = [];
+
         public string ProposalPath => Path.Combine(Folder, $"{Proposal}.md");
     }
 
@@ -293,8 +304,28 @@ public sealed class DraftPackageTool
         if (!ToolArguments.TryReadOptionalBool(arguments.Overwrite, "overwrite", out bool overwrite, out error)) return false;
         if (!TryReadSameNamePeople(arguments.SameNamePeople, out var sameNamePeople, out error)) return false;
         if (!TryReadReplaces(arguments.Replaces, out var replaces, out error)) return false;
+        if (!TryReadDeadEnds(arguments.DeadEndPaths, out var deadEnds, out error)) return false;
 
-        request = new Request(paths, fullFolder, proposal, overwrite, sameNamePeople) { Replaces = replaces };
+        request = new Request(paths, fullFolder, proposal, overwrite, sameNamePeople) { Replaces = replaces, DeadEnds = deadEnds };
+        return true;
+    }
+
+    // Only a valid dead end is shown as a search that found nothing; any other finding belongs in a changeset.
+    static bool TryReadDeadEnds(JsonElement element, out IReadOnlyList<DraftFinding> deadEnds, out string? error)
+    {
+        deadEnds = [];
+        if (!ToolArguments.TryReadOptionalStringList(element, "deadEndPaths", out var names, out error)) return false;
+        var files = names.Select(Path.GetFullPath).Select(FindingFileReader.ReadPath).ToList();
+        var faults = files.SelectMany((file, i) =>
+            !file.IsValid ? file.Errors.Select(e => $"deadEndPaths[{i}]: {e}")
+            : !file.IsDeadEnd ? [$"deadEndPaths[{i}] {file.Name} is not a dead end (draft.purpose \"dead-end\"); a finding that found something is presented through its changeset."]
+            : []).ToList();
+        if (faults.Count > 0)
+        {
+            error = string.Join(" ", faults);
+            return false;
+        }
+        deadEnds = [.. files.Select(f => f.Draft!)];
         return true;
     }
 
@@ -380,6 +411,7 @@ public sealed record DraftPackageArguments(JsonElement ChangesetPaths, JsonEleme
 {
     public JsonElement SameNamePeople { get; init; }
     public JsonElement Replaces { get; init; }
+    public JsonElement DeadEndPaths { get; init; }
 }
 
 /// <summary>One changeset the proposal presents, or fails to: its number, path, the hash of its bytes, and why it cannot be presented.</summary>
