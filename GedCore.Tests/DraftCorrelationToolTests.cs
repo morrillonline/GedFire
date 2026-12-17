@@ -193,6 +193,20 @@ public class DraftCorrelationToolTests : IDisposable
     }
 
     [Fact]
+    public async Task AConsumedFinding_IsSkippedAndListedAsConsumed()
+    {
+        var finding = CorrelationFixtures.Household();
+        finding["consumed"] = JsonNode.Parse("""[ { "on": "2026-12-17", "changeset": "a.changes.json", "report": null } ]""");
+
+        var (result, edit) = await Draft(CorrelationFixtures.Ged, [_files.Write(finding)]);
+
+        Assert.Null(edit);
+        var skipped = Assert.Single(result.GetProperty("skipped").EnumerateArray());
+        Assert.Equal(("F-200", "consumed: changeset a.changes.json wrote its claims to the tree on 2026-12-17"),
+            (skipped.GetProperty("finding").GetString(), skipped.GetProperty("reason").GetString()));
+    }
+
+    [Fact]
     public async Task ADeadEnd_IsSkippedAndListed()
     {
         var (result, edit) = await Draft(CorrelationFixtures.Ged, [_files.Write(JsonNode.Parse(DeadEndFixture.File())!.AsObject())]);

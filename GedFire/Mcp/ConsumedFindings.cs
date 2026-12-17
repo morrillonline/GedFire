@@ -1,0 +1,139 @@
+using System.Text.Json;
+
+namespace GedFire.Mcp;
+
+// ---------------------------------------------------------------------------
+// apply_changeset's findingPaths: the finding files of one changeset, checked
+// against its findings table before anything is applied, and marked consumed
+// only after the apply has written the GEDCOM. Every file is marked, or none.
+// ---------------------------------------------------------------------------
+
+/// <summary>The finding files of one changeset, as apply_changeset marks them.</summary>
+public sealed class ConsumedFindings
+{
+    public const string SchemaJson = """
+        {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
+          "description": "The finding files of the changeset, one for each id in its findings table and no other. Checked before anything is applied; after a successful apply each gains one entry in its consumed array, {on, changeset, report}, and no other byte of it changes. A failed apply marks none."
+        }
+        """;
+
+    readonly string _changeset;
+    readonly string? _report;
+
+    ConsumedFindings(IReadOnlyList<string> paths, string changeset, string? report)
+    {
+        Paths = paths;
+        _changeset = changeset;
+        _report = report;
+    }
+
+    /// <summary>The full path of each finding file, in the order given.</summary>
+    public IReadOnlyList<string> Paths { get; }
+
+    /// <summary>
+    /// Reads <paramref name="findingPaths"/>, labelled <paramref name="at"/>; null with no error when none was given. Refused when
+    /// a file is not a valid finding file, when its id is not in the changeset's findings table, or when an id of the table has no file.
+    /// </summary>
+    public static bool TryRead(
+        JsonElement findingPaths, string at, string changesetPath, string changesetJson, string? reportPath,
+        out ConsumedFindings? read, out string? error)
+    {
+        read = null;
+        if (findingPaths.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+        {
+            error = null;
+            return true;
+        }
+        if (!ToolArguments.TryReadOptionalStringList(findingPaths, at, out var names, out error)) return false;
+
+        var paths = names.Select(n => Path.GetFullPath(n.Trim())).ToList();
+        var faults = new List<string>();
+        var ids = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (path, index) in paths.Select((p, i) => (p, i)))
+        {
+            var file = FindingFileReader.ReadPath(path);
+            if (!file.IsValid || file.Id is null)
+                faults.Add($"{at}[{index}] {path} is not a valid finding file: {string.Join(" ", file.Errors.DefaultIfEmpty("it has no draft.id."))}");
+            else if (!ids.TryAdd(file.Id, path))
+                faults.Add($"{at}[{index}] {path} names finding {file.Id} a second time.");
+        }
+
+        var table = TableIds(changesetJson);
+        faults.AddRange(ids.Keys.Where(id => !table.Contains(id))
+            .Select(id => $"{at}: {ids[id]} is finding {id}, which is not in the findings of {changesetPath}."));
+        faults.AddRange(table.Where(id => !ids.ContainsKey(id))
+            .Select(id => $"{at}: finding {id} of {changesetPath} has no file in {at}."));
+        if (faults.Count > 0)
+        {
+            error = $"Nothing was applied: {string.Join(" ", faults)}";
+            return false;
+        }
+
+        read = new ConsumedFindings(paths, changesetPath, reportPath);
+        return true;
+    }
+
+    /// <summary>The entry each file gains for an apply on <paramref name="on"/>.</summary>
+    public IEnumerable<(string Path, ConsumedMark Mark)> Marks(DateOnly on) =>
+        Paths.Select(path => (path, new ConsumedMark(on.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), _changeset, _report)));
+
+    /// <summary><paramref name="applied"/> with these files marked, when it succeeded; a failed apply marks none.</summary>
+    public ChangesetResult MarkAfter(ChangesetResult applied, DateOnly on)
+    {
+        if (!applied.Success) return applied;
+        return MarkAll([.. Marks(on)]) is { } error
+            ? applied with { Log = [.. applied.Log, error], FindingsMarked = [] }
+            : applied with { FindingsMarked = Paths };
+    }
+
+    /// <summary>
+    /// Appends every mark, in order, so a file named twice gains two entries; every file is replaced or none. Null on success,
+    /// else why nothing was marked.
+    /// </summary>
+    public static string? MarkAll(IReadOnlyList<(string Path, ConsumedMark Mark)> marks)
+    {
+        var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        var order = new List<string>();
+        foreach (var (path, mark) in marks)
+        {
+            try
+            {
+                if (!files.TryGetValue(path, out byte[]? bytes))
+                {
+                    bytes = File.ReadAllBytes(path);
+                    order.Add(path);
+                }
+                files[path] = mark.AppendTo(bytes, out string? fault) ?? throw new InvalidDataException($"{path} {fault}");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                return $"no finding file was marked consumed: {ex.Message}";
+            }
+        }
+        return FindingFileWriter.ReplaceAll([.. order.Select(path => (path, files[path]))]) is { } error
+            ? $"no finding file was marked consumed: {error}"
+            : null;
+    }
+
+    // The ids of the changeset's findings table.
+    static HashSet<string> TableIds(string changesetJson)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        try
+        {
+            using var document = JsonDocument.Parse(changesetJson);
+            if (document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("findings", out var table) && table.ValueKind == JsonValueKind.Array)
+                foreach (var entry in table.EnumerateArray())
+                    if (entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String)
+                        ids.Add(id.GetString()!);
+        }
+        catch (JsonException)
+        {
+            // A changeset that is not JSON has no table; the contract refuses it before anything is applied.
+        }
+        return ids;
+    }
+}

@@ -90,7 +90,12 @@ static class ChangesetToolSchemas
               "type": "boolean",
               "description": "Present, and true, only when every selected op is a deleteCitationPagePart: the run removes a part of citations' pages and changes no fact, date, place, name, relation, grade, commentary, quotation or note text."
             },
-            "pagesChanged": { "type": "integer", "description": "With pageOnly: how many citation pages are rewritten." }
+            "pagesChanged": { "type": "integer", "description": "With pageOnly: how many citation pages are rewritten." },
+            "findingsMarked": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "apply_changeset with findingPaths only: the finding files that gained a consumed entry. Empty when the GEDCOM was written but the files could not be marked; log says why."
+            }
           },
           "required": ["success", "reportWrittenTo"]
         }

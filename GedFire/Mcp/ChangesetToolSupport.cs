@@ -40,12 +40,13 @@ static class ChangesetToolSupport
     /// the document's own errors beside the violations so the author sees every problem at once.
     /// A dry run is made against the document as it stands after <paramref name="after"/>.
     /// <paramref name="cards"/> are priced as select_targets dealt them, within <paramref name="scope"/> when given.
+    /// A successful apply's result passes through <paramref name="applied"/>, which may mark what it consumed.
     /// </summary>
     public static CallToolResult Execute(
         string absoluteGedcomPath, string changesetPath, string items, bool dryRun,
         CancellationToken cancellationToken = default, ChangesetPolicy? policy = null,
         IReadOnlyList<PointsCard>? cards = null, ReportRequest? report = null, PriorChangesets? after = null,
-        StudyScope? scope = null)
+        StudyScope? scope = null, Func<ChangesetResult, ChangesetResult>? applied = null)
     {
         if (!ChangesetFile.TryRead(changesetPath, out var file, out string? fileError))
             return CallToolResults.Error(fileError!);
@@ -70,7 +71,8 @@ static class ChangesetToolSupport
             return CallToolResults.Error($"Could not open '{absoluteGedcomPath}': {ex.Message}");
         }
 
-        return Respond(Describe(result, violations, cards, scope), request.ItemNumbers, report);
+        var described = Describe(result, violations, cards, scope);
+        return Respond(!dryRun && applied is not null ? applied(described) : described, request.ItemNumbers, report);
     }
 
     /// <summary>Every violation of <paramref name="policy"/> in the request's items, read against <paramref name="document"/> when a rule asks.</summary>
@@ -105,17 +107,20 @@ static class ChangesetToolSupport
 
     // The result is also written to the report file when one was asked for; a write that fails is noted in the log and
     // changes nothing else. A written report quiets the response to a digest of counts, unless verbose asks for both.
-    static CallToolResult Respond(ChangesetResult result, IReadOnlyList<int> items, ReportRequest? report)
+    static CallToolResult Respond(ChangesetResult result, IReadOnlyList<int> items, ReportRequest? report) =>
+        CallToolResults.Success(Reported(result, items, report), CallToolResults.JsonOptions);
+
+    /// <summary>The response for <paramref name="result"/>, written to its report file first when one was asked for.</summary>
+    internal static object Reported(ChangesetResult result, IReadOnlyList<int> items, ReportRequest? report)
     {
         if (report is not null)
         {
             var reported = result with { ReportWrittenTo = report.FullPath };
             if (ReportFile.TryWrite(reported, report, out string? error))
-                return CallToolResults.Success(
-                    report.Verbose ? reported : ChangesetRunDigest.Of(reported, items), CallToolResults.JsonOptions);
+                return report.Verbose ? reported : ChangesetRunDigest.Of(reported, items);
             result = result with { Log = [.. result.Log, $"report not written: {error}"] };
         }
-        return CallToolResults.Success(result, CallToolResults.JsonOptions);
+        return result;
     }
 
     static ChangesetResult Map(ApplyResult result, IReadOnlyList<string> violations) =>

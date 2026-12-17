@@ -13,16 +13,20 @@ namespace GedCore.Correlation;
 public sealed class CorrelationEditReader
 {
     public static readonly IReadOnlyList<string> MatchKeys =
-        ["id", "draft", "todos", "verdict", "reason", "argument", "argumentEdits", "target", "source", "extract", "search", "factEdits", "facts",
-         "relations", "bind", "rename", "drop", "people", "notDuplicateOf", "settleGaps", "openGaps"];
+        ["id", "draft", "todos", "verdict", "reason", "argument", "argumentEdits", "target", "source", "extract", "extractEdits", "search",
+         "factEdits", "relationEdits", "facts", "relations", "bind", "rename", "drop", "people", "notDuplicateOf", "settleGaps", "openGaps"];
 
     public static readonly IReadOnlyList<string> UnmatchedKeys = ["id", "draft", "todos", "verdict", "reason"];
 
-    public static readonly IReadOnlyList<string> FactEditKeys = [.. EditFields.Fact.Keys];
+    public static readonly IReadOnlyList<string> FactEditKeys = [.. EditFields.Fact.Keys, Cites];
+
+    public static readonly IReadOnlyList<string> RelationEditKeys = [.. EditFields.Relation.Keys, Cites];
 
     public static readonly IReadOnlyList<string> SourceEditKeys = [.. EditFields.Source.Keys];
 
     public static readonly IReadOnlyList<string> ArgumentEditKeys = ArgumentEditsReader.Keys;
+
+    const string Cites = "cites";
 
     readonly List<string> _errors = [];
 
@@ -83,6 +87,8 @@ public sealed class CorrelationEditReader
         var entry = verdict == CorrelationEntry.Unmatched ? ReadUnmatched(el, path, id) : ReadMatch(el, path, id);
         if (entry?.Search is not null && reason is null)
             _errors.Add($"{path}.search needs the entry's reason, saying why the finding's search is set.");
+        if (entry?.ExtractEdits.Count > 0 && reason is null)
+            _errors.Add($"{path}.extractEdits needs the entry's reason, saying why the extract's reading is replaced.");
         return _errors.Count > before || id is null || verdict is null ? null : entry! with { Reason = reason };
     }
 
@@ -116,8 +122,10 @@ public sealed class CorrelationEditReader
             Target = target,
             Source = ReadSourceEdit(el, path),
             Extract = Text(el, "extract", path),
+            ExtractEdits = ReadExtractEdits(el, path),
             Search = ReadSearch(el, path),
             FactEdits = ReadFactEdits(el, path),
+            RelationEdits = ReadRelationEdits(el, path),
             Facts = ReadDraftItems(el, "facts", path, DraftFindingReader.ReadFacts),
             Relations = ReadDraftItems(el, "relations", path, DraftFindingReader.ReadRelations),
             Bind = ReadPairs(el, "bind", path, to => IsXref(to) && !Placeholder.IsPlaceholder(to), "a tree xref"),
@@ -151,27 +159,95 @@ public sealed class CorrelationEditReader
     List<FactEdit> ReadFactEdits(JsonElement el, string path)
     {
         var edits = new List<FactEdit>();
-        if (Map(el, "factEdits", path, "an index into draft.facts to its changes") is not { } map) return edits;
-        foreach (var property in map.EnumerateObject())
+        if (Map(el, "factEdits", path, "an index into draft.facts to its changes, or to null to remove the fact") is not { } map) return edits;
+        foreach (var (index, at, value) in Indexed(map, $"{path}.factEdits", "draft.facts"))
         {
-            string at = $"{path}.factEdits[\"{property.Name}\"]";
-            if (!int.TryParse(property.Name, out int index) || index < 0 || index.ToString() != property.Name)
-                _errors.Add($"{at}: the key must be an index into draft.facts.");
-            if (property.Value.ValueKind != JsonValueKind.Object || !property.Value.EnumerateObject().Any())
-            {
-                _errors.Add($"{at} must be a non-empty object of {string.Join(", ", FactEditKeys)}.");
-                continue;
-            }
-            CheckFactEdit(property.Value, at);
-            edits.Add(new FactEdit(index, JsonNode.Parse(property.Value.GetRawText())!.AsObject()));
+            if (value.ValueKind == JsonValueKind.Null) edits.Add(new FactEdit(index, null));
+            else if (ReadChanges(value, at, EditFields.Fact, FactEditKeys) is { } changes)
+                edits.Add(new FactEdit(index, changes.Fields) { Cites = changes.Cites });
         }
         return edits;
     }
 
-    void CheckFactEdit(JsonElement edit, string at)
+    List<RelationEdit> ReadRelationEdits(JsonElement el, string path)
     {
+        var edits = new List<RelationEdit>();
+        if (Map(el, "relationEdits", path, "an index into draft.relations to its changes") is not { } map) return edits;
+        foreach (var (index, at, value) in Indexed(map, $"{path}.relationEdits", "draft.relations"))
+            if (ReadChanges(value, at, EditFields.Relation, RelationEditKeys) is { } changes)
+                edits.Add(new RelationEdit(index, changes.Fields) { Cites = changes.Cites });
+        return edits;
+    }
+
+    List<CiteEdit> ReadCiteEdits(JsonElement map, string at)
+    {
+        var edits = new List<CiteEdit>();
+        if (map.ValueKind != JsonValueKind.Object)
+        {
+            _errors.Add($"{at} must be an object mapping an index into cites to its changes.");
+            return edits;
+        }
+        foreach (var (index, citeAt, value) in Indexed(map, at, "cites"))
+            if (ReadChanges(value, citeAt, EditFields.Cite, [.. EditFields.Cite.Keys]) is { } changes)
+                edits.Add(new CiteEdit(index, changes.Fields));
+        return edits;
+    }
+
+    // Each key of an index edit, which must be an index into the list as read.
+    IEnumerable<(int Index, string At, JsonElement Value)> Indexed(JsonElement map, string path, string list)
+    {
+        foreach (var property in map.EnumerateObject())
+        {
+            string at = $"{path}[\"{property.Name}\"]";
+            if (!int.TryParse(property.Name, out int index) || index < 0 || index.ToString() != property.Name)
+                _errors.Add($"{at}: the key must be an index into {list}.");
+            yield return (index, at, property.Value);
+        }
+    }
+
+    // One index edit's fields, each checked against its rule; cites, where the keys take them, edit the item's cites by index.
+    (JsonObject Fields, List<CiteEdit> Cites)? ReadChanges(
+        JsonElement edit, string at, IReadOnlyDictionary<string, EditFields.Rule> rules, IReadOnlyList<string> keys)
+    {
+        if (edit.ValueKind != JsonValueKind.Object || !edit.EnumerateObject().Any())
+        {
+            _errors.Add($"{at} must be a non-empty object of {string.Join(", ", keys)}.");
+            return null;
+        }
+        var fields = new JsonObject();
+        var cites = new List<CiteEdit>();
         foreach (var field in edit.EnumerateObject())
-            if (EditFields.Fault(EditFields.Fact, field.Name, field.Value) is { } fault) _errors.Add($"{at}.{field.Name} {fault}.");
+        {
+            if (field.Name == Cites && keys.Contains(Cites)) cites = ReadCiteEdits(field.Value, $"{at}.{Cites}");
+            else if (EditFields.Fault(rules, field.Name, field.Value) is { } fault) _errors.Add($"{at}.{field.Name} {fault}.");
+            else fields[field.Name] = JsonNode.Parse(field.Value.GetRawText());
+        }
+        return (fields, cites);
+    }
+
+    // Each misread span and its reading; that a span occurs once is judged against the extract the finding holds.
+    List<ExtractEdit> ReadExtractEdits(JsonElement el, string path)
+    {
+        var edits = new List<ExtractEdit>();
+        if (!el.TryGetProperty("extractEdits", out var list) || list.ValueKind == JsonValueKind.Null) return edits;
+        if (list.ValueKind != JsonValueKind.Array || list.GetArrayLength() == 0)
+        {
+            _errors.Add($"{path}.extractEdits must be a non-empty array of {{replace, with}}.");
+            return edits;
+        }
+        int index = 0;
+        foreach (var edit in list.EnumerateArray())
+        {
+            string at = $"{path}.extractEdits[{index++}]";
+            string? replace = edit.ValueKind == JsonValueKind.Object && edit.TryGetProperty("replace", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
+            string? with = edit.ValueKind == JsonValueKind.Object && edit.TryGetProperty("with", out var w) && w.ValueKind == JsonValueKind.String ? w.GetString() : null;
+            if (string.IsNullOrEmpty(replace) || with is null || edit.EnumerateObject().Any(p => p.Name is not ("replace" or "with")))
+                _errors.Add($"{at} must be {{replace, with}}: the misread text, which occurs in the extract exactly once, and the reading that replaces it.");
+            else if (replace == with)
+                _errors.Add($"{at}.with must differ from replace.");
+            else edits.Add(new ExtractEdit(replace, with));
+        }
+        return edits;
     }
 
     // The changes to draft.source, as given: each field checked, a null removing it.

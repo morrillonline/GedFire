@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using GedCore.Validate;
 using GedFire.TargetSelection;
 
@@ -40,6 +41,14 @@ public sealed record ResearchBrief
 
     /// <summary>Card-type-specific extras; present only when cardType was given.</summary>
     public ResearchBriefEmphasis? Emphasis { get; init; }
+
+    /// <summary>With household: each relative in kin, priced as select_targets prices them alone.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<HouseholdMember>? Household { get; init; }
+
+    /// <summary>With household: the points of the person, of the household, and the relatives with a card.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HouseholdTotals? Totals { get; init; }
 }
 
 /// <summary>A one-line person summary: enough to decide whether the full record is worth fetching.</summary>

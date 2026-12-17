@@ -48,13 +48,13 @@ public static class SchemaCatalog
     public static readonly PublishedSchema Finding = new(FindingName, "5.3", "GedFire finding", () => Parse(FindingSchemas.FindingJson));
     public static readonly PublishedSchema Record = new(RecordName, "1.4", "GedFire record", () => Parse(FindingSchemas.RecordJson));
     public static readonly PublishedSchema Argument = new(ArgumentName, "1.2", "GedFire identity argument", () => Parse(FindingSchemas.ArgumentJson));
-    public static readonly PublishedSchema FindingFile = new(FindingFileName, "5.4", "GedFire finding file", FindingFileBody);
-    public static readonly PublishedSchema Correlation = new(CorrelationName, "1.2", "GedFire correlation edit", CorrelationSchemas.Correlation);
+    public static readonly PublishedSchema FindingFile = new(FindingFileName, "5.5", "GedFire finding file", FindingFileBody);
+    public static readonly PublishedSchema Correlation = new(CorrelationName, "1.3", "GedFire correlation edit", CorrelationSchemas.Correlation);
 
     // The changeset schema's version is the contract version.
     public static readonly PublishedSchema Changeset = new(ChangesetName, ChangesetDialect.SchemaVersion, "GedFire changeset", ChangesetSchemas.Changeset);
     public static readonly PublishedSchema Cards = new(CardsName, "1.1", "GedFire cards file", ChangesetSchemas.Cards);
-    public static readonly PublishedSchema ChangesetReport = new(ChangesetReportName, "2.3", "GedFire validate_changeset and apply_changeset report", ChangesetSchemas.ChangesetReport);
+    public static readonly PublishedSchema ChangesetReport = new(ChangesetReportName, "2.4", "GedFire validate_changeset and apply_changeset report", ChangesetSchemas.ChangesetReport);
     public static readonly PublishedSchema DraftReport = new(DraftReportName, "4.12", "GedFire draft_changeset report", ChangesetSchemas.DraftReport);
 
     public static readonly IReadOnlyList<PublishedSchema> All =
@@ -79,6 +79,20 @@ public static class SchemaCatalog
                 "verdict": { "type": ["string", "null"], "enum": ["match", "unmatched", null], "description": "Correlation's verdict: match (the record is about draft.target; argument required) or unmatched (about nobody in the tree; no argument, and draft_changeset drafts nothing from it). Absent until the finding is correlated." },
                 "draftGaps": { "type": ["array", "null"], "items": { "type": "string" }, "description": "What the finding could not place; a non-empty list blocks drafting." },
                 "record": { "anyOf": [{ "$ref": "#/$defs/record" }, { "type": "null" }], "description": "The record as match_record input; match_record's findingPath re-matches it." },
+                "consumed": {
+                  "type": "array",
+                  "description": "One entry per apply that wrote the finding's claims to the tree, in apply order; written only by apply_changeset with findingPaths. A finding with an entry is closed: correlate_finding and draft_changeset refuse it.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "on": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "The day of the apply, an ISO date." },
+                      "changeset": { "type": "string", "minLength": 1, "description": "The changesetPath as apply_changeset was given it." },
+                      "report": { "type": ["string", "null"], "minLength": 1, "description": "The apply's reportPath as given, or null." }
+                    },
+                    "required": ["on", "changeset", "report"]
+                  }
+                },
                 "meta": { "type": ["object", "null"], "description": "The caller's own workflow state. GedFire never reads, validates or rewrites its content." }
               },
               "allOf": [

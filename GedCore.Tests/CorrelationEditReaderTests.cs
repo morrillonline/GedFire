@@ -50,6 +50,24 @@ public class CorrelationEditReaderTests
     }
 
     [Fact]
+    public void AnExtractEdit_NeedsTheEntrysReason_AndAReplaceAndAReadingThatDiffer()
+    {
+        var (entries, errors) = Read("""
+            { "entries": [ { "id": "F-1", "verdict": "match",
+              "extractEdits": [ { "replace": "[?] dwelling", "with": "my dwelling" }, { "replace": "same", "with": "same" }, { "replace": "" , "with": "x" } ] } ] }
+            """);
+
+        Assert.Empty(entries);
+        Assert.Equal(
+            [
+                "entries[0].extractEdits[1].with must differ from replace.",
+                "entries[0].extractEdits[2] must be {replace, with}: the misread text, which occurs in the extract exactly once, and the reading that replaces it.",
+                "entries[0].extractEdits needs the entry's reason, saying why the extract's reading is replaced.",
+            ],
+            errors);
+    }
+
+    [Fact]
     public void AMatchWithoutAnArgument_KeepsTheOneTheFindingHolds_AndAnArgumentItsReaderRefuses_IsAFault()
     {
         var (_, errors) = Read("""{ "entries": [ { "id": "F-1", "verdict": "match" }, { "id": "F-2", "verdict": "match", "argument": { "identity": "x" } } ] }""");
@@ -74,7 +92,7 @@ public class CorrelationEditReaderTests
         Assert.Empty(errors);
         var entry = Assert.Single(entries);
         Assert.Equal("The image shows 1799.", entry.Reason);
-        Assert.Equal(2, Assert.Single(entry.FactEdits).Changes["quay"]!.GetValue<int>());
+        Assert.Equal(2, Assert.Single(entry.FactEdits).Changes!["quay"]!.GetValue<int>());
         Assert.Equal("image copy", entry.Source!["class"]!.GetValue<string>());
         Assert.Equal("Born 1799 at Larkspur.", entry.Extract);
         Assert.Equal([0, 1], entry.ArgumentEdits!.Anchors.Select(a => a.Index));

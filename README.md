@@ -28,8 +28,9 @@ edits drafted from findings.
 GedFire handles the mechanics. You and your reviewer judge the evidence.
 The server exposes twenty-three typed tools; only `apply_changeset` and
 `import_gedcom` can modify the bound GEDCOM. Other tools can write drafts and
-reports to separate files, `validate_finding` can write a new finding file, and
-`correlate_finding` rewrites finding files.
+reports to separate files, `validate_finding` can write a new finding file,
+`correlate_finding` rewrites finding files, and `apply_changeset` marks the
+finding files it is given as consumed.
 [Review and permission limits](#safety-and-review) matter: GedFire validates
 changes, but it does not collect or authenticate your approval.
 
@@ -227,7 +228,7 @@ proof.
 | `get_record` | Fetch a person, family, or source with citations and optional source text. |
 | `get_records` | Fetch several records at once, optionally selecting fields. |
 | `match_record` | Compare a multi-person record with tree families, survey same-name rivals, and report each candidate's contradictions and anchors. |
-| `research_brief` | Summarize a person's facts, kin, gaps, notes, duplicates, and plausibility issues. |
+| `research_brief` | Summarize a person's facts, kin, gaps, notes, duplicates, and plausibility issues; with `household`, price each relative's cards and the household's points. |
 | `validate_document` | Check the whole document for GEDCOM 7 conformance. |
 | `date_calc` | Normalize dual dates, add or subtract ages, or calculate elapsed time. |
 | `describe_changeset_ops` | Return the changeset contract: envelope, structures, operations, and worked examples. |
@@ -248,7 +249,9 @@ writes the GEDCOM. The work runs in four steps:
    bindings, with a to-do for each decision only you can make;
    `correlate_finding` writes the finished decision into the finding files,
    and later corrects a finding after review: its grades, values, source,
-   single anchors and a growing extract, each with a reason.
+   single anchors, a misread span of its extract, a fact it should not hold,
+   and the commentary of a fact, relation or cite, each with a reason. A
+   finding an apply has consumed is closed to correction.
    `validate_finding` checks saved findings (`gedfire schema finding-file`)
    before drafting.
 2. **Draft a changeset.** `draft_changeset` compiles findings into typed edits
@@ -275,9 +278,14 @@ writes the GEDCOM. The work runs in four steps:
    writes the reviewer's proposal from the exact changesets it hashes: each
    person's entry, the notes as the family page prints them, the claims, the
    identity argument, and every record once. Given the denied proposal as
-   `replaces`, it writes a fix pass that shows only what changed.
+   `replaces`, it writes a fix pass that shows only what changed. Given
+   `after`, a case's earlier changesets, it checks and presents each changeset
+   against the tree they will leave.
 4. **Apply what review accepts.** `apply_changeset` validates and verifies the
-   selected items again before writing. `gedfire generate` then publishes
+   selected items again before writing. Its `plan` applies a list of approved
+   changesets in order and writes the GEDCOM once, or nothing if one fails; its
+   `findingPaths` mark each finding of a changeset consumed, so the finding is
+   not corrected or drafted again. `gedfire generate` then publishes
    family pages showing every fact a changeset can write, with its citations.
    An image whose medium is `_PORTRAIT` shows on its person's card; every other
    media object prints in the biography section, a landscape image at its full
@@ -296,7 +304,7 @@ covers QUAY ceilings, name corrections, and the full contract.
 | `draft_package` | Write the reviewer's proposal from finished changesets, or a fix pass of a denied one, showing the search that found each record and listing the searches that found nothing apart. |
 | `validate_changeset` | Preview selected edits, optionally after earlier changesets, and enforce policy. |
 | `check_plausibility` | Report chronological and biological issues the edits would introduce, and check each write against the text and records it cites (pass `findingPaths`), optionally after earlier changesets. |
-| `apply_changeset` | Validate, apply, and verify selected items, then write the GEDCOM. |
+| `apply_changeset` | Validate, apply, and verify selected items, or a plan of several changesets, then write the GEDCOM; mark the applied findings consumed. |
 | `import_gedcom` | Merge a GEDCOM or GEDZIP export into the GEDCOM, matching the people already there, adding only what is missing, reporting conflicts and copying its media into `media/`. A repeat import writes nothing. See [importing a tree](docs/mcp-reference.md#importing-a-tree). |
 | `strip_finding_quotations` | Draft the one-time removal of the record text earlier drafts quoted in citations, with a report of every citation stripped or left alone. |
 | `strip_page_paths` | Draft the removal of local paths the policy bans (such as a cache path) from citation pages, with a report of every page rewritten or left alone. |

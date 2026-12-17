@@ -410,12 +410,28 @@ same entry corrects it, applied with `force: true`:
 
 - **`factEdits`** also sets a fact's `quay`, `class`, `information`,
   `excerpt`, `date`, `place`, `value` and `record` (by its index as read;
-  `null` removes a field, but never `record`).
+  `null` removes a field, but never `record`). `null` in place of a fact's
+  changes removes the fact itself, after the other edits by index; on a
+  finding already correlated it is refused beside a `drop`, which may have
+  moved the indexes. A fact is removed by its index, so such an edit is not
+  applied twice.
+- **`relationEdits`** sets a relation's `commentary` by its index in
+  `draft.relations` as read (`null` removes it). A fact or relation edit also
+  takes `cites`, which maps a cite's index as read to `{commentary}`, so
+  `{"relationEdits": {"0": {"cites": {"0": {"commentary": "…"}}}}}` sets the
+  commentary of the first cite of the first relation.
 - **`source`** corrects `draft.source`: `class`, `information`, `locator`,
   `accessed`, `name` and `ref`. `null` removes `locator`, `accessed` or `ref`.
+- **`extractEdits`**, a list of `{replace, with}`, replaces a misread or
+  unread span with the image's reading, in order, such as
+  `{"replace": "[?] dwelling", "with": "my dwelling"}`. Each `replace` must
+  occur in the extract exactly once, and the entry must give its `reason`.
+  Applied again, a span already replaced counts as applied. The result gives
+  the finding's `extract`, `{before, after}`, whenever the edit changed it.
 - **`extract`** corrects the extract only by adding text. The new extract
   must hold each part of the old one, the runs between ellipses (`…`), word
-  for word, so a correction never drops evidence.
+  for word, so a correction never drops evidence. It is applied after
+  `extractEdits`.
 - **`argumentEdits`** changes single parts of the argument the finding holds,
   in place of restating it in `argument` (never both): `anchors` and
   `exclusions` map an index as read to a replacement, or to `null` to remove
@@ -427,7 +443,9 @@ same entry corrects it, applied with `force: true`:
   result for the caller's log, and never written.
 
 A finding whose claims are already in the tree is the record of what was
-applied. GedFire never reads `meta`, so the caller names such findings in
+applied. A finding `apply_changeset` marked [consumed](#marking-findings-consumed)
+is refused, the error naming its id and the first changeset that consumed it.
+GedFire never reads `meta`, so the caller may also name such findings in
 `locked`, a list of finding ids: an entry for one refuses the call, and
 nothing is written. Every corrected finding is then checked as
 `validate_finding` checks it, so a grade its source cannot support is
@@ -456,6 +474,19 @@ refused.
 Optional `cardType` adds tailored `emphasis`. `new-spouse` highlights children
 with an unknown other parent. Enrichment types highlight dated facts that
 bound a missing vital. Missing kin, notes, or duplicates produce empty arrays.
+
+With `household: true` the brief prices the person's household in one call,
+the effort a case is sized by. `household` lists each person in `kin` once,
+in its order, as `{xref, name, relation, cards, suppressedCards}`: `relation`
+is `parent`, `sibling`, `spouse` or `child`, and `cards` and `suppressedCards`
+are exactly what `select_targets` returns for `{xrefs: [xref], studySurnames}`.
+`totals` gives `personPoints` (the score of the person's own `gaps`),
+`householdPoints` (the score of every household card) and
+`relativesWithCards`. Optional `studySurnames`, as `select_targets` takes it,
+holds the person's `gaps` and every household card to the study's scope, so a
+daughter's husband who bears no study surname gets only his Enrich person card
+and his other cards are listed with a reason starting `out of study scope:`.
+Without `household` the result has neither field. The call writes nothing.
 
 ### Target selection
 
@@ -687,9 +718,10 @@ these top-level keys:
 | `verdict` | No | Correlation's verdict: `match` (the record is about `draft.target`; needs `argument`) or `unmatched` (about nobody in the tree; takes no `argument`). `correlate_finding` writes it. `draft_changeset` drafts nothing from an `unmatched` file. |
 | `draftGaps` | No | Strings. A non-empty list blocks drafting. |
 | `record` | No | The record exactly as `match_record` takes it: `persons`, `relationships`, `event`. A person's optional `placeholder` names the draft's new person who stands for them. |
+| `consumed` | No | One `{on, changeset, report}` entry per apply that wrote the finding's claims to the tree. Only `apply_changeset` writes it; see [marking findings consumed](#marking-findings-consumed). |
 | `meta` | No | Any object. It belongs to the caller; GedFire never reads, validates, or rewrites its content. |
 
-`meta` and `record` never reach the changeset. Any other top-level key (such
+`meta`, `record` and `consumed` never reach the changeset. Any other top-level key (such
 as `persons`, `correlation` or `status`) is refused, naming the key. So is a
 `draft.id` that differs from the file name. `draft_changeset`, `match_record`
 and `validate_finding` all refuse such a file. A file with no `draft` reports
@@ -911,10 +943,10 @@ let a fact take `cites` and a cite name a
 finding of any target; 3.2 let a parent relation take `notDuplicateOf`;
 3.1 let a note `withdraw` the note its `match` names; 3.0 required `cites` on
 a biography note; 2.0
-tightened date, tag, excerpt, grade and sex rules), `finding-file` 5.4 (embeds `finding` 5.3, request G87; 5.3: a dead end takes no `verdict`, `argument`, `draftGaps` or `record`, request G81; embedded `finding` 5.2; 5.2: an optional `verdict`, `match` with an `argument` or
+tightened date, tag, excerpt, grade and sex rules), `finding-file` 5.5 (an optional `consumed`, one `{on, changeset, report}` entry per apply that wrote the finding's claims, written only by `apply_changeset`, request G82; 5.4: embeds `finding` 5.3, request G87; 5.3: a dead end takes no `verdict`, `argument`, `draftGaps` or `record`, request G81; embedded `finding` 5.2; 5.2: an optional `verdict`, `match` with an `argument` or
 `unmatched` without one, request G70; embedded `finding` 5.1 and `record` 1.4; 2.0 refused unknown keys and a mismatched `draft.id`),
 `record` 1.4 (a person takes `placeholder`, the draft's new person who stands for them, request G69; 1.3: a person takes `deceased` and `minAge`, and `deathYear` is scored, request G51; 1.2 documents `match_record`'s `weak` verdict; 1.1 added optional
-`persons[].xref`), `correlation` 1.2 (a match entry takes `search`, with `reason`, request G87; 1.1: an entry takes `reason`, `source`, `extract` and `argumentEdits`, a fact edit also its grades and values, and a match may keep the argument the finding holds, request G77; 1.0: requests G69 and G70), `argument` 1.2 (as `finding` 4.6), `changeset` 4.10 (a findings-table entry takes `search`, carried unchanged from its finding, request G87; 4.9: a findings-table entry takes `grades`, each text of its extract the changeset cites with its one QUAY, and a claim takes its `excerpt`, request G71; 4.8: `fact` on `deleteNote`, which names the fact that holds the note, such as a note on the `NAME`, request G64; 4.7: `text` on `deleteCitation`, which selects the one citation of the source that holds that `DATA.TEXT`, request G60; 4.6: `after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
+`persons[].xref`), `correlation` 1.3 (a match entry takes `extractEdits`, with `reason`, and `relationEdits`; a fact edit of null removes the fact, and a fact or relation edit takes `cites`, each cite's `commentary`, request G78; 1.2: a match entry takes `search`, with `reason`, request G87; 1.1: an entry takes `reason`, `source`, `extract` and `argumentEdits`, a fact edit also its grades and values, and a match may keep the argument the finding holds, request G77; 1.0: requests G69 and G70), `argument` 1.2 (as `finding` 4.6), `changeset` 4.10 (a findings-table entry takes `search`, carried unchanged from its finding, request G87; 4.9: a findings-table entry takes `grades`, each text of its extract the changeset cites with its one QUAY, and a claim takes its `excerpt`, request G71; 4.8: `fact` on `deleteNote`, which names the fact that holds the note, such as a note on the `NAME`, request G64; 4.7: `text` on `deleteCitation`, which selects the one citation of the source that holds that `DATA.TEXT`, request G60; 4.6: `after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
 anchors and an exclusion's `contradiction`; 4.1: a citation takes `findings`, the ids
 of the findings-table entries it was drafted from; 4.0, breaking: `note` always names an
 existing note by its exact text and `text` is always new text, so `createOrUpdateNote`
@@ -936,7 +968,7 @@ written over a held page; 3.1 let a citation take
 `deleteVital`; 2.0 refused every
 legacy shape, including the `schemaVersion` key; 1.1 let `createOrUpdateParent` take
 `notDuplicateOf`), `cards` 1.1 (a new-child card takes `family`),
-`changeset-report` 2.3 (`pageOnly` and `pagesChanged` for a changeset made only of
+`changeset-report` 2.4 (`findingsMarked`, the finding files `apply_changeset` marked consumed, request G82; 2.3: `pageOnly` and `pagesChanged` for a changeset made only of
 `deleteCitationPagePart` ops, request G59; 2.2: `stripOnly`, `strippedCitations` and `strippedCharacters`
 for a changeset made only of `deleteCitationText` ops, request G57; 2.1: a `closed` or `notClosed` entry of `pointsPreview`
 repeats the card's `family`; 2.0 dropped `warnings`) and
@@ -1424,6 +1456,13 @@ Call `draft_package` with:
 - Optional `deadEndPaths`: [dead end](#dead-ends) files, the searches that
   found nothing, to show the reviewer. A path that is not a valid dead end
   refuses the call.
+- Optional `after`: a list of `{changesetPath, items}`, a case's earlier
+  changesets, applied in memory in order before the changesets are checked,
+  as `validate_changeset` takes it. Each changeset is checked, and the
+  proposal written, against the tree they will leave, so a case's second
+  package is checked against the first before review, not only at apply. An
+  earlier changeset that does not apply fails every changeset with its errors,
+  prefixed `after[<i>] <path>:`. Nothing is written to the GEDCOM.
 
 The tool writes `<folder>/<proposal>.md` and reports its path and changesets.
 It validates changesets against the bound document and fails on invalid input.
@@ -1731,6 +1770,58 @@ replaced) shows before apply. Nothing is written. The log names each earlier
 changeset applied; one that does not apply fails the run with its errors,
 prefixed `after[<i>] <path>:`. A missing file or a bad `items` selection in
 `after` is an error. Omit `after` to check against the document as it is.
+
+### Applying a plan
+
+`apply_changeset` takes `plan` in place of `changesetPath` and `items`: an
+ordered list of `{changesetPath, items, reportPath?, findingPaths?}`, the
+approved changesets of a save step. Every entry is read before anything is
+applied: each changeset, its items, its report path (distinct from every other
+entry's) and its finding files. Each entry is then applied, under one write
+lock, to the document as the entries before it leave it, and the GEDCOM is
+written once, only when every entry applied. The first entry that fails stops
+the plan: `errors` name it as `plan[<i>] <path>:`, and nothing is written, no
+GEDCOM, no report and no consumed mark. On success each entry's report is
+written at its `reportPath` in the shape a single apply writes (its
+`mintedXrefs` among them), and `plan` lists each entry's `{changesetPath,
+result}`, the result's digest when its report was written unless `verbose` is
+true; `overwrite` and `verbose` apply to every entry. `--read-only` refuses a
+plan as it refuses one changeset.
+
+```json
+{ "plan": [
+  { "changesetPath": "W106-a.changes.json", "items": "all", "reportPath": "W106-a.report.json", "findingPaths": ["F-1.json"] },
+  { "changesetPath": "W106-b.changes.json", "items": "1,3", "reportPath": "W106-b.report.json", "findingPaths": ["F-1.json", "F-2.json"] } ] }
+```
+
+### Marking findings consumed
+
+Once a changeset has written a finding's claims to the tree, a later edit to
+the finding would make the evidence and the tree disagree. `apply_changeset`
+takes `findingPaths`, the finding files of the changeset (in a plan, of each
+entry). Before anything is applied the call is refused when a file is not a
+valid finding file, when its id is not in the changeset's findings table, or
+when an id of the table has no file. After a successful apply each file gains
+one entry in its top-level `consumed` array, and no other byte of it changes:
+
+```json
+"consumed": [ { "on": "2026-12-17", "changeset": "W106-a.changes.json", "report": "W106-a.report.json" } ]
+```
+
+`on` is the day of the apply; `changeset` and `report` are the `changesetPath`
+and `reportPath` as given (`report` is `null` without one). A failed apply
+marks nothing, and the result's `findingsMarked` lists the files marked. A
+finding cited by two changesets gains one entry for each, in apply order;
+apply never refuses a finding because it is already consumed. The GEDCOM is
+the same as an apply without `findingPaths` writes.
+
+Only apply writes `consumed`. `validate_finding` reports a `consumed` that is
+not an array of `{on, changeset, report}` as invalid, and its `write` refuses
+a finding that carries one and a file that already exists. A consumed finding
+is closed: `correlate_finding` and `draft_changeset` refuse it, naming its id
+and its first changeset, `validate_finding` reports it not `readyToDraft`, and
+`draft_correlation` skips it and lists it as consumed. It may still be cited
+by another finding and read by `check_plausibility`.
 
 New records use reserved `@New<token>@` placeholders. Tokens contain letters,
 digits, and underscores. The first creation fixes the record kind; later

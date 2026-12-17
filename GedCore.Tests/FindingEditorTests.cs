@@ -37,6 +37,68 @@ public class FindingEditorTests
     }
 
     [Fact]
+    public void AnExtractEdit_ReplacesASpanThatOccursOnce_FaultsOnOneThatOccursTwice_AndOnARerunCountsTheReadingAsApplied()
+    {
+        var file = Finding("""
+            "extract": "Ezra of [?] dwelling, farmer.", "facts": [ { "record": "@I1@", "fact": "OCCU", "value": "farmer", "quay": 2 } ]
+            """);
+        var entry = Entry(""", "reason": "The image reads my.", "extractEdits": [ { "replace": "[?] dwelling", "with": "my dwelling" } ]""");
+
+        Assert.Empty(Apply(file, entry));
+        Assert.Empty(Apply(file, entry));
+        Assert.Equal("Ezra of my dwelling, farmer.", file["draft"]!["extract"]!.GetValue<string>());
+
+        var widened = Finding("""
+            "extract": "Mary Ann Smith, farmer.", "facts": [ { "record": "@I1@", "fact": "OCCU", "value": "farmer", "quay": 2 } ]
+            """);
+        var widen = Entry(""", "reason": "The image reads Anne.", "extractEdits": [ { "replace": "Mary Ann", "with": "Mary Anne" } ]""");
+        Assert.Empty(Apply(widened, widen));
+        Assert.Empty(Apply(widened, widen));
+        Assert.Equal("Mary Anne Smith, farmer.", widened["draft"]!["extract"]!.GetValue<string>());
+
+        var twice = Finding("""
+            "extract": "Ezra [?], [?].", "facts": [ { "record": "@I1@", "fact": "OCCU", "value": "farmer", "quay": 2 } ]
+            """);
+        Assert.Equal(
+            ["F-1: extractEdits: \"[?]\" occurs 2 times in the extract; replace names text that occurs exactly once, so give enough of it to be unique."],
+            Apply(twice, Entry(""", "reason": "Read.", "extractEdits": [ { "replace": "[?]", "with": "my" } ]""")));
+    }
+
+    [Fact]
+    public void AFactEditOfNull_RemovesTheFact_AndARelationEdit_SetsItsAndItsCitesCommentary()
+    {
+        var file = Finding("""
+            "facts": [ { "record": "@I1@", "fact": "CENS", "date": "1850", "quay": 2 }, { "record": "@I1@", "fact": "OCCU", "value": "farmer", "quay": 2 } ],
+            "relations": [ { "kind": "spouse", "person": "@I1@", "spouse": "@I2@", "family": "@F1@", "quay": 2, "cites": [ { "finding": "F-2", "quay": 2 } ] } ]
+            """);
+
+        Assert.Empty(Apply(file, Entry("""
+            , "factEdits": { "0": null }, "relationEdits": { "0": { "commentary": "Named as his wife.", "cites": { "0": { "commentary": "The second register agrees." } } } }
+            """)));
+
+        Assert.Equal(["OCCU"], file["draft"]!["facts"]!.AsArray().Select(f => f!["fact"]!.GetValue<string>()));
+        var relation = file["draft"]!["relations"]![0]!;
+        Assert.Equal("Named as his wife.", relation["commentary"]!.GetValue<string>());
+        Assert.Equal("The second register agrees.", relation["cites"]![0]!["commentary"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void ARelationOrCiteEditByAnIndexTheDraftLacks_IsAFault()
+    {
+        var file = Finding("""
+            "facts": [ { "record": "@I1@", "fact": "OCCU", "value": "farmer", "quay": 2 } ]
+            """);
+
+        var faults = Apply(file, Entry("""
+            , "relationEdits": { "2": { "commentary": "x" } }, "factEdits": { "0": { "cites": { "1": { "commentary": "y" } } } }
+            """));
+
+        Assert.Equal(
+            ["F-1: factEdits[\"0\"].cites[\"1\"]: it has no cite 1.", "F-1: relationEdits[\"2\"]: draft.relations has no relation 2."],
+            faults);
+    }
+
+    [Fact]
     public void ARenameOntoAPlaceholderTheDraftDeclares_MergesTheDeclarations_AndTheRecordPersonAndGapFollow()
     {
         var file = Finding("""
@@ -155,7 +217,7 @@ public class FindingEditorTests
 
         var faults = Apply(file, entry);
 
-        Assert.StartsWith("F-1: factEdits name draft.facts by index, and the drop applied when this finding was correlated", Assert.Single(faults));
+        Assert.StartsWith("F-1: factEdits and relationEdits name draft.facts and draft.relations by index, and the drop applied when this finding was correlated", Assert.Single(faults));
     }
 
     [Fact]

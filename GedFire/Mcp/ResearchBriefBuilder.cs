@@ -22,13 +22,20 @@ public sealed class ResearchBriefBuilder
 
     public ResearchBriefBuilder(string mediaDirectory) => _mapper = new RecordMapper(mediaDirectory);
 
+    /// <summary>
+    /// The brief of <paramref name="person"/>. Their gaps are held to <paramref name="scope"/> when given; with
+    /// <paramref name="household"/>, each relative in kin is priced as select_targets prices them, within the same scope.
+    /// </summary>
     public ResearchBrief Build(
         DocumentSnapshot snapshot, GedIndividual person, string? cardType,
-        IReadOnlyList<GedDiagnostic> documentFindings, CancellationToken cancellationToken = default)
+        IReadOnlyList<GedDiagnostic> documentFindings, CancellationToken cancellationToken = default,
+        StudyScope? scope = null, bool household = false)
     {
         var duplicates = Duplicates(snapshot.MatchIndex, person.Xref, cancellationToken);
+        var rules = GapRules.Default with { Scope = scope };
         var suppressedCards = new List<SuppressedCard>();
-        var gaps = GapDetector.DetectForPeople([person], suppressedCards);
+        var gaps = GapDetector.WithNamedBiographyCards([person], GapDetector.DetectForPeople([person], suppressedCards, rules), suppressedCards, rules);
+        var members = household ? HouseholdPricer.Price(person, snapshot.MatchIndex, rules, cancellationToken) : null;
 
         return new ResearchBrief
         {
@@ -36,13 +43,15 @@ public sealed class ResearchBriefBuilder
             CardType = cardType,
             Person = (PersonRecord)_mapper.Map(snapshot.Model, person.Xref),
             Kin = Kin(person),
-            Gaps = GapDetector.WithNamedBiographyCards([person], gaps),
+            Gaps = gaps,
             SuppressedCards = suppressedCards,
             PossibleDuplicateOf = [.. duplicates.Take(DuplicateAnnotator.MaxListedDuplicates)],
             PossibleDuplicateCount = duplicates.Count,
             Plausibility = Plausibility(person, documentFindings),
             Notes = Notes(person),
             Emphasis = cardType is null ? null : Emphasis(person, cardType),
+            Household = members,
+            Totals = members is null ? null : HouseholdPricer.Totals(gaps, members),
         };
     }
 

@@ -49,11 +49,14 @@ public sealed class DraftPackageTool
         "citation's text is the excerpt its finding grades at that QUAY, else the whole extract), " +
         "when two new people share a first given name and surname (declare a truly distinct pair in sameNamePeople). Two items that write " +
         "contradicting dates or places on one birth, christening, death, burial, cremation or marriage are listed in warnings (GEN543), " +
-        "which never refuse the package. The result reports the proposal's " +
+        "which never refuse the package. With after, a list of {changesetPath, items}, each changeset is checked and " +
+        "presented against the document as it will stand once those earlier changesets are applied, in order, in memory, " +
+        "so a package that depends on an earlier one is checked before review; an earlier changeset that does not apply " +
+        "fails every changeset with its errors. The result reports the proposal's " +
         "path and each changeset it presents, with the sha256 of the exact bytes presented. An existing proposal " +
         "file is replaced only when overwrite is true. Reads the document, writes nothing to it.";
 
-    public const string InputSchemaJson = """
+    public const string InputSchemaJson = $$"""
         {
           "type": "object",
           "additionalProperties": false,
@@ -104,7 +107,8 @@ public sealed class DraftPackageTool
               "type": "array",
               "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
               "description": "Dead end finding files (draft.purpose \"dead-end\"): searches that found nothing, listed for the reviewer under Searches that found nothing, after Records. Any other finding file is refused."
-            }
+            },
+            "after": {{PriorChangesets.SchemaJson}}
           },
           "required": ["changesetPaths", "folder", "proposal"]
         }
@@ -161,13 +165,14 @@ public sealed class DraftPackageTool
     Task<CallToolResult> InvokeAsync(
         JsonElement? changesetPaths = null, JsonElement? folder = null, JsonElement? proposal = null,
         JsonElement? overwrite = null, JsonElement? sameNamePeople = null, JsonElement? replaces = null, JsonElement? deadEndPaths = null,
-        CancellationToken cancellationToken = default)
+        JsonElement? after = null, CancellationToken cancellationToken = default)
         => HandleAsync(
             new DraftPackageArguments(changesetPaths ?? default, folder ?? default, proposal ?? default, overwrite ?? default)
             {
                 SameNamePeople = sameNamePeople ?? default,
                 Replaces = replaces ?? default,
                 DeadEndPaths = deadEndPaths ?? default,
+                After = after ?? default,
             },
             cancellationToken);
 
@@ -187,17 +192,19 @@ public sealed class DraftPackageTool
         foreach (var (path, index) in request!.ChangesetPaths.Select((p, i) => (p, i + 1)))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            changesets.Add(Check(index, path, ready, read, cancellationToken));
+            changesets.Add(Check(index, path, request.After, ready, read, cancellationToken));
         }
 
-        var sources = new DocumentSources(() => GedReader.ReadFile(_documentPath));
+        // The tree each changeset is checked and presented against: the document as the earlier changesets leave it.
+        GedDocument Tree() => request.After.DocumentAfter(_documentPath, cancellationToken) ?? GedReader.ReadFile(_documentPath);
+        var sources = new DocumentSources(Tree);
         var errors = new List<string>(PackageChecks.Check(read, sources, new PackageOptions(request.SameNamePeople)));
         var warnings = PackageChecks.Warnings(read, sources);
         string? proposalPath = null;
         string? proposalSha = null;
         if (changesets.All(c => c.Success) && errors.Count == 0)
         {
-            var tree = new ModelProposalTree(ModelBuilder.Build(GedReader.ReadFile(_documentPath)));
+            var tree = new ModelProposalTree(ModelBuilder.Build(Tree()));
             var document = ProposalWriter.Write(request.Proposal, ready, tree, request.Replaces, request.DeadEnds);
             errors.AddRange(document.Errors);
             if (document.Success) (proposalPath, proposalSha) = WriteProposal(request, document.Markdown!, errors);
@@ -209,7 +216,8 @@ public sealed class DraftPackageTool
     }
 
     PackageChangesetResult Check(
-        int number, string path, List<ProposalChangeset> ready, List<PackageChangeset> read, CancellationToken cancellationToken)
+        int number, string path, PriorChangesets after, List<ProposalChangeset> ready, List<PackageChangeset> read,
+        CancellationToken cancellationToken)
     {
         byte[] bytes;
         try
@@ -224,7 +232,7 @@ public sealed class DraftPackageTool
         string sha = Sha256Hex(bytes);
         using var reader = new StreamReader(new MemoryStream(bytes));
         string json = reader.ReadToEnd();
-        var errors = _validator.Check(path, json, cancellationToken);
+        var errors = _validator.Check(path, json, after, cancellationToken);
         if (errors.Count == 0)
         {
             ready.Add(new ProposalChangeset(path, sha, json));
@@ -260,6 +268,8 @@ public sealed class DraftPackageTool
         public DeniedProposal? Replaces { get; init; }
 
         public IReadOnlyList<DraftFinding> DeadEnds { get; init; } = [];
+
+        public PriorChangesets After { get; init; } = PriorChangesets.None;
 
         public string ProposalPath => Path.Combine(Folder, $"{Proposal}.md");
     }
@@ -305,8 +315,9 @@ public sealed class DraftPackageTool
         if (!TryReadSameNamePeople(arguments.SameNamePeople, out var sameNamePeople, out error)) return false;
         if (!TryReadReplaces(arguments.Replaces, out var replaces, out error)) return false;
         if (!TryReadDeadEnds(arguments.DeadEndPaths, out var deadEnds, out error)) return false;
+        if (!PriorChangesets.TryRead(arguments.After, out var after, out error)) return false;
 
-        request = new Request(paths, fullFolder, proposal, overwrite, sameNamePeople) { Replaces = replaces, DeadEnds = deadEnds };
+        request = new Request(paths, fullFolder, proposal, overwrite, sameNamePeople) { Replaces = replaces, DeadEnds = deadEnds, After = after };
         return true;
     }
 
@@ -412,6 +423,7 @@ public sealed record DraftPackageArguments(JsonElement ChangesetPaths, JsonEleme
     public JsonElement SameNamePeople { get; init; }
     public JsonElement Replaces { get; init; }
     public JsonElement DeadEndPaths { get; init; }
+    public JsonElement After { get; init; }
 }
 
 /// <summary>One changeset the proposal presents, or fails to: its number, path, the hash of its bytes, and why it cannot be presented.</summary>
