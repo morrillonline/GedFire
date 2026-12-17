@@ -27,7 +27,8 @@ public sealed class CorrelateFindingTool
         "finding, matched to a file in findingPaths by its id (<id>.json). The edit is checked strictly first: an unknown " +
         "key, a malformed value, or an entry still marked draft: true refuses the whole call, listing every fault by path, " +
         "before any finding is read. A match sets the finding's verdict and argument and edits its draft in this order: " +
-        "source (class, information, locator, accessed, name, ref), extract, " +
+        "source (class, information, locator, accessed, name, ref), extract, search (the search that found the record, set in " +
+        "place of any the finding holds; it needs reason), " +
         "factEdits (by draft.facts index as read; null removes a field), facts, target, bind (the placeholder becomes the " +
         "tree xref everywhere in the draft; a bound person no relation names joins existingPeople), rename, drop (the " +
         "person's declaration, facts and relations, and a new family left with no relation, with its facts), people, " +

@@ -35,7 +35,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "4.9";
+    public const string SchemaVersion = "4.10";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -312,7 +312,22 @@ public static class ChangesetDialect
             Obj("source", "findingSource", "The source the extract is from."),
             Objs("claims", "claim", "What the finding asserts, each graded."),
             Objs("grades", "grade", "Each text of the extract the changeset cites, once, with the one QUAY it carries; draft_package compares grades through it."),
+            Obj("search", "search", "The search that found the finding's record, carried unchanged; never applied."),
             Obj("argument", "argument", "The finding's identity argument, carried unchanged."),
+        ]),
+        new("search", "The search that found a finding's record, as it was run.",
+        [
+            Str("query", "The search as typed, or the part of a film or register read page by page."),
+            Strs("filters", "Each filter as set."),
+            new("hits", DialectType.Integer, "The results the search returned.") { Minimum = 0 },
+            Obj("coverage", "searchCoverage", "The place and years the search covered."),
+            Strs("spellings", "Every spelling of the name searched."),
+        ]),
+        new("searchCoverage", "The place and years a search covered.",
+        [
+            Str("place", "The place searched."),
+            new("from", DialectType.Integer, "The first year searched.") { Minimum = 1, Maximum = 9999 },
+            new("to", DialectType.Integer, "The last year searched.") { Minimum = 1, Maximum = 9999 },
         ]),
         new("grade", "One text of a finding's extract the changeset cites, and its grade.",
         [

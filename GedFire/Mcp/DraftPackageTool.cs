@@ -36,7 +36,7 @@ public sealed class DraftPackageTool
         "note, footnote commentary and withdrawn note), Claims (one row per fact, link or note it writes, with its records " +
         "and their grades), Identity (anchors, rivals, survey, cautions and difficulty, each stated once per changeset) and " +
         "Records (the records it cites, by number); then Records, every record the proposal cites listed once as R1, R2, ... " +
-        "with its source, classes, grades and verbatim extract; with deadEndPaths, Searches that found nothing, one entry per dead end " +
+        "with its source, the search that found it (query, filters, hits, coverage and spellings, when its finding gave one), classes, grades and verbatim extract; with deadEndPaths, Searches that found nothing, one entry per dead end " +
         "(its id, source, query, filters, hits, coverage, spellings, accessed date and the results page's words), which no changeset " +
         "holds; and an empty Adjudication for the reviewer. With replaces, " +
         "the denied proposal and its changeset files, it is a fix pass: each changeset that shares findings with a denied " +

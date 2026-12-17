@@ -347,7 +347,9 @@ stage refuses the whole call and writes nothing:
    by its path. Facts and relations are held to the finding's own shapes. An
    `unmatched` entry takes only `id`, `verdict` and `reason`. So is an entry
    for a finding named in `locked`.
-2. **Each entry is applied** in this order: `source`, `extract`, `factEdits`
+2. **Each entry is applied** in this order: `source`, `extract`, `search`
+   (the [search that found the record](#the-search-that-found-a-record), set
+   in place of any the finding holds; it needs `reason`), `factEdits`
    (keyed by the `draft.facts` index as the file holds it; `null` removes a
    field), `facts`,
    `target`, `bind`, `rename`, `drop`, `people`, `relations`,
@@ -854,6 +856,28 @@ the draft. `validate_finding` reports a valid dead end as `valid: true` and
 - `draft_package` shows dead ends to the reviewer through `deadEndPaths`. See
   [Drafting a package](#drafting-a-package).
 
+#### The search that found a record
+
+Any other finding may also carry `search`, in the same shape, to record the
+search that found its record: the findings are the record of the research,
+so a research report can give each source searched with its terms, coverage
+and result, and a later search need not repeat it. On a finding that is not a
+dead end `search` is optional, and when given every key above is required and
+`hits` is at least 1. For a record found by reading a film or a register page
+by page, `query` is the part examined, such as
+`"film 007712345, images 40-71, read page by page"`.
+
+- `validate_finding` checks `search` on every finding as it does on a dead
+  end. A finding's id does not depend on it.
+- `draft_changeset` carries each finding's `search` unchanged into its entry
+  of the changeset's findings table. No GEDCOM line comes from it: the drafted
+  items are the same with or without it.
+- `draft_package` shows the query, filters, hits, coverage and spellings in
+  **Records**, under the finding's source.
+- `correlate_finding` takes `search` on a match entry, with `reason`, and sets
+  it on the finding in place of any it holds; this lets earlier findings take
+  the search a research ledger recorded. An entry for a dead end is refused.
+
 ### Schemas and versions
 
 `gedfire schema <name> [--out <file>]` prints a standalone JSON Schema (draft
@@ -873,7 +897,7 @@ that hold these shapes are built from the same definitions.
   the major version and with it the `$id`.
 - Release notes name every schema version change.
 
-Current versions: `finding` 5.2 (`purpose` takes `dead-end`, a search that found nothing, with its `search`, request G81; 5.1: an optional `purpose`, whose one value `biography` declares that a biography note entry cites
+Current versions: `finding` 5.3 (any finding may carry `search`, the search that found its record, with `hits` at least 1, request G87; 5.2: `purpose` takes `dead-end`, a search that found nothing, with its `search`, request G81; 5.1: an optional `purpose`, whose one value `biography` declares that a biography note entry cites
 the finding, request G61; 5.0, breaking: a finding holds no `notes`; a biography is given as `draft_changeset` note entries
 that cite the findings, request G55; 4.6: an exclusion's `contradiction.field` may also be `recordPerson`, `recordDeathYear`, `aliveAfter`, `minAge` or `estimatedBirth`, request G51; 4.5: an argument's anchor may be a classed object, an
 exclusion takes `contradiction`, and an argument must give an anchor, a survey, and for
@@ -887,10 +911,10 @@ let a fact take `cites` and a cite name a
 finding of any target; 3.2 let a parent relation take `notDuplicateOf`;
 3.1 let a note `withdraw` the note its `match` names; 3.0 required `cites` on
 a biography note; 2.0
-tightened date, tag, excerpt, grade and sex rules), `finding-file` 5.3 (a dead end takes no `verdict`, `argument`, `draftGaps` or `record`, request G81; embeds `finding` 5.2; 5.2: an optional `verdict`, `match` with an `argument` or
+tightened date, tag, excerpt, grade and sex rules), `finding-file` 5.4 (embeds `finding` 5.3, request G87; 5.3: a dead end takes no `verdict`, `argument`, `draftGaps` or `record`, request G81; embedded `finding` 5.2; 5.2: an optional `verdict`, `match` with an `argument` or
 `unmatched` without one, request G70; embedded `finding` 5.1 and `record` 1.4; 2.0 refused unknown keys and a mismatched `draft.id`),
 `record` 1.4 (a person takes `placeholder`, the draft's new person who stands for them, request G69; 1.3: a person takes `deceased` and `minAge`, and `deathYear` is scored, request G51; 1.2 documents `match_record`'s `weak` verdict; 1.1 added optional
-`persons[].xref`), `correlation` 1.1 (an entry takes `reason`, `source`, `extract` and `argumentEdits`, a fact edit also its grades and values, and a match may keep the argument the finding holds, request G77; 1.0: requests G69 and G70), `argument` 1.2 (as `finding` 4.6), `changeset` 4.9 (a findings-table entry takes `grades`, each text of its extract the changeset cites with its one QUAY, and a claim takes its `excerpt`, request G71; 4.8: `fact` on `deleteNote`, which names the fact that holds the note, such as a note on the `NAME`, request G64; 4.7: `text` on `deleteCitation`, which selects the one citation of the source that holds that `DATA.TEXT`, request G60; 4.6: `after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
+`persons[].xref`), `correlation` 1.2 (a match entry takes `search`, with `reason`, request G87; 1.1: an entry takes `reason`, `source`, `extract` and `argumentEdits`, a fact edit also its grades and values, and a match may keep the argument the finding holds, request G77; 1.0: requests G69 and G70), `argument` 1.2 (as `finding` 4.6), `changeset` 4.10 (a findings-table entry takes `search`, carried unchanged from its finding, request G87; 4.9: a findings-table entry takes `grades`, each text of its extract the changeset cites with its one QUAY, and a claim takes its `excerpt`, request G71; 4.8: `fact` on `deleteNote`, which names the fact that holds the note, such as a note on the `NAME`, request G64; 4.7: `text` on `deleteCitation`, which selects the one citation of the source that holds that `DATA.TEXT`, request G60; 4.6: `after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
 anchors and an exclusion's `contradiction`; 4.1: a citation takes `findings`, the ids
 of the findings-table entries it was drafted from; 4.0, breaking: `note` always names an
 existing note by its exact text and `text` is always new text, so `createOrUpdateNote`
@@ -916,7 +940,7 @@ legacy shape, including the `schemaVersion` key; 1.1 let `createOrUpdateParent` 
 `deleteCitationPagePart` ops, request G59; 2.2: `stripOnly`, `strippedCitations` and `strippedCharacters`
 for a changeset made only of `deleteCitationText` ops, request G57; 2.1: a `closed` or `notClosed` entry of `pointsPreview`
 repeats the card's `family`; 2.0 dropped `warnings`) and
-`draft-report` 4.11 (the `dead-end` decision kind, request G81; 4.10: `changesets` and `briefs`, requests G74 and G75; 4.9 embedded `changeset` 4.9; 4.8 embedded `changeset` 4.8; 4.7 embedded `changeset` 4.7 and added the `also-prints` decision kind, request G60; 4.6 embedded `changeset` 4.6; 4.5 embedded `changeset` 4.5; 4.4: the `merged-citation` decision kind is no
+`draft-report` 4.12 (embeds `changeset` 4.10, request G87; 4.11: the `dead-end` decision kind, request G81; 4.10: `changesets` and `briefs`, requests G74 and G75; 4.9 embedded `changeset` 4.9; 4.8 embedded `changeset` 4.8; 4.7 embedded `changeset` 4.7 and added the `also-prints` decision kind, request G60; 4.6 embedded `changeset` 4.6; 4.5 embedded `changeset` 4.5; 4.4: the `merged-citation` decision kind is no
 longer emitted; 3.0 dropped the `verification-note`
 decision kind). A schema
 document states structure only. `validate_finding` is the full check. In its default
@@ -1452,7 +1476,8 @@ is reviewed is what is applied. Each numbered changeset section holds:
 5. **Records.** The records the changeset cites, by number.
 
 Then **Records** lists every record the proposal cites once, as `R1`, `R2` …
-in the order first cited, with its source, classes, claims, grades and
+in the order first cited, with its source, the search that found it (when its
+finding gave one), classes, claims, grades and
 verbatim extract. With `deadEndPaths`, **Searches that found nothing** follows,
 one entry per dead end: its id, source, query, filters, hits, coverage,
 spellings, accessed date and the results page's words. No changeset section

@@ -95,6 +95,32 @@ public class DraftFindingReaderTests
         Assert.Equal(error, Assert.Single(errors));
     }
 
+    [Fact]
+    public void AFindingsSearch_IsReadBesideItsClaims_AndKeptExactlyAsWritten()
+    {
+        string search = SearchFixture.Search.Replace("\"Hannah Vale\"", "\" Hannah  Vale \"");
+
+        var (findings, errors) = Read($"[{SearchFixture.On(Valid, search)}]");
+
+        Assert.Empty(errors);
+        var finding = Assert.Single(findings);
+        Assert.Equal(41, finding.Search!.Hits);
+        Assert.Equal(new DraftCoverage("Massachusetts", 1785, 1795), finding.Search.Coverage);
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(search), finding.SearchJson));
+        Assert.Single(finding.Facts);
+    }
+
+    [Theory]
+    [InlineData("\"hits\": 41", "\"hits\": 0", "findings[0].search.hits is required: an integer, the results the search returned, at least 1, since it found this finding's record.")]
+    [InlineData(", \"coverage\": { \"place\": \"Massachusetts\", \"from\": 1785, \"to\": 1795 }", "", "findings[0].search.coverage is required.")]
+    public void AFindingsSearch_IsReadAsStrictlyAsADeadEnds_AndFoundAtLeastOneResult(string from, string to, string error)
+    {
+        var (findings, errors) = Read($"[{SearchFixture.On(Valid, SearchFixture.Search.Replace(from, to))}]");
+
+        Assert.Empty(findings);
+        Assert.Equal(error, Assert.Single(errors));
+    }
+
     [Theory]
     [InlineData("1840-06-01")]
     [InlineData("sometime in June")]

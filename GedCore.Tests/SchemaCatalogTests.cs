@@ -80,6 +80,20 @@ public class SchemaCatalogTests
     }
 
     [Theory]
+    [InlineData(null, null, true)]
+    [InlineData("\"hits\": 41", "\"hits\": 0", false)]
+    [InlineData(", \"coverage\": { \"place\": \"Massachusetts\", \"from\": 1785, \"to\": 1795 }", "", false)]
+    [InlineData("\"spellings\": [\"Vale\", \"Vail\"]", "\"spellings\": []", false)]
+    public void TheSearchThatFoundAFindingsRecord_IsAcceptedAndRefusedAlikeByTheSchemaAndTheReader(string? from, string? to, bool valid)
+    {
+        string search = from is null ? SearchFixture.Search : SearchFixture.Search.Replace(from, to);
+        string json = SearchFixture.On(FindingFixtures.Read("F-100.json"), search);
+
+        Assert.Equal(valid, SchemaAccepts(json));
+        Assert.Equal(valid, ReaderAccepts(json, "F-100.json"));
+    }
+
+    [Theory]
     [InlineData("{ \"finding\": \"F-105\", \"quay\": 2, \"excerpt\": \"farmer\" }", true)]
     [InlineData("{ \"quay\": 2 }", false)]
     [InlineData("{ \"finding\": \"F-105\" }", false)]

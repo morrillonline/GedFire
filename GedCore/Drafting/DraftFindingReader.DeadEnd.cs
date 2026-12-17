@@ -26,10 +26,14 @@ public sealed partial class DraftFindingReader
         string? extract = Text(el, "extract", path, required: true);
         var source = ReadDeadEndSource(Child(el, "source", path), $"{path}.source");
         var target = Child(el, "target", path) is { } t && IsObject(t, $"{path}.target", "xref", "card") ? ReadTarget(t, $"{path}.target") : null;
-        var search = ReadSearch(Child(el, "search", path), $"{path}.search");
+        var given = Child(el, "search", path);
+        var search = given is { } searched ? ReadSearch(searched, $"{path}.search", DeadEndHits) : null;
 
         if (_errors.Count > before || id is null || extract is null || source is null || target is null || search is null) return null;
-        return new DraftFinding(id, source, extract, target, []) { Purpose = DraftFinding.DeadEndPurpose, Search = search };
+        return new DraftFinding(id, source, extract, target, [])
+        {
+            Purpose = DraftFinding.DeadEndPurpose, Search = search, SearchJson = AsGiven(given!.Value),
+        };
     }
 
     // The source searched: the collection and its classes, where the search was run, and when.
@@ -42,42 +46,5 @@ public sealed partial class DraftFindingReader
             _errors.Add($"{path}.locator is required: the search's URL or the collection's place.");
         var read = ReadSource(source, path);
         return _errors.Count > before ? null : read;
-    }
-
-    DraftSearch? ReadSearch(JsonElement? el, string path)
-    {
-        if (el is not { } search || !IsObject(search, path, "query", "filters", "hits", "coverage", "spellings")) return null;
-        int before = _errors.Count;
-        string? query = Text(search, "query", path, required: true);
-        if (!search.TryGetProperty("filters", out var filters) || filters.ValueKind == JsonValueKind.Null)
-            _errors.Add($"{path}.filters is required: each filter as set, or an empty array when none was.");
-        var filterList = ReadStrings(search, "filters", path);
-        var spellings = ReadStrings(search, "spellings", path);
-        if (spellings.Count == 0 && _errors.Count == before)
-            _errors.Add($"{path}.spellings must list every spelling of the name searched, at least one.");
-        int? hits = Integer(search, "hits", path, 0, int.MaxValue, "the results the search returned, 0 or more");
-        var coverage = ReadCoverage(Child(search, "coverage", path), $"{path}.coverage");
-
-        if (_errors.Count > before || query is null || hits is null || coverage is null) return null;
-        return new DraftSearch(query, filterList, hits.Value, coverage, spellings);
-    }
-
-    DraftCoverage? ReadCoverage(JsonElement? el, string path)
-    {
-        if (el is not { } coverage || !IsObject(coverage, path, "place", "from", "to")) return null;
-        string? place = Text(coverage, "place", path, required: true);
-        int? from = Integer(coverage, "from", path, 1, 9999, "the first year searched");
-        int? to = Integer(coverage, "to", path, 1, 9999, "the last year searched");
-        if (from > to) _errors.Add($"{path}.from {from} is after to {to}.");
-        return place is null || from is null || to is null || from > to ? null : new DraftCoverage(place, from.Value, to.Value);
-    }
-
-    int? Integer(JsonElement el, string name, string path, int min, int max, string meaning)
-    {
-        if (el.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number
-            && value.TryGetInt32(out int number) && number >= min && number <= max)
-            return number;
-        _errors.Add($"{path}.{name} is required: an integer, {meaning}.");
-        return null;
     }
 }

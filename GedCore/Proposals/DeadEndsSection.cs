@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using GedCore.Drafting;
 
 namespace GedCore.Proposals;
@@ -12,14 +13,9 @@ internal static class DeadEndsSection
         markdown.AppendLine("## Searches that found nothing").AppendLine();
         foreach (var deadEnd in deadEnds)
         {
-            var search = deadEnd.Search!;
             markdown.AppendLine($"### {deadEnd.Id}").AppendLine();
             markdown.AppendLine($"- Source: {deadEnd.Source.Name}");
-            markdown.AppendLine($"- Query: {search.Query}");
-            markdown.AppendLine($"- Filters: {(search.Filters.Count == 0 ? "none" : string.Join("; ", search.Filters))}");
-            markdown.AppendLine($"- Hits: {search.Hits}");
-            markdown.AppendLine($"- Coverage: {search.Coverage.Place}, {search.Coverage.From}–{search.Coverage.To}");
-            markdown.AppendLine($"- Spellings: {string.Join(", ", search.Spellings)}");
+            SearchLines.Write(JsonSerializer.SerializeToElement(deadEnd.SearchJson), markdown);
             markdown.AppendLine($"- Accessed: {deadEnd.Source.Accessed}");
             markdown.AppendLine().AppendLine("Results page:").AppendLine();
             foreach (string line in deadEnd.Extract.ReplaceLineEndings("\n").Split('\n'))

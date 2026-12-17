@@ -19,7 +19,7 @@ internal static class RecordsSection
         markdown.AppendLine();
     }
 
-    /// <summary>Every record the proposal cites, once, with its source, classes, grades and verbatim extract.</summary>
+    /// <summary>Every record the proposal cites, once, with its source, the search that found it, its classes, grades and verbatim extract.</summary>
     public static void WriteAll(RecordIndex records, StringBuilder markdown)
     {
         markdown.AppendLine("## Records").AppendLine();
@@ -29,6 +29,7 @@ internal static class RecordsSection
             var source = row is { } found ? Json.Object(found, "source") : null;
             markdown.AppendLine($"### {r}: {id}").AppendLine();
             if (source is { } s) markdown.AppendLine($"- Source: {SourceLine(s, withClasses: true)}");
+            if (row is { } searched && Json.Object(searched, "search") is { } search) SearchLines.Write(search, markdown);
             foreach (string grade in Grades(row)) markdown.AppendLine($"- {grade}");
             markdown.AppendLine().AppendLine("Verbatim extract:").AppendLine();
             foreach (string line in (row is { } extracted ? Json.Text(extracted, "extract") ?? "" : "").ReplaceLineEndings("\n").Split('\n'))

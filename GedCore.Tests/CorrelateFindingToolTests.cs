@@ -152,6 +152,43 @@ public class CorrelateFindingToolTests : IDisposable
     }
 
     [Fact]
+    public async Task ASearchWithAReason_SetsTheFindingsSearch_AsGiven()
+    {
+        string path = _files.Write(CorrelationFixtures.Household());
+
+        var result = await Correlate(Edit("F-200", BindBoth + $$""", "search": {{SearchFixture.Search}}, "reason": "From the research ledger." """), paths: path);
+
+        Assert.True(result.GetProperty("success").GetBoolean(), result.ToString());
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(SearchFixture.Search), CorrelationFixtures.Read(path)["draft"]!["search"]));
+    }
+
+    [Fact]
+    public async Task ASearchWithoutAReason_IsRefused_AndChangesNothing()
+    {
+        string path = _files.Write(CorrelationFixtures.Household());
+        string before = CorrelationFixtures.Sha256(path);
+
+        var result = await Correlate(Edit("F-200", BindBoth + $$""", "search": {{SearchFixture.Search}}"""), paths: path);
+
+        Assert.False(result.GetProperty("success").GetBoolean());
+        Assert.Equal("entries[0].search needs the entry's reason, saying why the finding's search is set.", result.GetProperty("errors")[0].GetString());
+        Assert.Equal(before, CorrelationFixtures.Sha256(path));
+    }
+
+    [Fact]
+    public async Task ASearchForADeadEnd_IsRefused_AndChangesNothing()
+    {
+        string path = _files.Write(JsonNode.Parse(DeadEndFixture.File())!.AsObject());
+        string before = CorrelationFixtures.Sha256(path);
+
+        var result = await Correlate(Edit("F-dead", $$""", "search": {{SearchFixture.Search}}, "reason": "From the research ledger." """), paths: path);
+
+        Assert.False(result.GetProperty("success").GetBoolean());
+        Assert.Equal("F-dead: a dead end, a search that found nothing, is never correlated.", result.GetProperty("errors")[0].GetString());
+        Assert.Equal(before, CorrelationFixtures.Sha256(path));
+    }
+
+    [Fact]
     public async Task AnEntryForADeadEnd_IsRefused_AndChangesNothing()
     {
         string path = _files.Write(JsonNode.Parse(DeadEndFixture.File())!.AsObject());
@@ -273,6 +310,18 @@ public class CorrelateFindingToolTests : IDisposable
 
         Assert.True(schema.Evaluate(CorrelationFixtures.Arg(Correction)).IsValid);
         Assert.False(schema.Evaluate(CorrelationFixtures.Arg(both)).IsValid);
+    }
+
+    [Theory]
+    [InlineData(", \"reason\": \"From the research ledger.\"", "\"hits\": 41", true)]
+    [InlineData("", "\"hits\": 41", false)]
+    [InlineData(", \"reason\": \"From the research ledger.\"", "\"hits\": 0", false)]
+    public void ASearchEntry_ConformsToTheCorrelationSchema_OnlyWithAReasonAndAHit(string reason, string hits, bool valid)
+    {
+        var schema = SchemaCatalogTests.Compile(GedFire.Schemas.SchemaCatalog.Correlation);
+        string search = SearchFixture.Search.Replace("\"hits\": 41", hits);
+
+        Assert.Equal(valid, schema.Evaluate(CorrelationFixtures.Arg(Edit("F-200", $", \"search\": {search}{reason}"))).IsValid);
     }
 
     [Fact]

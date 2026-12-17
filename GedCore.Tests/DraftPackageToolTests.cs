@@ -137,6 +137,26 @@ public class DraftPackageToolTests : IDisposable
     }
 
     [Fact]
+    public async Task TheSearchThatFoundARecord_IsShownBesideItsSourceInTheRecords()
+    {
+        string a = await Drafted("a.changes.json", SearchFixture.On(Finding("F-1", "@I1@", "DEAT", "26 Mar 2013")));
+
+        var structured = Structured(await Call([a]));
+
+        Assert.True(structured.GetProperty("success").GetBoolean(), structured.GetRawText());
+        string markdown = File.ReadAllText(structured.GetProperty("proposalPath").GetString()!);
+        string record = markdown[markdown.IndexOf("### R1: F-1", StringComparison.Ordinal)..];
+        Assert.Contains("""
+            - Source: Find a Grave · Memorial #F-1 · derivative, primary
+            - Query: Hannah Vale
+            - Filters: birth:1785-1795; place:Massachusetts
+            - Hits: 41
+            - Coverage: Massachusetts, 1785–1795
+            - Spellings: Vale, Vail
+            """.ReplaceLineEndings(), record);
+    }
+
+    [Fact]
     public async Task WithoutDeadEnds_TheProposalHasNoSearchesSection()
     {
         string a = await Drafted("a.changes.json", Finding("F-1", "@I1@", "DEAT", "26 Mar 2013"));

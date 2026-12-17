@@ -7,7 +7,7 @@ namespace GedCore.Correlation;
 public sealed record FindingEditResult(IReadOnlyList<string> Faults);
 
 /// <summary>
-/// Applies one correlation entry to a finding file in memory, in a fixed order: source, extract, factEdits (by the indexes
+/// Applies one correlation entry to a finding file in memory, in a fixed order: source, extract, search, factEdits (by the indexes
 /// as read), facts, target, bind, rename, drop, people, relations, notDuplicateOf, gaps, then argument and verdict. An edit
 /// naming a placeholder, index or gap the finding does not hold is a fault, except that on a finding already correlated a
 /// placeholder or gap an earlier run removed is taken as applied, so the same edit applied again changes nothing. An entry
@@ -65,6 +65,7 @@ public sealed class FindingEditor(IPersonNames people, IRecordHistory history)
         {
             EditSource();
             EditExtract();
+            if (entry.Search is not null) draft["search"] = entry.Search.DeepClone();
             EditFacts();
             DraftAdditions.AddFacts(DraftXrefs.Facts(draft), entry.Facts.Select(Renamed));
             Retarget();

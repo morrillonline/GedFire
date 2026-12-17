@@ -63,6 +63,7 @@ public static class CorrelationSchemas
               }
             },
             "extract": { "type": "string", "minLength": 1, "description": "The extract with text added. It must hold every part of the extract the finding holds, the runs between ellipses (…), word for word, so a correction never drops evidence." },
+            "search": { "description": "The search that found the finding's record, in the finding's own shape (hits at least 1): it sets draft.search, replacing any the finding holds. Needs reason. Refused, like any entry, for a dead end, whose id comes from its search." },
             "factEdits": {
               "type": "object",
               "description": "Changes to draft.facts, keyed by each fact's index as read; null removes the field.",
@@ -118,7 +119,8 @@ public static class CorrelationSchemas
               "if": { "properties": { "verdict": { "const": "unmatched" } }, "required": ["verdict"] },
               "then": { "propertyNames": { "enum": ["id", "draft", "todos", "verdict", "reason"] } }
             },
-            { "not": { "required": ["argument", "argumentEdits"] } }
+            { "not": { "required": ["argument", "argumentEdits"] } },
+            { "dependentRequired": { "search": ["reason"] } }
           ]
         }
         """;
@@ -132,6 +134,10 @@ public static class CorrelationSchemas
         var properties = entry["properties"]!;
         properties["facts"]!["items"] = finding["facts"]!["items"]!.DeepClone();
         properties["relations"]!["items"] = finding["relations"]!["items"]!.DeepClone();
+        var search = finding["search"]!.DeepClone().AsObject();
+        search["description"] = properties["search"]!["description"]!.DeepClone();
+        search["properties"]!["hits"]!["minimum"] = 1;
+        properties["search"] = search;
         entry["allOf"]![0]!["else"]!["properties"]!["argument"] = JsonNode.Parse(FindingSchemas.ArgumentJson);
         var edits = properties["argumentEdits"]!["properties"]!;
         foreach (var (list, added) in new[] { ("anchors", "addAnchors"), ("exclusions", "addExclusions") })
