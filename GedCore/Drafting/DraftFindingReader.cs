@@ -85,7 +85,7 @@ public sealed partial class DraftFindingReader
         int before = _errors.Count;
         if (el.ValueKind == JsonValueKind.Object && el.TryGetProperty("notes", out _))
             _errors.Add($"{path}.notes is no longer part of a finding: give each note as a draft_changeset notes entry that cites the findings supporting it.");
-        if (!IsObject(el, path, "id", "extract", "source", "target", "facts", "notes", "people", "existingPeople", "relations", "argument", "purpose")) return null;
+        if (!IsObject(el, path, "id", "extract", "source", "target", "facts", "notes", "people", "existingPeople", "relations", "argument", "purpose", "search")) return null;
 
         string? id = Text(el, "id", path, required: true);
         string? extract = Text(el, "extract", path, required: true);
@@ -99,11 +99,15 @@ public sealed partial class DraftFindingReader
         var argument = el.TryGetProperty("argument", out var given) && given.ValueKind != JsonValueKind.Null
             ? FindingArgumentReader.Read(given, $"{path}.argument", _errors)
             : null;
+        var search = el.TryGetProperty("search", out var searched) && searched.ValueKind != JsonValueKind.Null
+            ? ReadSearch(searched, $"{path}.search", FoundHits)
+            : null;
 
         if (_errors.Count > before || id is null || extract is null || source is null || target is null) return null;
         return new DraftFinding(id, source, extract, target, facts)
         {
             Purpose = purpose, People = people, ExistingPeople = existingPeople, Relations = relations, Argument = argument,
+            Search = search, SearchJson = search is null ? null : AsGiven(searched),
         };
     }
 

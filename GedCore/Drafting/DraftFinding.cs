@@ -160,8 +160,11 @@ public sealed record DraftFinding(
 
     public bool IsDeadEnd => Purpose == DeadEndPurpose;
 
-    /// <summary>The search a dead end records; null on any other finding.</summary>
+    /// <summary>The search that found the record, or that found nothing on a dead end; null when the finding gives none.</summary>
     public DraftSearch? Search { get; init; }
+
+    /// <summary><see cref="Search"/> exactly as the finding wrote it; carried into the changeset unchanged.</summary>
+    public JsonObject? SearchJson { get; init; }
 
     public IReadOnlyList<DraftPerson> People { get; init; } = [];
     public IReadOnlyList<string> ExistingPeople { get; init; } = [];

@@ -31,6 +31,9 @@ public sealed record CorrelationEntry(string Id, string Verdict)
     /// <summary>The extract with text added; it must keep every part of the one the finding holds.</summary>
     public string? Extract { get; init; }
 
+    /// <summary>The search that found the finding's record, set in place of any the finding holds.</summary>
+    public JsonObject? Search { get; init; }
+
     /// <summary>Changes to draft.facts by their index as read; a null value removes the field.</summary>
     public IReadOnlyList<FactEdit> FactEdits { get; init; } = [];
 

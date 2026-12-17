@@ -4,8 +4,9 @@ namespace GedCore.Drafting;
 
 /// <summary>
 /// The changeset's table of findings: each entry holds what a reviewer needs to weigh the finding (its verbatim
-/// extract, its source and the source's classes, the grade of each claim and of each text of the extract cited, and the
-/// identity argument correlation wrote), keyed by the id the ops name in their "findings", so a changeset carries its own evidence.
+/// extract, its source and the source's classes, the grade of each claim and of each text of the extract cited, the search
+/// that found the record, and the identity argument correlation wrote), keyed by the id the ops name in their "findings", so a
+/// changeset carries its own evidence.
 /// </summary>
 internal static class FindingEvidence
 {
@@ -20,6 +21,7 @@ internal static class FindingEvidence
             ["claims"] = new JsonArray([.. Claims(finding)]),
         };
         SetGrades(evidence, finding, grades);
+        SetSearch(evidence, finding);
         if (finding.Argument is not null) evidence["argument"] = finding.Argument.DeepClone();
         return evidence;
     }
@@ -37,7 +39,14 @@ internal static class FindingEvidence
             ["source"] = SourceOf(finding.Source, sourceRef),
         };
         SetGrades(evidence, finding, grades);
+        SetSearch(evidence, finding);
         return evidence;
+    }
+
+    // The search that found the record, exactly as the finding wrote it: the reviewer's account of how it was found.
+    static void SetSearch(JsonObject evidence, DraftFinding finding)
+    {
+        if (finding.SearchJson is not null) evidence["search"] = finding.SearchJson.DeepClone();
     }
 
     /// <summary>What a finding records, with no item, grades or argument: its extract, its source and its claims, as the table words them.</summary>

@@ -13,7 +13,7 @@ namespace GedCore.Correlation;
 public sealed class CorrelationEditReader
 {
     public static readonly IReadOnlyList<string> MatchKeys =
-        ["id", "draft", "todos", "verdict", "reason", "argument", "argumentEdits", "target", "source", "extract", "factEdits", "facts",
+        ["id", "draft", "todos", "verdict", "reason", "argument", "argumentEdits", "target", "source", "extract", "search", "factEdits", "facts",
          "relations", "bind", "rename", "drop", "people", "notDuplicateOf", "settleGaps", "openGaps"];
 
     public static readonly IReadOnlyList<string> UnmatchedKeys = ["id", "draft", "todos", "verdict", "reason"];
@@ -81,6 +81,8 @@ public sealed class CorrelationEditReader
         string? reason = Line(el, "reason", path);
 
         var entry = verdict == CorrelationEntry.Unmatched ? ReadUnmatched(el, path, id) : ReadMatch(el, path, id);
+        if (entry?.Search is not null && reason is null)
+            _errors.Add($"{path}.search needs the entry's reason, saying why the finding's search is set.");
         return _errors.Count > before || id is null || verdict is null ? null : entry! with { Reason = reason };
     }
 
@@ -114,6 +116,7 @@ public sealed class CorrelationEditReader
             Target = target,
             Source = ReadSourceEdit(el, path),
             Extract = Text(el, "extract", path),
+            Search = ReadSearch(el, path),
             FactEdits = ReadFactEdits(el, path),
             Facts = ReadDraftItems(el, "facts", path, DraftFindingReader.ReadFacts),
             Relations = ReadDraftItems(el, "relations", path, DraftFindingReader.ReadRelations),
@@ -184,6 +187,15 @@ public sealed class CorrelationEditReader
         foreach (var field in source.EnumerateObject())
             if (EditFields.Fault(EditFields.Source, field.Name, field.Value) is { } fault) _errors.Add($"{at}.{field.Name} {fault}.");
         return JsonNode.Parse(source.GetRawText())!.AsObject();
+    }
+
+    // The search that found the record, held to the finding's own rules for one.
+    JsonObject? ReadSearch(JsonElement el, string path)
+    {
+        if (!el.TryGetProperty("search", out var search) || search.ValueKind == JsonValueKind.Null) return null;
+        var (_, errors) = DraftFindingReader.ReadFoundSearch(search, $"{path}.search");
+        _errors.AddRange(errors);
+        return errors.Count > 0 ? null : JsonNode.Parse(search.GetRawText())!.AsObject();
     }
 
     List<JsonObject> ReadDraftItems<T>(

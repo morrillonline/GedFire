@@ -56,7 +56,8 @@ public sealed class ValidateFindingTool
         "existingPeople and notes are refused, even empty, as are verdict, argument, draftGaps and record beside it. A valid dead " +
         "end is valid but never readyToDraft. Its write takes no recordKey: the key is \"dead-end|\" + source.name + \"|\" + query " +
         "+ \"|\" + the filters sorted and joined by \";\", each part trimmed, its runs of spaces made one and lower-cased, so the " +
-        "same search written again is refused.";
+        "same search written again is refused. Any other finding may carry search, the search that found its record, in the same " +
+        "shape with hits at least 1; it is checked as on a dead end and does not change the finding's id.";
 
     public static readonly string InputSchemaJson = SchemaComposer.Compose("""
         {

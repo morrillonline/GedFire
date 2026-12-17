@@ -86,7 +86,7 @@ public sealed class DraftChangesetTool
         "changeset contract (describe_schemas, changeset): it gives every citation in a " +
         "citations array (familyCitations on a relationship op), and declares each new person once in its item's people. " +
         "It also carries a " +
-        "findings table (each finding's extract, source, classes, grades and identity argument, carried unchanged) and each op names the findings it rests on, " +
+        "findings table (each finding's extract, source, classes, grades, search and identity argument, the search and argument carried unchanged; no GEDCOM line comes from either) and each op names the findings it rests on, " +
         "which is what draft_package presents; with outPath it also " +
         "writes the changeset to a new file, replacing an existing one only when overwrite is true. Findings may be " +
         "given inline or by inputPath, a file holding {\"findings\": [...]}, to re-draft a saved input without " +

@@ -84,9 +84,9 @@ public static class FindingSchemas
             "search": {
               "type": "object",
               "additionalProperties": false,
-              "description": "A dead end's search, as it was run; only with purpose dead-end.",
+              "description": "The search as it was run: on a dead end, the search that found nothing (required); on any other finding, the search that found its record (optional, hits at least 1). Carried unchanged into the changeset's findings table and shown by draft_package beside the finding's source; no GEDCOM line comes from it, and it does not change the finding's id.",
               "properties": {
-                "query": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The search as typed." },
+                "query": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The search as typed; for a record found by reading a film or a register page by page, the part examined, e.g. \"film 007712345, images 40-71, read page by page\"." },
                 "filters": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" }, "description": "Each filter as set, e.g. \"place:Larkspur, Fictional County\"; empty when none was." },
                 "hits": { "type": "integer", "minimum": 0, "description": "The results the search returned." },
                 "coverage": {
@@ -257,7 +257,7 @@ public static class FindingSchemas
             "properties": { "source": { "required": ["locator", "accessed"], "not": { "anyOf": [{ "required": ["ref"] }, { "required": ["author"] }, { "required": ["url"] }] } }, "target": { "not": { "required": ["name"] } } },
             "not": { "anyOf": [{ "required": ["facts"] }, { "required": ["relations"] }, { "required": ["people"] }, { "required": ["existingPeople"] }, { "required": ["argument"] }] }
           },
-          "else": { "not": { "required": ["search"] } }
+          "else": { "properties": { "search": { "properties": { "hits": { "minimum": 1 } } } } }
         }
         """;
 

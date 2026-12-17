@@ -73,6 +73,21 @@ public class DraftChangesetToolTests : IDisposable
         Assert.Single(parsed.Items);
     }
 
+    [Fact]
+    public async Task AFindingsSearch_IsCarriedUnchangedIntoTheFindingsTable_AndDraftsNoLine()
+    {
+        string search = SearchFixture.Search.Replace("\"Hannah Vale\"", "\" Hannah  Vale \"");
+        var plain = Structured(await Tool().HandleAsync(Arg(Findings), Arg(null), default, CancellationToken.None)).GetProperty("changeset");
+        var searched = Structured(await Tool().HandleAsync(Arg(SearchFixture.On(Findings, search)), Arg(null), default, CancellationToken.None)).GetProperty("changeset");
+
+        Assert.Equal(plain.GetProperty("items").GetRawText(), searched.GetProperty("items").GetRawText());
+        var entry = Assert.Single(searched.GetProperty("findings").EnumerateArray());
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(
+            System.Text.Json.Nodes.JsonNode.Parse(search), System.Text.Json.Nodes.JsonNode.Parse(entry.GetProperty("search").GetRawText())));
+        Assert.False(plain.GetProperty("findings")[0].TryGetProperty("search", out _));
+        Assert.Empty(GedCore.Contract.ChangesetContract.Check(searched).Errors);
+    }
+
     string WriteFile(string name, string content)
     {
         string path = Path.Combine(_dir, name);
