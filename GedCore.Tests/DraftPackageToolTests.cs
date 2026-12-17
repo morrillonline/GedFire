@@ -78,6 +78,50 @@ public class DraftPackageToolTests : IDisposable
 
     static string Text(CallToolResult result) => Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
 
+    Task<CallToolResult> CallAfter(string[] changesets, string[] after) =>
+        _tool.HandleAsync(
+            new DraftPackageArguments(Json(changesets), Json(_out), Json("W67-test"), default)
+            {
+                After = Json(after.Select(p => new { changesetPath = p, items = "all" })),
+            }, CancellationToken.None);
+
+    // An earlier, approved package: two births for Hiram, so a birth drafted against the tree as it is no longer selects one.
+    const string TwoBirths = """
+        { "items": [ { "item": 1, "ops": [
+          { "op": "createOrUpdateVital", "record": "@I2@", "fact": "BIRT", "mode": "add", "date": "1899" },
+          { "op": "createOrUpdateVital", "record": "@I2@", "fact": "BIRT", "mode": "add", "date": "1901" } ] } ] }
+        """;
+
+    [Fact]
+    public async Task After_ChecksEachChangesetAgainstTheTreeTheEarlierChangesetsLeave_AndWritesNothingToIt()
+    {
+        string birth = await Drafted("b.changes.json", Finding("F-2", "@I2@", "BIRT", "1 Jan 1900"));
+        string earlier = Write("earlier.changes.json", TwoBirths);
+
+        var alone = Structured(await Call([birth]));
+        File.Delete(alone.GetProperty("proposalPath").GetString()!);
+        var after = Structured(await CallAfter([birth], [earlier]));
+
+        Assert.True(alone.GetProperty("success").GetBoolean(), alone.GetRawText());
+        Assert.False(after.GetProperty("success").GetBoolean());
+        Assert.Contains(after.GetProperty("changesets")[0].GetProperty("errors").EnumerateArray(),
+            e => e.GetString()!.StartsWith(birth) && e.GetString()!.Contains("ambiguous — 2 BIRT facts match"));
+        Assert.Empty(Directory.GetFiles(_out));
+    }
+
+    [Fact]
+    public async Task AnEarlierChangesetThatDoesNotApply_FailsEveryChangesetNamingIt()
+    {
+        string birth = await Drafted("b.changes.json", Finding("F-2", "@I2@", "BIRT", "1 Jan 1900"));
+        string broken = Write("broken.changes.json", TwoBirths.Replace("@I2@", "@I9@"));
+
+        var result = Structured(await CallAfter([birth], [broken]));
+
+        Assert.False(result.GetProperty("success").GetBoolean());
+        Assert.Contains(result.GetProperty("changesets")[0].GetProperty("errors").EnumerateArray(),
+            e => e.GetString()!.StartsWith($"{birth}: after[0] {broken}: "));
+    }
+
     [Fact]
     public async Task FinishedChangesets_AreWrittenAsOneNumberedProposalAndLeftUntouched()
     {
@@ -397,7 +441,7 @@ public class DraftPackageToolTests : IDisposable
         using var schema = JsonDocument.Parse(DraftPackageTool.InputSchemaJson);
 
         string[] properties = [.. schema.RootElement.GetProperty("properties").EnumerateObject().Select(p => p.Name)];
-        Assert.Equal(["changesetPaths", "folder", "proposal", "overwrite", "sameNamePeople", "replaces", "deadEndPaths"], properties);
+        Assert.Equal(["changesetPaths", "folder", "proposal", "overwrite", "sameNamePeople", "replaces", "deadEndPaths", "after"], properties);
     }
 
     [Fact]

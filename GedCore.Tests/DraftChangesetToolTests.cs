@@ -110,6 +110,21 @@ public class DraftChangesetToolTests : IDisposable
     }
 
     [Fact]
+    public async Task AConsumedFinding_IsRefusedNamingItsIdAndFirstChangeset_AndNothingIsWritten()
+    {
+        string finding = WriteFile("F-1.json",
+            "{ \"draft\": " + JsonDocument.Parse(Findings).RootElement[0].GetRawText() +
+            ", \"consumed\": [ { \"on\": \"2026-12-17\", \"changeset\": \"a.changes.json\", \"report\": null } ] }");
+
+        var (result, written) = await DraftFiles("out.json", finding);
+
+        Assert.False(result.GetProperty("success").GetBoolean());
+        Assert.StartsWith("F-1 is consumed: changeset a.changes.json wrote its claims to the tree on 2026-12-17",
+            Assert.Single(result.GetProperty("errors").EnumerateArray()).GetString());
+        Assert.Null(written);
+    }
+
+    [Fact]
     public async Task ADeadEndWithAFinding_DraftsTheFindingsChangesetAlone_ByteForByte_AndReportsOneDeadEndDecision()
     {
         string finding = Death();

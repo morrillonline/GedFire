@@ -7,8 +7,9 @@ namespace GedCore.Correlation;
 public sealed record FindingEditResult(IReadOnlyList<string> Faults);
 
 /// <summary>
-/// Applies one correlation entry to a finding file in memory, in a fixed order: source, extract, search, factEdits (by the indexes
-/// as read), facts, target, bind, rename, drop, people, relations, notDuplicateOf, gaps, then argument and verdict. An edit
+/// Applies one correlation entry to a finding file in memory, in a fixed order: source, extract (extractEdits, then extract),
+/// search, factEdits and relationEdits (by the indexes as read; a fact removed last), facts, target, bind, rename, drop, people,
+/// relations, notDuplicateOf, gaps, then argument and verdict. An edit
 /// naming a placeholder, index or gap the finding does not hold is a fault, except that on a finding already correlated a
 /// placeholder or gap an earlier run removed is taken as applied, so the same edit applied again changes nothing. An entry
 /// that gives no argument keeps the one the finding holds, with the entry's argumentEdits applied to it. The caller's meta
@@ -67,6 +68,7 @@ public sealed class FindingEditor(IPersonNames people, IRecordHistory history)
             EditExtract();
             if (entry.Search is not null) draft["search"] = entry.Search.DeepClone();
             EditFacts();
+            EditRelations();
             DraftAdditions.AddFacts(DraftXrefs.Facts(draft), entry.Facts.Select(Renamed));
             Retarget();
             foreach (var pair in entry.Bind) Bind(pair);
@@ -102,10 +104,34 @@ public sealed class FindingEditor(IPersonNames people, IRecordHistory history)
 
         void EditExtract()
         {
-            if (entry.Extract is not { } corrected) return;
-            var lost = ExtractGrowth.Lost(DraftXrefs.Text(draft["extract"]) ?? "", corrected);
-            if (lost.Count == 0) draft["extract"] = corrected;
-            else Fault($"extract drops text the finding holds, and an extract is corrected only by adding to it: {string.Join(", ", lost.Select(Quoted))}.");
+            string extract = DraftXrefs.Text(draft["extract"]) ?? "";
+            foreach (var edit in entry.ExtractEdits) extract = Replaced(extract, edit);
+            if (entry.Extract is { } corrected)
+            {
+                var lost = ExtractGrowth.Lost(extract, corrected);
+                if (lost.Count == 0) extract = corrected;
+                else Fault($"extract drops text the finding holds, and an extract is corrected only by adding to it: {string.Join(", ", lost.Select(Quoted))}.");
+            }
+            if (entry.ExtractEdits.Count > 0 || entry.Extract is not null) draft["extract"] = extract;
+        }
+
+        // A span an earlier run of this edit replaced is gone, or lies inside its reading, and the reading stands once, so the edit counts as applied.
+        string Replaced(string extract, ExtractEdit edit)
+        {
+            int count = Occurrences(extract, edit.Replace);
+            bool applied = again && edit.With.Length > 0 && Occurrences(extract, edit.With) == 1
+                && (count == 0 || count == 1 && edit.With.Contains(edit.Replace, StringComparison.Ordinal));
+            if (applied) return extract;
+            if (count == 1) return extract.Replace(edit.Replace, edit.With, StringComparison.Ordinal);
+            Fault($"extractEdits: {Quoted(edit.Replace)} occurs {count} times in the extract; replace names text that occurs exactly once, so give enough of it to be unique.");
+            return extract;
+        }
+
+        static int Occurrences(string text, string part)
+        {
+            int count = 0;
+            for (int at = text.IndexOf(part, StringComparison.Ordinal); at >= 0; at = text.IndexOf(part, at + part.Length, StringComparison.Ordinal)) count++;
+            return count;
         }
 
         static string Quoted(string part) => $"\"{(part.Length <= 80 ? part : part[..80] + "…")}\"";
@@ -121,13 +147,14 @@ public sealed class FindingEditor(IPersonNames people, IRecordHistory history)
 
         void EditFacts()
         {
-            // A drop on the earlier run removed facts, so the indexes the entry gives may no longer be the ones it meant.
-            if (again && entry.FactEdits.Count > 0 && entry.Drop.Count > 0)
+            // A drop on the earlier run removed facts and relations, so the indexes the entry gives may no longer be the ones it meant.
+            if (again && (entry.FactEdits.Count > 0 || entry.RelationEdits.Count > 0) && entry.Drop.Count > 0)
             {
-                Fault("factEdits name draft.facts by index, and the drop applied when this finding was correlated may have moved them: correlate it again with factEdits by the indexes the file holds now.");
+                Fault("factEdits and relationEdits name draft.facts and draft.relations by index, and the drop applied when this finding was correlated may have moved them: correlate it again with the indexes the file holds now.");
                 return;
             }
             var facts = DraftXrefs.Objects(draft, "facts").ToList();
+            var removed = new List<JsonObject>();
             foreach (var edit in entry.FactEdits)
             {
                 if (edit.Index >= facts.Count)
@@ -135,7 +162,40 @@ public sealed class FindingEditor(IPersonNames people, IRecordHistory history)
                     Fault($"factEdits[\"{edit.Index}\"]: draft.facts has no fact {edit.Index}.");
                     continue;
                 }
-                SetFields(facts[edit.Index], edit.Changes);
+                if (edit.RemovesFact) removed.Add(facts[edit.Index]);
+                else
+                {
+                    SetFields(facts[edit.Index], edit.Changes!);
+                    EditCites(facts[edit.Index], edit.Cites, $"factEdits[\"{edit.Index}\"]");
+                }
+            }
+            var list = DraftXrefs.Facts(draft);
+            foreach (var fact in removed) list.Remove(fact);
+        }
+
+        void EditRelations()
+        {
+            if (again && entry.Drop.Count > 0) return;
+            var relations = DraftXrefs.Objects(draft, "relations").ToList();
+            foreach (var edit in entry.RelationEdits)
+            {
+                if (edit.Index >= relations.Count)
+                {
+                    Fault($"relationEdits[\"{edit.Index}\"]: draft.relations has no relation {edit.Index}.");
+                    continue;
+                }
+                SetFields(relations[edit.Index], edit.Changes);
+                EditCites(relations[edit.Index], edit.Cites, $"relationEdits[\"{edit.Index}\"]");
+            }
+        }
+
+        void EditCites(JsonObject item, IReadOnlyList<CiteEdit> edits, string at)
+        {
+            var cites = item["cites"] is JsonArray held ? held.OfType<JsonObject>().ToList() : [];
+            foreach (var edit in edits)
+            {
+                if (edit.Index < cites.Count) SetFields(cites[edit.Index], edit.Changes);
+                else Fault($"{at}.cites[\"{edit.Index}\"]: it has no cite {edit.Index}.");
             }
         }
 

@@ -56,7 +56,8 @@ public sealed class FindingValidator(GedModel? model, ChangesetPolicy? policy, b
     {
         var errors = file.Errors.ToList();
         if (requireDraft && file.NotReadyReason is { } reason) errors.Insert(0, reason);
-        bool compiles = errors.Count == 0 && file.NotReadyReason is null;
+        if (requireDraft && file.ConsumedReason is { } consumed) errors.Insert(0, consumed);
+        bool compiles = errors.Count == 0 && file.NotReadyReason is null && !file.IsConsumed;
         Compiled? compiled = null;
         if (file.Draft is { } draft)
         {

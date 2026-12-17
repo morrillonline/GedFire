@@ -167,6 +167,131 @@ public class ResearchBriefToolTests : IDisposable
             second.StructuredContent!.Value.GetRawText());
     }
 
+    // Ann Ashworth's household in a study of the Ashworths: her parents John and Mary, her brother Thomas, and her
+    // husband Peter Underhill, who bears no study surname and whose father Ralph is outside the study.
+    const string Household = """
+        0 HEAD
+        1 GEDC
+        2 VERS 7.0
+        0 @I1@ INDI
+        1 NAME John /Ashworth/
+        1 SEX M
+        1 BIRT
+        2 DATE 1800
+        1 FAMS @F1@
+        0 @I2@ INDI
+        1 NAME Mary /Ashworth/
+        1 SEX F
+        1 FAMS @F1@
+        0 @I3@ INDI
+        1 NAME Thomas /Ashworth/
+        1 SEX M
+        1 BIRT
+        2 DATE 1830
+        1 FAMC @F1@
+        0 @I4@ INDI
+        1 NAME Ann /Ashworth/
+        1 SEX F
+        1 BIRT
+        2 DATE 1832
+        1 FAMC @F1@
+        1 FAMS @F2@
+        0 @I7@ INDI
+        1 NAME Peter /Underhill/
+        1 SEX M
+        1 BIRT
+        2 DATE 1828
+        1 FAMS @F2@
+        1 FAMC @F3@
+        0 @I8@ INDI
+        1 NAME Ralph /Underhill/
+        1 SEX M
+        1 FAMS @F3@
+        0 @F1@ FAM
+        1 HUSB @I1@
+        1 WIFE @I2@
+        1 CHIL @I3@
+        1 CHIL @I4@
+        0 @F2@ FAM
+        1 HUSB @I7@
+        1 WIFE @I4@
+        0 @F3@ FAM
+        1 HUSB @I8@
+        1 CHIL @I7@
+        0 TRLR
+        """;
+
+    static readonly JsonElement Ashworth = JsonSerializer.SerializeToElement(new[] { "Ashworth" });
+
+    async Task<(JsonElement Brief, SelectTargetsTool Targets, string Path)> HouseholdBrief(JsonElement studySurnames)
+    {
+        var session = _sessions.Open(Household, out string path);
+        var brief = await new ResearchBriefTool(session, new ToolGate(), path, Path.GetDirectoryName(path)!).HandleAsync(
+            new ResearchBriefArguments("@I4@") { Household = JsonSerializer.SerializeToElement(true), StudySurnames = studySurnames },
+            CancellationToken.None);
+        Assert.NotEqual(true, brief.IsError);
+        return (brief.StructuredContent!.Value, new SelectTargetsTool(session, new ToolGate()), path);
+    }
+
+    [Fact]
+    public async Task AHousehold_DealsEachRelativeExactlyTheCardsSelectTargetsDealsThemAlone_InKinsOrder()
+    {
+        var (brief, targets, _) = await HouseholdBrief(Ashworth);
+
+        var household = brief.GetProperty("household").EnumerateArray().ToList();
+        Assert.Equal(
+            [("@I1@", "parent"), ("@I2@", "parent"), ("@I3@", "sibling"), ("@I7@", "spouse")],
+            household.Select(m => (m.GetProperty("xref").GetString(), m.GetProperty("relation").GetString())));
+        foreach (var member in household)
+        {
+            var alone = (await targets.HandleAsync(new SelectTargetsArguments
+            {
+                Xrefs = JsonSerializer.SerializeToElement(new[] { member.GetProperty("xref").GetString() }), StudySurnames = Ashworth,
+            }, CancellationToken.None)).StructuredContent!.Value;
+            Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(
+                System.Text.Json.Nodes.JsonNode.Parse(alone.GetProperty("targets").GetRawText()),
+                System.Text.Json.Nodes.JsonNode.Parse(member.GetProperty("cards").GetRawText())));
+            Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(
+                System.Text.Json.Nodes.JsonNode.Parse(alone.GetProperty("suppressedCards").GetRawText()),
+                System.Text.Json.Nodes.JsonNode.Parse(member.GetProperty("suppressedCards").GetRawText())));
+        }
+    }
+
+    [Fact]
+    public async Task AHusbandWhoBearsNoStudySurname_GetsOnlyAnEnrichPersonCard_AndTheTotalsSumTheScores()
+    {
+        var (brief, _, _) = await HouseholdBrief(Ashworth);
+
+        var household = brief.GetProperty("household").EnumerateArray().ToList();
+        var peter = household.Single(m => m.GetProperty("xref").GetString() == "@I7@");
+        Assert.All(peter.GetProperty("cards").EnumerateArray(), c => Assert.Equal("Enrich person", c.GetProperty("cardType").GetString()));
+        Assert.Contains(peter.GetProperty("suppressedCards").EnumerateArray(),
+            s => s.GetProperty("cardType").GetString() == "New parent" && s.GetProperty("reason").GetString()!.StartsWith("out of study scope:"));
+
+        var totals = brief.GetProperty("totals");
+        int Sum(IEnumerable<JsonElement> cards) => cards.Sum(c => c.GetProperty("score").GetInt32());
+        Assert.Equal(Sum(brief.GetProperty("gaps").EnumerateArray()), totals.GetProperty("personPoints").GetInt32());
+        Assert.Equal(Sum(household.SelectMany(m => m.GetProperty("cards").EnumerateArray())), totals.GetProperty("householdPoints").GetInt32());
+        Assert.Equal(household.Count(m => m.GetProperty("cards").GetArrayLength() > 0), totals.GetProperty("relativesWithCards").GetInt32());
+    }
+
+    [Fact]
+    public async Task WithoutHousehold_TheBriefIsUnchanged_AndTheCallWritesNothing()
+    {
+        var session = _sessions.Open(Household, out string path);
+        byte[] before = File.ReadAllBytes(path);
+        var tool = new ResearchBriefTool(session, new ToolGate(), path, Path.GetDirectoryName(path)!);
+
+        var plain = (await tool.HandleAsync("@I4@", null, CancellationToken.None)).StructuredContent!.Value;
+        var priced = await tool.HandleAsync(
+            new ResearchBriefArguments("@I4@") { Household = JsonSerializer.SerializeToElement(true), StudySurnames = Ashworth }, CancellationToken.None);
+
+        Assert.NotEqual(true, priced.IsError);
+        Assert.False(plain.TryGetProperty("household", out _));
+        Assert.False(plain.TryGetProperty("totals", out _));
+        Assert.Equal(before, File.ReadAllBytes(path));
+    }
+
     [Fact]
     public void ToMcpServerTool_IsAdvertisedReadOnlyAndIdempotent()
     {

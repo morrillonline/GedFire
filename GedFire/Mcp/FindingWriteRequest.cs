@@ -123,6 +123,8 @@ public sealed record FindingWriteRequest(string Folder, string Site, string Reco
             error = "write.finding must be a finding-file object.";
         else if (finding.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.Object && draft.TryGetProperty("id", out _))
             error = "write.finding.draft.id is GedFire's, made from site and recordKey; leave it out.";
+        else if (finding.TryGetProperty(ConsumedMark.Key, out _))
+            error = "write.finding.consumed is apply_changeset's: only an apply records that a finding was consumed; leave it out.";
         return error is null;
     }
 }

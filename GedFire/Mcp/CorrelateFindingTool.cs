@@ -42,14 +42,18 @@ public sealed class CorrelateFindingTool
         "placeholder, index or gap the finding does not hold is a fault, and a finding that already has a verdict is " +
         "refused unless force is true; on such a finding a placeholder or gap an earlier run removed counts as applied, so " +
         "the same edit applied again writes the same files, except that factEdits with a drop are refused, as the drop " +
-        "may have moved the indexes. The same entry corrects a finding after review, with force: a factEdits entry also " +
-        "sets a fact's quay, class, information, excerpt, date, place, value and record; source corrects draft.source; " +
+        "may have moved the indexes, and a fact removed by a null factEdits entry is removed by its index, so such an edit is not applied twice. The same entry corrects a finding after review, with force: a factEdits entry also " +
+        "sets a fact's quay, class, information, excerpt, date, place, value and record, and null in place of its changes removes the " +
+        "fact (refused with a drop on a finding already correlated); factEdits and relationEdits (by draft.relations index as read) set " +
+        "commentary, and their cites ({\"<j>\": {commentary}}) set a cite's commentary, null removing it; source corrects draft.source; " +
+        "extractEdits [{replace, with}] replace a misread or unread span (replace must occur in the extract exactly once; needs reason) " +
+        "and the result gives the extract before and after; " +
         "extract corrects the extract only by adding text (it must hold every part of the old one, the runs between " +
         "ellipses, word for word); and an entry that gives no argument keeps the one the finding holds, changed part by " +
         "part by argumentEdits: anchors and exclusions replaced by their index as read (null removes one, so such an edit " +
         "is not applied twice), addAnchors and addExclusions, identity, cautions and difficulty. reason, on any entry, is " +
         "returned with its finding for the caller's log and never written. locked lists the ids of findings whose claims " +
-        "are already in the tree: each is the record of what was applied, so an entry for one refuses the call, as does an entry for a dead end (a search that found nothing, never correlated). " +
+        "are already in the tree: each is the record of what was applied, so an entry for one refuses the call, as does an entry for a consumed finding (one apply_changeset marked consumed; the error names its id and first changeset) or for a dead end (a search that found nothing, never correlated). " +
         "Every edited finding is then checked as validate_finding checks it against the " +
         "document, with the findings it cites, and with the server's policy file each commentary the edit writes is held " +
         "to its banned phrases: a finding validate_finding reports valid: false refuses the call and nothing is written; " +
@@ -124,7 +128,14 @@ public sealed class CorrelateFindingTool
                     }
                   },
                   "notes": { "type": "array", "items": { "type": "string" }, "description": "The Info-severity warnings, each as its code and message." },
-                  "reason": { "type": "string", "description": "The entry's reason, for the caller's log; absent when the entry gave none." }
+                  "reason": { "type": "string", "description": "The entry's reason, for the caller's log; absent when the entry gave none." },
+                  "extract": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "description": "The extract before and after the edit; present only when the edit changed it.",
+                    "properties": { "before": { "type": ["string", "null"] }, "after": { "type": ["string", "null"] } },
+                    "required": ["before", "after"]
+                  }
                 },
                 "required": ["id", "file", "verdict", "openGaps", "warnings", "notes"]
               }
@@ -178,14 +189,16 @@ public sealed class CorrelateFindingTool
         var snapshot = await _session.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
         var lookup = new ModelDraftLookup(snapshot.Model);
         var editor = new FindingEditor(lookup, lookup);
+        var extracts = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var (entry, file) in entries.Select(e => (e, files[e.Id])))
         {
+            extracts[entry.Id] = Extract(file.Content);
             faults.AddRange(editor.Apply(file.Content, entry).Faults);
             faults.AddRange(BannedProse(entry));
         }
         if (faults.Count > 0) return Respond(request, Refused(request, faults));
 
-        var checkedFiles = Check(entries, files, snapshot, out faults);
+        var checkedFiles = Check(entries, files, extracts, snapshot, out faults);
         if (faults.Count > 0) return Respond(request, Refused(request, faults));
 
         bool written = false;
@@ -288,6 +301,8 @@ public sealed class CorrelateFindingTool
             }
             if (read.IsDeadEnd)
                 faults.Add($"{entry.Id}: a dead end, a search that found nothing, is never correlated.");
+            else if (read.ConsumedReason is { } consumed)
+                faults.Add($"{entry.Id}: {consumed}");
             else if (read.Verdict is { } verdict && !force)
                 faults.Add($"{entry.Id}: already correlated (verdict {verdict}); pass force: true to correlate it again.");
             else files[entry.Id] = FindingFileText.Read(path);
@@ -301,9 +316,12 @@ public sealed class CorrelateFindingTool
 
     sealed record CheckedFile(FindingFileText Text, byte[] Bytes, CorrelatedFinding Outcome);
 
+    static string? Extract(JsonObject file) => DraftXrefs.Text(file["draft"]?["extract"]);
+
     // Every edited finding as validate_finding checks it: only an error refuses, so a finding keeps the warnings it had.
     List<CheckedFile> Check(
-        IReadOnlyList<CorrelationEntry> entries, Dictionary<string, FindingFileText> texts, DocumentSnapshot snapshot, out List<string> faults)
+        IReadOnlyList<CorrelationEntry> entries, Dictionary<string, FindingFileText> texts, IReadOnlyDictionary<string, string?> extracts,
+        DocumentSnapshot snapshot, out List<string> faults)
     {
         faults = [];
         var edited = entries.Select(e => texts[e.Id]).ToList();
@@ -319,10 +337,12 @@ public sealed class CorrelateFindingTool
             var validation = validator.Validate(files[i], batch.Citable);
             string id = Path.GetFileNameWithoutExtension(edited[i].Path);
             faults.AddRange(validation.Errors.Select(e => $"{id}: {e}"));
+            string? before = extracts[entries[i].Id], after = Extract(edited[i].Content);
             var outcome = new CorrelatedFinding(id, edited[i].Path, files[i].Verdict!, files[i].Gaps, validation.Warnings)
             {
                 Check = SilentCaution(edited[i].Content, id),
                 Reason = entries[i].Reason,
+                Extract = before == after ? null : new ExtractChange(before, after),
             };
             result.Add(new CheckedFile(edited[i], bytes[i], outcome));
         }
@@ -370,7 +390,13 @@ public sealed record CorrelatedFinding(string Id, string File, string Verdict, I
     [JsonIgnore] public string? Check { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Reason { get; init; }
+
+    /// <summary>The extract before and after the edit, when the edit changed it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ExtractChange? Extract { get; init; }
 }
+
+/// <summary>A finding's extract as it was and as the edit left it.</summary>
+public sealed record ExtractChange(string? Before, string? After);
 
 public sealed record CorrelateFindingCounts(int Findings, int Matched, int Unmatched, int OpenGaps, int Notes, int Checks);
 

@@ -29,7 +29,7 @@ public class FindingFileReaderTests
 
         Assert.False(file.ReadyToDraft);
         Assert.Equal(
-            $"F-100.json: \"{key}\" is not a finding-file key; accepted keys: draft, argument, verdict, draftGaps, record, meta.",
+            $"F-100.json: \"{key}\" is not a finding-file key; accepted keys: draft, argument, verdict, draftGaps, record, consumed, meta.",
             Assert.Single(file.Errors));
     }
 
@@ -116,8 +116,23 @@ public class FindingFileReaderTests
     [InlineData("""{ "record": { "persons": [{ "name": "A", "xref": "I2" }] } }""", "F-100.json: record.persons[0].xref must be an xref such as \"@I1@\", got \"I2\".")]
     [InlineData("""{ "record": { "relationships": [] } }""", "F-100.json: record.persons is required: an array of 1 to 50 record persons, each with at least a name.")]
     [InlineData("""{ "argument": { "anchors": ["a"], "identity": "b", "difficulty": "easy" } }""", "F-100.json: argument.difficulty must be one of low, medium, high.")]
+    [InlineData("""{ "consumed": {} }""", "F-100.json: consumed must be an array of {on, changeset, report}, written by apply_changeset.")]
+    [InlineData("""{ "consumed": [ { "on": "17 Dec 2026", "changeset": "a.json", "report": null } ] }""", "F-100.json: consumed[0] must be exactly {\"on\": an ISO date such as \"2026-12-17\", \"changeset\": a path, \"report\": a path or null}.")]
+    [InlineData("""{ "consumed": [ { "on": "2026-12-17", "changeset": "a.json" } ] }""", "F-100.json: consumed[0] must be exactly {\"on\": an ISO date such as \"2026-12-17\", \"changeset\": a path, \"report\": a path or null}.")]
     public void AMalformedSlot_IsAnErrorNamingTheFileAndField(string json, string error) =>
         Assert.Equal(error, Assert.Single(Read(json).Errors));
+
+    [Fact]
+    public void AConsumedFinding_IsValidButClosed_NamingItsFirstChangeset()
+    {
+        var file = Read(WithKey("F-100.json", """
+            "consumed": [ { "on": "2026-12-17", "changeset": "a.changes.json", "report": null }, { "on": "2026-12-18", "changeset": "b.changes.json", "report": "b.report.json" } ]
+            """));
+
+        Assert.True(file.IsValid, string.Join("; ", file.Errors));
+        Assert.False(file.ReadyToDraft);
+        Assert.StartsWith("F-100 is consumed: changeset a.changes.json wrote its claims to the tree on 2026-12-17", file.ConsumedReason);
+    }
 
     [Fact]
     public void ARecordEventDateThatIsNotAGedcomDate_IsRefused()

@@ -289,6 +289,59 @@ public class CorrelateFindingToolTests : IDisposable
     }
 
     [Fact]
+    public async Task ACorrectionToAConsumedFinding_IsRefusedNamingItAndItsFirstChangeset_AndWritesNothing()
+    {
+        var finding = BurialRegister();
+        finding["consumed"] = JsonNode.Parse("""[ { "on": "2026-12-17", "changeset": "a.changes.json", "report": null } ]""");
+        string path = _files.Write(finding);
+        string before = CorrelationFixtures.Sha256(path);
+
+        var result = await Correlate(Correction, force: true, paths: path);
+
+        Assert.False(result.GetProperty("success").GetBoolean());
+        Assert.StartsWith("F-300: F-300 is consumed: changeset a.changes.json wrote its claims to the tree on 2026-12-17",
+            Assert.Single(result.GetProperty("errors").EnumerateArray()).GetString());
+        Assert.Equal(before, CorrelationFixtures.Sha256(path));
+    }
+
+    const string MisreadCorrection = """
+        { "entries": [ { "id": "F-300", "verdict": "match", "reason": "The image reads my dwelling; the burial is the other register's.",
+          "extractEdits": [ { "replace": "[?] dwelling", "with": "my dwelling" } ],
+          "factEdits": { "1": null },
+          "relationEdits": { "0": { "cites": { "0": { "commentary": "The second register names Hannah as his wife." } } } } } ] }
+        """;
+
+    [Fact]
+    public async Task ACorrection_ReplacesAMisreadSpan_RemovesAFact_AndSetsACitesCommentary_ReturningTheReasonAndBothExtracts()
+    {
+        var cited = BurialRegister();
+        cited["draft"]!["id"] = "F-301";
+        _files.Write(cited);
+        var finding = BurialRegister();
+        var draft = finding["draft"]!.AsObject();
+        string misread = "Larkspur burial register: Ezra Quillfeather of [?] dwelling died 3 March 1860, buried 8 March 1860.";
+        draft["extract"] = misread;
+        draft["facts"]!.AsArray().Add(JsonNode.Parse("""{ "record": "@I1@", "fact": "BURI", "date": "8 MAR 1860", "quay": 3 }"""));
+        draft["relations"] = JsonNode.Parse("""[ { "kind": "spouse", "person": "@I1@", "spouse": "@I2@", "family": "@F1@", "quay": 3, "cites": [ { "finding": "F-301", "quay": 3 } ] } ]""");
+        string path = _files.Write(finding);
+        var first = await Correlate(Edit("F-300", ""), paths: path);
+        Assert.True(first.GetProperty("success").GetBoolean(), first.ToString());
+
+        var result = await Correlate(MisreadCorrection, force: true, paths: path);
+
+        Assert.True(result.GetProperty("success").GetBoolean(), result.ToString());
+        var written = CorrelationFixtures.Read(path)["draft"]!;
+        string corrected = misread.Replace("[?] dwelling", "my dwelling");
+        Assert.Equal(corrected, written["extract"]!.GetValue<string>());
+        Assert.Equal(["DEAT"], written["facts"]!.AsArray().Select(f => f!["fact"]!.GetValue<string>()));
+        Assert.Equal("The second register names Hannah as his wife.", written["relations"]![0]!["cites"]![0]!["commentary"]!.GetValue<string>());
+        var outcome = result.GetProperty("findings")[0];
+        Assert.Equal("The image reads my dwelling; the burial is the other register's.", outcome.GetProperty("reason").GetString());
+        Assert.Equal((misread, corrected),
+            (outcome.GetProperty("extract").GetProperty("before").GetString(), outcome.GetProperty("extract").GetProperty("after").GetString()));
+    }
+
+    [Fact]
     public async Task ACorrectionToALockedFinding_IsRefused_AndWritesNothing()
     {
         string path = _files.Write(BurialRegister());
@@ -309,6 +362,7 @@ public class CorrelateFindingToolTests : IDisposable
         string both = Correction.Replace("\"argumentEdits\"", $"\"argument\": {Argument}, \"argumentEdits\"");
 
         Assert.True(schema.Evaluate(CorrelationFixtures.Arg(Correction)).IsValid);
+        Assert.True(schema.Evaluate(CorrelationFixtures.Arg(MisreadCorrection)).IsValid);
         Assert.False(schema.Evaluate(CorrelationFixtures.Arg(both)).IsValid);
     }
 

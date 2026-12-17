@@ -6,8 +6,8 @@ namespace GedFire.Mcp;
 
 // ---------------------------------------------------------------------------
 // Reads one finding file against the finding-file contract (gedfire schema
-// finding-file): draft, argument, verdict, draftGaps, record and the caller's
-// meta. Shape faults, a top-level key outside the contract, and a draft.id that
+// finding-file): draft, argument, verdict, draftGaps, record, consumed and the
+// caller's meta. Shape faults, a top-level key outside the contract, and a draft.id that
 // differs from the file name are errors; what only blocks drafting (no
 // draft, draftGaps) is left to the caller to treat as an error or as "not
 // ready".
@@ -42,6 +42,16 @@ public sealed record FindingFile(string Name)
     /// <summary>A valid search that found nothing; it is never drafted, cited or scored.</summary>
     public bool IsDeadEnd => Draft?.IsDeadEnd == true;
 
+    /// <summary>The finding's claims are in the tree: a correlation edit or a new draft of it is refused.</summary>
+    public bool IsConsumed => Consumed.Count > 0;
+
+    /// <summary>Each apply that wrote the finding's claims to the tree, in apply order.</summary>
+    public IReadOnlyList<ConsumedMark> Consumed { get; init; } = [];
+
+    /// <summary>Why the finding is closed to correction, naming its id and the first changeset that consumed it; null when open.</summary>
+    public string? ConsumedReason =>
+        IsConsumed ? $"{Id ?? Name} is consumed: changeset {Consumed[0].Changeset} wrote its claims to the tree on {Consumed[0].On}, so it is the record of what was applied and is closed to correction." : null;
+
     public const string MatchVerdict = "match";
     public const string UnmatchedVerdict = "unmatched";
 
@@ -54,12 +64,12 @@ public sealed record FindingFile(string Name)
         : !HasDraft ? $"{Name} has no draft; correlate the finding to write one."
         : null;
 
-    public bool ReadyToDraft => IsValid && NotReadyReason is null && !IsDeadEnd;
+    public bool ReadyToDraft => IsValid && NotReadyReason is null && !IsDeadEnd && !IsConsumed;
 }
 
 public static class FindingFileReader
 {
-    public static readonly IReadOnlyList<string> Keys = ["draft", "argument", "verdict", "draftGaps", "record", "meta"];
+    public static readonly IReadOnlyList<string> Keys = ["draft", "argument", "verdict", "draftGaps", "record", "consumed", "meta"];
 
     // A search that found nothing is about no record, so it is never correlated, argued or left with gaps.
     static readonly string[] DeadEndRefuses = ["verdict", "argument", "draftGaps", "record"];
@@ -104,6 +114,7 @@ public static class FindingFileReader
         errors.AddRange(DeadEndKeyErrors(root, name));
         var gaps = ReadGaps(root, name, errors);
         CheckMeta(root, name, errors);
+        var consumed = ConsumedMark.ReadAll(root, name, errors);
         var record = ReadRecord(root, name, errors);
         var argument = ReadArgument(root, name, errors);
         string? verdict = ReadVerdict(root, name, errors);
@@ -114,6 +125,7 @@ public static class FindingFileReader
         return new FindingFile(name)
         {
             Parsed = true, Id = id, Draft = draft, HasDraft = hasDraft, Record = record, Gaps = gaps, Errors = errors, Verdict = verdict,
+            Consumed = consumed,
         };
     }
 

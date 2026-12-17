@@ -20,13 +20,15 @@ internal static class EditFields
     static readonly Rule Text = new(IsText, "must be a non-blank string" + OrRemove);
     static readonly Rule Xref = new(IsXref, "must be an xref such as \"@I1@\"" + OrRemove);
 
+    static readonly Rule Commentary = new(IsLine, "must be one paragraph of text, with no line break" + OrRemove);
+
     public static readonly IReadOnlyDictionary<string, Rule> Fact = new Dictionary<string, Rule>(StringComparer.Ordinal)
     {
         ["replaceHeld"] = Reason,
         ["withdraw"] = Reason,
         ["citeOnly"] = new(v => v.ValueKind is JsonValueKind.True or JsonValueKind.False, "must be true, false or null"),
         ["replacedCitations"] = new(v => v.ValueKind == JsonValueKind.String && v.GetString() is "keep" or "drop", "must be keep, drop or null"),
-        ["commentary"] = new(IsLine, "must be one paragraph of text, with no line break" + OrRemove),
+        ["commentary"] = Commentary,
         ["quay"] = new(v => v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int quay) && quay is >= 0 and <= 3, "must be an integer from 0 to 3" + OrRemove),
         ["class"] = OneOf(DraftFindingReader.SourceClasses),
         ["information"] = OneOf(DraftFindingReader.InformationClasses),
@@ -35,6 +37,18 @@ internal static class EditFields
         ["place"] = Text,
         ["value"] = Text,
         ["record"] = Required(Xref),
+    };
+
+    /// <summary>What a correction may set on a draft relation, beside its cites.</summary>
+    public static readonly IReadOnlyDictionary<string, Rule> Relation = new Dictionary<string, Rule>(StringComparer.Ordinal)
+    {
+        ["commentary"] = Commentary,
+    };
+
+    /// <summary>What a correction may set on one cite of a fact or relation.</summary>
+    public static readonly IReadOnlyDictionary<string, Rule> Cite = new Dictionary<string, Rule>(StringComparer.Ordinal)
+    {
+        ["commentary"] = Commentary,
     };
 
     public static readonly IReadOnlyDictionary<string, Rule> Source = new Dictionary<string, Rule>(StringComparer.Ordinal)

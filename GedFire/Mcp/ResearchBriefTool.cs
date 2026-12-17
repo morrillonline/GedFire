@@ -1,3 +1,4 @@
+using System.Text.Json;
 using GedCore;
 using GedCore.Validate;
 using ModelContextProtocol.Protocol;
@@ -37,7 +38,12 @@ public sealed class ResearchBriefTool
         "cardType — new-parent, new-spouse, new-child, enrich-person, enrich-birth, enrich-death, or " +
         "enrich-marriage — adds an emphasis section: for new-spouse, the children whose other parent is " +
         "unrecorded; for enrich-birth/enrich-death/enrich-person, the dated facts that bound the missing " +
-        "vital. A person with no kin, no notes, and no duplicates returns empty arrays, not errors. External " +
+        "vital. A person with no kin, no notes, and no duplicates returns empty arrays, not errors. With household: true " +
+        "it also prices the household in one call: household lists each person in kin with exactly the cards and " +
+        "suppressedCards select_targets in xrefs mode deals that person alone, and totals gives personPoints (the score " +
+        "of the person's own gaps), householdPoints (the score of every household card) and relativesWithCards. " +
+        "studySurnames holds the person's gaps and every household card to a surname study's scope, as select_targets " +
+        "does. External " +
         "research files and prior search attempts are out of scope: the caller merges those itself. Reads " +
         "the document only; writes nothing.";
 
@@ -55,6 +61,16 @@ public sealed class ResearchBriefTool
               "type": "string",
               "enum": ["new-parent", "new-spouse", "new-child", "enrich-person", "enrich-birth", "enrich-death", "enrich-marriage"],
               "description": "Optional research-card type to emphasize (case and spacing ignored)."
+            },
+            "household": {
+              "type": "boolean",
+              "description": "Price the household: add household, each person in kin with the cards select_targets in xrefs mode deals them alone, and totals. Default false."
+            },
+            "studySurnames": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
+              "description": "The surnames of a surname study, as select_targets takes them: the person's gaps and every household card are held to the study's scope, and a card outside it is listed in suppressedCards with a reason starting \"out of study scope:\"."
             }
           },
           "required": ["xref"]
@@ -160,6 +176,33 @@ public sealed class ResearchBriefTool
                 "deathBoundingFacts": { "type": ["array", "null"], "items": { "$ref": "#/$defs/briefFact" } }
               },
               "description": "Present only when cardType was given."
+            },
+            "household": {
+              "type": "array",
+              "description": "Only with household: one entry per person in kin (parents, siblings, spouses, children), in kin's order, each person once.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "xref": { "type": "string" },
+                  "name": { "type": "string" },
+                  "relation": { "type": "string", "enum": ["parent", "sibling", "spouse", "child"] },
+                  "cards": { "type": "array", "items": { "type": "object" }, "description": "Exactly the targets select_targets returns for { xrefs: [xref], studySurnames }; empty for a relative with no gap or outside the study's scope." },
+                  "suppressedCards": { "type": "array", "items": { "type": "object" }, "description": "Exactly the suppressedCards select_targets returns for that call." }
+                },
+                "required": ["xref", "name", "relation", "cards", "suppressedCards"]
+              }
+            },
+            "totals": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Only with household.",
+              "properties": {
+                "personPoints": { "type": "integer", "description": "The sum of the score of the person's own gaps." },
+                "householdPoints": { "type": "integer", "description": "The sum of the score of every household card." },
+                "relativesWithCards": { "type": "integer", "description": "How many household entries hold at least one card." }
+              },
+              "required": ["personPoints", "householdPoints", "relativesWithCards"]
             }
           },
           "required": ["xref", "cardType", "person", "kin", "gaps", "suppressedCards", "possibleDuplicateOf", "possibleDuplicateCount", "plausibility", "notes"],
@@ -205,19 +248,28 @@ public sealed class ResearchBriefTool
         new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent)
             .CreateTool(InvokeAsync);
 
-    Task<CallToolResult> InvokeAsync(string xref, string? cardType = null, CancellationToken cancellationToken = default)
-        => HandleAsync(xref, cardType, cancellationToken);
+    Task<CallToolResult> InvokeAsync(
+        string xref, string? cardType = null, JsonElement? household = null, JsonElement? studySurnames = null,
+        CancellationToken cancellationToken = default)
+        => HandleAsync(new ResearchBriefArguments(xref, cardType) { Household = household ?? default, StudySurnames = studySurnames ?? default }, cancellationToken);
 
     public Task<CallToolResult> HandleAsync(string xref, string? cardType, CancellationToken cancellationToken) =>
-        GatedToolRunner.RunAsync(_gate, ct => ExecuteAsync(xref, cardType, ct), cancellationToken);
+        HandleAsync(new ResearchBriefArguments(xref, cardType), cancellationToken);
 
-    async Task<CallToolResult> ExecuteAsync(string xref, string? cardType, CancellationToken cancellationToken)
+    public Task<CallToolResult> HandleAsync(ResearchBriefArguments arguments, CancellationToken cancellationToken) =>
+        GatedToolRunner.RunAsync(_gate, ct => ExecuteAsync(arguments, ct), cancellationToken);
+
+    async Task<CallToolResult> ExecuteAsync(ResearchBriefArguments arguments, CancellationToken cancellationToken)
     {
-        string trimmed = xref?.Trim() ?? "";
+        string trimmed = arguments.Xref?.Trim() ?? "";
         if (trimmed.Length == 0)
             return CallToolResults.Error("xref must be a non-blank person xref, e.g. \"@I123@\".");
 
-        if (!TryNormalizeCardType(cardType, out string? normalizedCardType, out string? error))
+        if (!TryNormalizeCardType(arguments.CardType, out string? normalizedCardType, out string? error))
+            return CallToolResults.Error(error!);
+        if (!ToolArguments.TryReadOptionalBool(arguments.Household, "household", out bool household, out error))
+            return CallToolResults.Error(error!);
+        if (!StudyScopeArgument.TryRead(arguments.StudySurnames, out var scope, out error))
             return CallToolResults.Error(error!);
 
         var snapshot = await _session.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
@@ -239,7 +291,7 @@ public sealed class ResearchBriefTool
             return CallToolResults.Error($"Could not open '{_absoluteGedcomPath}': {ex.Message}");
         }
 
-        var brief = _builder.Build(snapshot, person, normalizedCardType, findings, cancellationToken);
+        var brief = _builder.Build(snapshot, person, normalizedCardType, findings, cancellationToken, scope, household);
         return CallToolResults.Success(brief, CallToolResults.JsonOptions);
     }
 
@@ -259,4 +311,11 @@ public sealed class ResearchBriefTool
         error = $"cardType must be one of {string.Join(", ", AcceptedCardTypes)}, got \"{cardType}\".";
         return false;
     }
+}
+
+/// <summary>research_brief's arguments: the person, an optional card type to emphasize, and the optional household pricing and study scope.</summary>
+public sealed record ResearchBriefArguments(string Xref, string? CardType = null)
+{
+    public JsonElement Household { get; init; }
+    public JsonElement StudySurnames { get; init; }
 }

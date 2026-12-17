@@ -31,11 +31,17 @@ public sealed record CorrelationEntry(string Id, string Verdict)
     /// <summary>The extract with text added; it must keep every part of the one the finding holds.</summary>
     public string? Extract { get; init; }
 
+    /// <summary>Misread spans of the extract replaced by the reading, in order, each before <see cref="Extract"/> is applied.</summary>
+    public IReadOnlyList<ExtractEdit> ExtractEdits { get; init; } = [];
+
     /// <summary>The search that found the finding's record, set in place of any the finding holds.</summary>
     public JsonObject? Search { get; init; }
 
-    /// <summary>Changes to draft.facts by their index as read; a null value removes the field.</summary>
+    /// <summary>Changes to draft.facts by their index as read; a null value removes the field, and a null edit the fact.</summary>
     public IReadOnlyList<FactEdit> FactEdits { get; init; } = [];
+
+    /// <summary>Changes to draft.relations by their index as read.</summary>
+    public IReadOnlyList<RelationEdit> RelationEdits { get; init; } = [];
 
     public IReadOnlyList<JsonObject> Facts { get; init; } = [];
     public IReadOnlyList<JsonObject> Relations { get; init; } = [];
@@ -59,10 +65,18 @@ public sealed record CorrelationEntry(string Id, string Verdict)
     public IEnumerable<(string Path, string Text)> Commentaries(string path)
     {
         foreach (var edit in FactEdits)
-            if (edit.Changes["commentary"] is JsonValue value && value.TryGetValue(out string? text))
-                yield return ($"{path}.factEdits[\"{edit.Index}\"].commentary", text);
+            foreach (var found in EditCommentaries(edit.Changes, edit.Cites, $"{path}.factEdits[\"{edit.Index}\"]")) yield return found;
+        foreach (var edit in RelationEdits)
+            foreach (var found in EditCommentaries(edit.Changes, edit.Cites, $"{path}.relationEdits[\"{edit.Index}\"]")) yield return found;
         foreach (var found in ItemCommentaries(Facts, $"{path}.facts")) yield return found;
         foreach (var found in ItemCommentaries(Relations, $"{path}.relations")) yield return found;
+    }
+
+    static IEnumerable<(string, string)> EditCommentaries(JsonObject? changes, IReadOnlyList<CiteEdit> cites, string path)
+    {
+        if (Text(changes?["commentary"]) is { } own) yield return ($"{path}.commentary", own);
+        foreach (var cite in cites)
+            if (Text(cite.Changes["commentary"]) is { } cited) yield return ($"{path}.cites[\"{cite.Index}\"].commentary", cited);
     }
 
     static IEnumerable<(string, string)> ItemCommentaries(IReadOnlyList<JsonObject> items, string path)
@@ -79,7 +93,26 @@ public sealed record CorrelationEntry(string Id, string Verdict)
     static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue(out string? text) ? text : null;
 }
 
-public sealed record FactEdit(int Index, JsonObject Changes);
+/// <summary>Changes to one draft fact by its index as read; null <see cref="Changes"/> removes the fact.</summary>
+public sealed record FactEdit(int Index, JsonObject? Changes)
+{
+    /// <summary>Changes to the fact's cites by their index as read.</summary>
+    public IReadOnlyList<CiteEdit> Cites { get; init; } = [];
+
+    public bool RemovesFact => Changes is null;
+}
+
+/// <summary>Changes to one draft relation by its index as read: its commentary, and its cites'.</summary>
+public sealed record RelationEdit(int Index, JsonObject Changes)
+{
+    public IReadOnlyList<CiteEdit> Cites { get; init; } = [];
+}
+
+/// <summary>Changes to one cite of a fact or relation by its index as read.</summary>
+public sealed record CiteEdit(int Index, JsonObject Changes);
+
+/// <summary>A misread span of the extract, which occurs in it exactly once, and the reading that replaces it.</summary>
+public sealed record ExtractEdit(string Replace, string With);
 
 /// <summary>One element of a list, named by its index as read: replaced by <see cref="Value"/>, or removed when it is null.</summary>
 public sealed record IndexedEdit(int Index, JsonNode? Value);

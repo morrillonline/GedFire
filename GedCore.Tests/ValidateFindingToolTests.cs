@@ -440,6 +440,34 @@ public class ValidateFindingToolTests : IDisposable
         Assert.True(File.Exists(Written));
     }
 
+    const string Consumed = "\"consumed\": [ { \"on\": \"2026-12-17\", \"changeset\": \"a.changes.json\", \"report\": null } ],";
+
+    [Fact]
+    public async Task Write_OfAFindingThatCarriesConsumed_IsRefused()
+    {
+        var result = await new ValidateFindingTool(null, new ToolGate()).HandleAsync(
+            Write(NewFinding(s => s.Replace("\"draft\": {", Consumed + "\n  \"draft\": {"))), CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.Contains("write.finding.consumed is apply_changeset's", ((TextContentBlock)result.Content[0]).Text);
+        Assert.False(File.Exists(Written));
+    }
+
+    [Fact]
+    public async Task Write_OverAConsumedFinding_IsRefusedNamingItsChangeset()
+    {
+        var tool = new ValidateFindingTool(_sessions.Open(Ged), new ToolGate());
+        await tool.HandleAsync(Write(NewFinding()), CancellationToken.None);
+        File.WriteAllText(Written, File.ReadAllText(Written).Replace("\"draft\": {", Consumed + "\n  \"draft\": {"));
+        byte[] before = File.ReadAllBytes(Written);
+
+        var again = await tool.HandleAsync(Write(NewFinding()), CancellationToken.None);
+
+        Assert.True(again.IsError);
+        Assert.Contains("is consumed: changeset a.changes.json", ((TextContentBlock)again.Content[0]).Text);
+        Assert.Equal(before, File.ReadAllBytes(Written));
+    }
+
     [Fact]
     public async Task Write_OfAFindingThatGivesItsOwnId_IsRefused()
     {

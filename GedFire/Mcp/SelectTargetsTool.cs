@@ -264,13 +264,8 @@ public sealed class SelectTargetsTool
             if (seen.Add(xref)) people.Add(person);
         }
 
-        var suppressedCards = new List<SuppressedCard>();
-        var gaps = GapDetector.DetectForPeople(people, suppressedCards, rules);
-        var targets = GapDetector.WithNamedBiographyCards(people, gaps, suppressedCards, rules);
-        var scored = DuplicateAnnotator.Annotate(
-          new DrawResult { Targets = targets, Seed = null, LegendaryDiscards = [], SuppressedCards = suppressedCards },
-            snapshot.MatchIndex, cancellationToken);
-        var carded = targets.Select(t => t.Xref).ToHashSet(StringComparer.Ordinal);
+        var scored = NamedPeopleScorer.Score(people, snapshot.MatchIndex, rules, cancellationToken);
+        var carded = scored.Targets.Select(t => t.Xref).ToHashSet(StringComparer.Ordinal);
         var withoutCards = people.Select(p => p.Xref).Where(x => !carded.Contains(x)).ToList();
 
         return Success(WantedFileWriter.ToJsonForXrefs(withoutCards, scored));

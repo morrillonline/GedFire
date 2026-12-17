@@ -42,6 +42,10 @@ public sealed record ChangesetResult(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? PagesChanged { get; init; }
 
+    /// <summary>The finding files apply_changeset marked consumed; absent when it was given none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? FindingsMarked { get; init; }
+
     /// <summary>This result reporting <paramref name="strip"/> and <paramref name="pages"/>, when there are any.</summary>
     public ChangesetResult WithStrip(GedCore.Apply.QuotationStrip? strip, GedCore.Apply.PageStrip? pages = null)
     {
@@ -80,6 +84,9 @@ public sealed record ChangesetRunDigest(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? PagesChanged { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? FindingsMarked { get; init; }
+
     /// <summary>The digest of <paramref name="result"/> after it was written to its report file.</summary>
     public static ChangesetRunDigest Of(ChangesetResult result, IReadOnlyList<int> items) =>
         new(result.Success, items, result.Errors.Count, result.Log.Count, result.Deltas,
@@ -90,5 +97,6 @@ public sealed record ChangesetRunDigest(
             StrippedCharacters = result.StrippedCharacters,
             PageOnly = result.PageOnly,
             PagesChanged = result.PagesChanged,
+            FindingsMarked = result.FindingsMarked,
         };
 }

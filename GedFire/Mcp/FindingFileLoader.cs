@@ -38,13 +38,14 @@ public static partial class FindingFileLoader
         return Load([.. names.Select(name => FindingFileReader.ReadPath(Path.GetFullPath(name)))]);
     }
 
-    /// <summary>The drafts of finding files already read, under the same rules.</summary>
+    /// <summary>The drafts of finding files already read, under the same rules. A consumed finding is closed, so it is refused.</summary>
     public static LoadedFindings Load(IReadOnlyList<FindingFile> files)
     {
         var loaded = files.Where(f => !(f.IsValid && f.IsUnmatched)).Select(ForDrafting).ToList();
         if (loaded.Count == 0)
             return new LoadedFindings([], [], ["every finding file is ruled unmatched, so there is nothing to draft."]);
-        var errors = loaded.SelectMany(f => f.Errors).ToList();
+        var errors = files.Select(f => f.ConsumedReason).OfType<string>().ToList();
+        errors.AddRange(loaded.SelectMany(f => f.Errors));
         if (errors.Count > 0) return new LoadedFindings([], [], errors);
 
         var cited = StagedFindings.CitedBeside(loaded.Select(f => (f.Name, f.Finding!)));

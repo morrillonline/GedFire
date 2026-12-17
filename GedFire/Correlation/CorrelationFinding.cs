@@ -26,7 +26,8 @@ public sealed record CorrelationFinding(string Id, DraftFinding Draft, RecordDes
     /// <summary>The finding read from its file; null with the reason when it cannot be drafted for.</summary>
     public static CorrelationFinding? From(FindingFile file, out string? reason)
     {
-        reason = file.Verdict is { } verdict ? $"already correlated (verdict {verdict})"
+        reason = file.IsConsumed ? $"consumed: changeset {file.Consumed[0].Changeset} wrote its claims to the tree on {file.Consumed[0].On}"
+            : file.Verdict is { } verdict ? $"already correlated (verdict {verdict})"
             : file.Draft is null ? "has no draft"
             : file.IsDeadEnd ? "is a dead end, a search that found nothing, which is never correlated"
             : null;

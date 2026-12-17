@@ -24,8 +24,8 @@ public sealed class ValidateFindingTool
 
     public const string Description =
         "Check findings the way draft_changeset takes them, without drafting: finding files by findingPaths " +
-        "(the finding-file schema: draft, argument, verdict, draftGaps, record and the caller's meta; any other top-level key, or " +
-        "a draft.id that differs from the file name, is refused), or draft entries by findings or inputPath. Per finding " +
+        "(the finding-file schema: draft, argument, verdict, draftGaps, record, consumed and the caller's meta; any other top-level key, or " +
+        "a draft.id that differs from the file name, is refused; consumed must be an array of {on, changeset, report}, which only apply_changeset writes), or draft entries by findings or inputPath. Per finding " +
         "it returns valid and errors (by field path), readyToDraft, draftGaps, and bindings: each xref the draft or a " +
         "record person names, with exists, name and lifespan for a document record or declared for a @New...@ " +
         "placeholder. Every rule the finding alone decides is checked with or without a document, and even while " +
@@ -49,7 +49,7 @@ public sealed class ValidateFindingTool
         "unless given write: {folder, site, recordKey, finding}, which writes one new finding file. finding is a finding file " +
         "without draft.id; its id is \"F-\" and the first 12 hex digits of sha1(site + \"|\" + recordKey), and it is checked as " +
         "findingPaths would check <folder>/<id>.json, then written there only when valid (open draftGaps do not stop it). " +
-        "An existing file of that id refuses the call. meta is written exactly as given. The result gives the finding's id " +
+        "An existing file of that id refuses the call, and a finding that carries consumed is refused: only apply_changeset writes it. meta is written exactly as given. The result gives the finding's id " +
         "and the path written. A dead end (draft.purpose \"dead-end\") records a search that found nothing: its draft holds " +
         "exactly id, purpose, target (xref, card), source (name, class, information, locator, accessed), extract (the results " +
         "page's own words) and search {query, filters, hits, coverage {place, from, to}, spellings}; facts, relations, people, " +
@@ -231,7 +231,10 @@ public sealed class ValidateFindingTool
     // The bytes checked are the bytes written, read as findingPaths reads the file they become.
     CallToolResult WriteNew(FindingWriteRequest request, GedModel? model, bool requireDraft)
     {
-        if (File.Exists(request.Path)) return CallToolResults.Error(request.AlreadyWritten);
+        if (File.Exists(request.Path))
+            return CallToolResults.Error(FindingFileReader.ReadPath(request.Path).ConsumedReason is { } consumed
+                ? $"{request.AlreadyWritten} {consumed}"
+                : request.AlreadyWritten);
         byte[] bytes = request.Serialize();
         var batch = FindingBatch.Of([FindingFileReader.Read(new MemoryStream(bytes), request.Path)]);
         var validation = Validator(model, requireDraft, batch.Records).Validate(batch.Files[0], batch.Citable);

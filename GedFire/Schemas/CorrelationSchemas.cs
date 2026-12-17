@@ -62,13 +62,28 @@ public static class CorrelationSchemas
                 "ref": { "type": ["string", "null"], "pattern": "^@[^@]+@$" }
               }
             },
-            "extract": { "type": "string", "minLength": 1, "description": "The extract with text added. It must hold every part of the extract the finding holds, the runs between ellipses (…), word for word, so a correction never drops evidence." },
+            "extract": { "type": "string", "minLength": 1, "description": "The extract with text added. It must hold every part of the extract the finding holds, the runs between ellipses (…), word for word, so a correction never drops evidence. Applied after extractEdits." },
+            "extractEdits": {
+              "type": "array",
+              "minItems": 1,
+              "description": "Misread or unread spans of the extract (such as \"[?] dwelling\") replaced by the image's reading, in order. Each replace must occur in the extract exactly once. Needs reason; correlate_finding returns the extract before and after with it.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "replace": { "type": "string", "minLength": 1, "description": "The text the extract holds, occurring in it exactly once." },
+                  "with": { "type": "string", "description": "The reading that replaces it." }
+                },
+                "required": ["replace", "with"]
+              }
+            },
             "search": { "description": "The search that found the finding's record, in the finding's own shape (hits at least 1): it sets draft.search, replacing any the finding holds. Needs reason. Refused, like any entry, for a dead end, whose id comes from its search." },
             "factEdits": {
               "type": "object",
-              "description": "Changes to draft.facts, keyed by each fact's index as read; null removes the field.",
+              "description": "Changes to draft.facts, keyed by each fact's index as read; null removes a field, and null in place of the changes removes the fact (not with drop on a finding already correlated). cites sets the commentary of the fact's cites by their index.",
               "propertyNames": { "pattern": "^(0|[1-9][0-9]*)$" },
               "additionalProperties": {
+                "anyOf": [{ "type": "null" }, {
                 "type": "object",
                 "minProperties": 1,
                 "additionalProperties": false,
@@ -85,7 +100,23 @@ public static class CorrelationSchemas
                   "date": { "type": ["string", "null"], "minLength": 1 },
                   "place": { "type": ["string", "null"], "minLength": 1 },
                   "value": { "type": ["string", "null"], "minLength": 1 },
-                  "record": { "type": "string", "pattern": "^@[^@]+@$" }
+                  "record": { "type": "string", "pattern": "^@[^@]+@$" },
+                  "cites": { "$comment": "cite edits" }
+                }
+                }]
+              }
+            },
+            "relationEdits": {
+              "type": "object",
+              "description": "Changes to draft.relations, keyed by each relation's index as read: its commentary (null removes it), and cites, the commentary of its cites by their index.",
+              "propertyNames": { "pattern": "^(0|[1-9][0-9]*)$" },
+              "additionalProperties": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": false,
+                "properties": {
+                  "commentary": { "type": ["string", "null"], "minLength": 1, "pattern": "^[^\\r\\n]*$" },
+                  "cites": { "$comment": "cite edits" }
                 }
               }
             },
@@ -120,8 +151,23 @@ public static class CorrelationSchemas
               "then": { "propertyNames": { "enum": ["id", "draft", "todos", "verdict", "reason"] } }
             },
             { "not": { "required": ["argument", "argumentEdits"] } },
-            { "dependentRequired": { "search": ["reason"] } }
+            { "dependentRequired": { "search": ["reason"], "extractEdits": ["reason"] } }
           ]
+        }
+        """;
+
+    // The commentary of a fact's or relation's cites, by their index as read.
+    const string CiteEditsJson = """
+        {
+          "type": "object",
+          "description": "The item's cites by their index as read: commentary sets the cite's commentary, null removes it.",
+          "propertyNames": { "pattern": "^(0|[1-9][0-9]*)$" },
+          "additionalProperties": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": false,
+            "properties": { "commentary": { "type": ["string", "null"], "minLength": 1, "pattern": "^[^\\r\\n]*$" } }
+          }
         }
         """;
 
@@ -139,6 +185,8 @@ public static class CorrelationSchemas
         search["properties"]!["hits"]!["minimum"] = 1;
         properties["search"] = search;
         entry["allOf"]![0]!["else"]!["properties"]!["argument"] = JsonNode.Parse(FindingSchemas.ArgumentJson);
+        properties["factEdits"]!["additionalProperties"]!["anyOf"]![1]!["properties"]!["cites"] = JsonNode.Parse(CiteEditsJson);
+        properties["relationEdits"]!["additionalProperties"]!["properties"]!["cites"] = JsonNode.Parse(CiteEditsJson);
         var edits = properties["argumentEdits"]!["properties"]!;
         foreach (var (list, added) in new[] { ("anchors", "addAnchors"), ("exclusions", "addExclusions") })
         {
