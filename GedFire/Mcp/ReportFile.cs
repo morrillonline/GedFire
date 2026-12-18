@@ -21,11 +21,11 @@ public static class ReportFile
 
     /// <summary>
     /// True with <paramref name="request"/> null when no report was asked for; false with an error naming the
-    /// argument when a value cannot be read, the path is the GEDCOM at <paramref name="gedcomPath"/>, or the path
-    /// cannot be used or already exists and overwrite is not true.
+    /// argument when a value cannot be read, the path is not a .json file <paramref name="paths"/> lets a tool write,
+    /// or the path cannot be used or already exists and overwrite is not true.
     /// </summary>
     public static bool TryRead(
-        JsonElement reportPath, JsonElement overwrite, JsonElement verbose, string gedcomPath,
+        JsonElement reportPath, JsonElement overwrite, JsonElement verbose, ToolPaths paths,
         out ReportRequest? request, out string? error, string field = "reportPath")
     {
         request = null;
@@ -33,18 +33,7 @@ public static class ReportFile
         if (!ToolArguments.TryReadOptionalBool(overwrite, "overwrite", out bool replace, out error)) return false;
         if (!ToolArguments.TryReadOptionalBool(verbose, "verbose", out bool full, out error)) return false;
         if (path is null) return true;
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            error = $"{field} must not be blank.";
-            return false;
-        }
-
-        string fullPath = Path.GetFullPath(path.Trim());
-        if (GedcomOverwriteGuard.Refusal(fullPath, field, gedcomPath) is { } refusal)
-        {
-            error = refusal;
-            return false;
-        }
+        if (!paths.TryWrite(path, field, out string fullPath, out error)) return false;
         if (!Directory.Exists(Path.GetDirectoryName(fullPath)))
         {
             error = $"{field} {fullPath}: its folder does not exist.";

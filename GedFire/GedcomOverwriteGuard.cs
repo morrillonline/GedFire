@@ -9,7 +9,8 @@ public static class GedcomOverwriteGuard
             ? $"{option} {Path.GetFullPath(outputPath)} is the GEDCOM file itself and would be overwritten; choose another file."
             : null;
 
+    // Both paths are canonicalized first, so a link, a short name or another spelling of the GEDCOM is still refused.
     // Case is ignored on every platform: a wrongly refused path costs a rename, a wrongly allowed one costs the GEDCOM.
     static bool IsSameFile(string path, string other) =>
-        string.Equals(Path.GetFullPath(path), Path.GetFullPath(other), StringComparison.OrdinalIgnoreCase);
+        string.Equals(CanonicalPath.Of(path), CanonicalPath.Of(other), StringComparison.OrdinalIgnoreCase);
 }

@@ -22,6 +22,8 @@ public sealed class ApplyChangesetTool
 {
     public const string ToolName = "apply_changeset";
 
+    public const string Title = "Apply Changeset";
+
     public const string Description =
         "Apply a proposal changeset to this server's bound GEDCOM document: validate every selected op, apply " +
         "it to an in-memory copy, verify the result (byte-stable round-trip, pointer resolution, record-count " +
@@ -68,6 +70,7 @@ public sealed class ApplyChangesetTool
             """));
 
     readonly string _absoluteGedcomPath;
+    readonly ToolPaths _paths;
     readonly ToolGate _gate;
     readonly bool _readOnly;
     readonly ChangesetPolicy? _policy;
@@ -79,14 +82,16 @@ public sealed class ApplyChangesetTool
         _policy = policy;
         if (string.IsNullOrEmpty(absoluteGedcomPath)) throw new ArgumentException("Path must not be empty.", nameof(absoluteGedcomPath));
         _absoluteGedcomPath = absoluteGedcomPath;
+        _paths = new ToolPaths(absoluteGedcomPath);
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
         _readOnly = readOnly;
         _clock = clock ?? TimeProvider.System;
     }
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.Writes);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.Writes)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     // The delegate McpServerTool.Create binds arguments to and invokes.
     Task<CallToolResult> InvokeAsync(
@@ -143,7 +148,7 @@ public sealed class ApplyChangesetTool
         if (arguments.FindingPaths.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null)
             || arguments.ReportPath.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
             return CallToolResults.Error("with plan, give each entry its own reportPath and findingPaths.");
-        if (!ChangesetPlan.TryRead(arguments.Plan, arguments.Overwrite, arguments.Verbose, _absoluteGedcomPath, out var plan, out string? error))
+        if (!ChangesetPlan.TryRead(arguments.Plan, arguments.Overwrite, arguments.Verbose, _paths, out var plan, out string? error))
             return CallToolResults.Error(error!);
         return plan!.Apply(_absoluteGedcomPath, _policy, Today(), cancellationToken);
     }
@@ -152,25 +157,28 @@ public sealed class ApplyChangesetTool
     {
         if (arguments.ChangesetPath is not { } changesetPath || arguments.Items is not { } items)
             return CallToolResults.Error("changesetPath and items are both required, unless plan is given.");
-        if (!ReportFile.TryRead(arguments.ReportPath, arguments.Overwrite, arguments.Verbose, _absoluteGedcomPath, out var report, out string? error))
+        if (!_paths.TryRead(changesetPath, "changesetPath", out string fullChangeset, out string? error))
             return CallToolResults.Error(error!);
-        if (!TryReadFindings(arguments, changesetPath, out var findings, out error))
+        if (!ReportFile.TryRead(arguments.ReportPath, arguments.Overwrite, arguments.Verbose, _paths, out var report, out error))
+            return CallToolResults.Error(error!);
+        if (!TryReadFindings(arguments, changesetPath, fullChangeset, out var findings, out error))
             return CallToolResults.Error(error!);
 
         return ChangesetToolSupport.Execute(
-            _absoluteGedcomPath, changesetPath, items, dryRun: false, cancellationToken, _policy, report: report,
+            _absoluteGedcomPath, fullChangeset, items, dryRun: false, cancellationToken, _policy, report: report,
             applied: findings is null ? null : result => findings.MarkAfter(result, Today()));
     }
 
     // The finding files are checked against the changeset's findings table before anything is applied.
-    static bool TryReadFindings(ApplyChangesetArguments arguments, string changesetPath, out ConsumedFindings? findings, out string? error)
+    bool TryReadFindings(
+        ApplyChangesetArguments arguments, string changesetPath, string fullChangeset, out ConsumedFindings? findings, out string? error)
     {
         findings = null;
         error = null;
         if (arguments.FindingPaths.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return true;
-        if (!ChangesetFile.TryRead(changesetPath, out var file, out error)) return false;
+        if (!ChangesetFile.TryRead(fullChangeset, out var file, out error)) return false;
         string? reportPath = arguments.ReportPath.ValueKind == JsonValueKind.String ? arguments.ReportPath.GetString() : null;
-        return ConsumedFindings.TryRead(arguments.FindingPaths, "findingPaths", changesetPath, file!.Json, reportPath, out findings, out error);
+        return ConsumedFindings.TryRead(arguments.FindingPaths, "findingPaths", _paths, changesetPath, file!.Json, reportPath, out findings, out error);
     }
 
     DateOnly Today() => DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);

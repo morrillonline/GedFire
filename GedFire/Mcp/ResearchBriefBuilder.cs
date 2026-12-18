@@ -23,17 +23,17 @@ public sealed class ResearchBriefBuilder
     public ResearchBriefBuilder(string mediaDirectory) => _mapper = new RecordMapper(mediaDirectory);
 
     /// <summary>
-    /// The brief of <paramref name="person"/>. Their gaps are held to <paramref name="scope"/> when given; with
-    /// <paramref name="household"/>, each relative in kin is priced as select_targets prices them, within the same scope;
+    /// The brief of <paramref name="person"/>. Their gaps are dealt by <paramref name="rules"/> (its study scope, for one); with
+    /// <paramref name="household"/>, each relative in kin is priced as select_targets prices them, by the same rules;
     /// with <paramref name="walk"/>, the ancestors or descendants it reaches are listed by generation.
     /// </summary>
     public ResearchBrief Build(
         DocumentSnapshot snapshot, GedIndividual person, string? cardType,
         IReadOnlyList<GedDiagnostic> documentFindings, CancellationToken cancellationToken = default,
-        ICardScope? scope = null, bool household = false, GenerationWalkRequest? walk = null)
+        GapRules? rules = null, bool household = false, GenerationWalkRequest? walk = null)
     {
         var duplicates = Duplicates(snapshot.MatchIndex, person.Xref, cancellationToken);
-        var rules = GapRules.Default with { Scope = scope };
+        rules ??= GapRules.Default;
         var suppressedCards = new List<SuppressedCard>();
         var gaps = GapDetector.WithNamedBiographyCards([person], GapDetector.DetectForPeople([person], suppressedCards, rules), suppressedCards, rules);
         var members = household ? HouseholdPricer.Price(person, snapshot.MatchIndex, rules, cancellationToken) : null;

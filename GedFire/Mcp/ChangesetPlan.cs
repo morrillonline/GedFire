@@ -46,7 +46,7 @@ sealed class ChangesetPlan
 
     /// <summary>Reads every entry before anything is applied: each changeset, its items, its report path and its finding files must hold.</summary>
     public static bool TryRead(
-        JsonElement plan, JsonElement overwrite, JsonElement verbose, string gedcomPath, out ChangesetPlan? read, out string? error)
+        JsonElement plan, JsonElement overwrite, JsonElement verbose, ToolPaths paths, out ChangesetPlan? read, out string? error)
     {
         read = null;
         if (plan.ValueKind != JsonValueKind.Array || plan.GetArrayLength() == 0)
@@ -58,7 +58,7 @@ sealed class ChangesetPlan
         var entries = new List<Entry>();
         foreach (var (element, index) in plan.EnumerateArray().Select((e, i) => (e, i)))
         {
-            if (!TryReadEntry(element, index, overwrite, verbose, gedcomPath, out var entry, out error)) return false;
+            if (!TryReadEntry(element, index, overwrite, verbose, paths, out var entry, out error)) return false;
             entries.Add(entry!);
         }
         if (entries.Where(e => e.Report is not null).GroupBy(e => e.Report!.FullPath, StringComparer.OrdinalIgnoreCase)
@@ -75,7 +75,7 @@ sealed class ChangesetPlan
     static readonly string[] Fields = ["changesetPath", "items", "reportPath", "findingPaths"];
 
     static bool TryReadEntry(
-        JsonElement element, int index, JsonElement overwrite, JsonElement verbose, string gedcomPath, out Entry? entry, out string? error)
+        JsonElement element, int index, JsonElement overwrite, JsonElement verbose, ToolPaths paths, out Entry? entry, out string? error)
     {
         entry = null;
         string at = $"plan[{index}]";
@@ -85,15 +85,16 @@ sealed class ChangesetPlan
             error = $"{at} must be an object with changesetPath and items strings, and optional reportPath and findingPaths.";
             return false;
         }
-        if (!ChangesetRequest.TryRead(path, items, out var request, out string? loadError))
+        if (!paths.TryRead(path, $"{at}.changesetPath", out string fullPath, out error)) return false;
+        if (!ChangesetRequest.TryRead(fullPath, items, out var request, out string? loadError))
         {
             error = $"{at}: {loadError}";
             return false;
         }
         var reportPath = element.TryGetProperty("reportPath", out var given) ? given : default;
-        if (!ReportFile.TryRead(reportPath, overwrite, verbose, gedcomPath, out var report, out error, $"{at}.reportPath")) return false;
+        if (!ReportFile.TryRead(reportPath, overwrite, verbose, paths, out var report, out error, $"{at}.reportPath")) return false;
         var findingPaths = element.TryGetProperty("findingPaths", out var named) ? named : default;
-        if (!ConsumedFindings.TryRead(findingPaths, $"{at}.findingPaths", path, request!.Json, Text(element, "reportPath"), out var findings, out error))
+        if (!ConsumedFindings.TryRead(findingPaths, $"{at}.findingPaths", paths, path, request!.Json, Text(element, "reportPath"), out var findings, out error))
             return false;
         entry = new Entry(index, path, items, request, report, findings);
         return true;

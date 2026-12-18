@@ -19,11 +19,11 @@ namespace GedFire.Mcp;
 sealed record DraftCheckRequest(IReadOnlyList<PointsCard>? Cards, ICardScope? Scope)
 {
     /// <summary>True with <paramref name="request"/> null when no check was asked for; false with an error naming the argument.</summary>
-    public static bool TryRead(DraftChangesetArguments arguments, out DraftCheckRequest? request, out string? error)
+    public static bool TryRead(DraftChangesetArguments arguments, ToolPaths paths, out DraftCheckRequest? request, out string? error)
     {
         request = null;
         if (!ToolArguments.TryReadOptionalBool(arguments.Check, "check", out bool check, out error)) return false;
-        if (!ArgumentFile.TryResolve(arguments.Cards, "cards", arguments.CardsPath, "cardsPath", out var cards, out error)) return false;
+        if (!ArgumentFile.TryResolve(arguments.Cards, "cards", arguments.CardsPath, "cardsPath", paths, out var cards, out error)) return false;
         if (!PointsCardReader.TryRead(cards, out var cardList, out error)) return false;
         if (!StudyScopeArgument.TryRead(arguments.StudySurnames, out var scope, out error)) return false;
 

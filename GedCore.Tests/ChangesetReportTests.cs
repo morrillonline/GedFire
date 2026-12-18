@@ -15,7 +15,9 @@ namespace GedCore.Tests;
 public class ChangesetReportTests : IDisposable
 {
     readonly TempDocumentSessions _sessions = new();
-    readonly string _dir = Directory.CreateTempSubdirectory("gedfire-report-tests-").FullName;
+    readonly string _dir;
+
+    public ChangesetReportTests() => _dir = _sessions.NewFolder();
 
     public void Dispose()
     {
@@ -581,5 +583,18 @@ public class ChangesetReportTests : IDisposable
         Assert.True(Structured(validated).GetProperty("success").GetBoolean());
         Assert.False(Structured(applied).GetProperty("success").GetBoolean());
         Assert.Equal(before, File.ReadAllBytes(ged));
+    }
+
+    [Fact]
+    public async Task Validate_AReportPathOutsideTheGedcomsFolder_IsRefusedNamingTheField()
+    {
+        var tool = new ValidateChangesetTool(WriteGed(), new ToolGate());
+        string outside = Path.Combine(Path.GetTempPath(), "gedfire-elsewhere", "report.json");
+
+        var result = await tool.HandleAsync(new ValidateChangesetArguments(WriteChangeset(), "all", ReportPath: Json(outside)), CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.StartsWith("reportPath", Text(result));
+        Assert.Contains("is outside", Text(result));
     }
 }

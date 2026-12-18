@@ -17,6 +17,8 @@ public sealed class DescribeChangesetOpsTool
 {
     public const string ToolName = "describe_changeset_ops";
 
+    public const string Title = "Describe Changeset Operations";
+
     public const string Description =
         "Return the changeset contract that validate_changeset and apply_changeset both consume and draft_changeset " +
         "writes: the envelope (proposal/newSources/items/findings), every structure an op or the " +
@@ -110,9 +112,10 @@ public sealed class DescribeChangesetOpsTool
     public DescribeChangesetOpsTool(ToolGate gate) =>
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     // The delegate McpServerTool.Create binds arguments to and invokes.
     // There are no business parameters -- only the SDK-injected CancellationToken.

@@ -103,9 +103,7 @@ internal sealed class MediaRenderer(MediaOptions media)
         }
 
         string relative = MediaPaths.UnescapeFilePath(filePath);
-        string mediaRoot = Path.GetFullPath(media.MediaDir);
-        string full = Path.GetFullPath(Path.Combine(mediaRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
-        if (full != mediaRoot && !full.StartsWith(mediaRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        if (MediaPaths.ResolveWithin(media.MediaDir, filePath) is not { } full)
         {
             _warnings.Add($"media path escapes --media-dir, skipped for {objeXref}: {filePath}");
             return null;

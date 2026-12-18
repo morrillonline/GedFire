@@ -730,6 +730,96 @@ public class SelectTargetsToolTests : IDisposable
         Assert.Contains("give studySurnames or scopeXrefs, not both", ErrorText(result));
     }
 
+    [Theory]
+    [InlineData("""{"people":5,"surnames":["Ashworth"],"belowQuay":3}""", "belowQuay needs xrefs")]
+    [InlineData("""{"xrefs":["@I1@"],"belowQuay":4}""", "belowQuay must be an integer between 1 and 3")]
+    [InlineData("""{"xrefs":["@I1@"],"belowQuay":"3"}""", "belowQuay must be an integer between 1 and 3")]
+    public async Task BelowQuay_IsRefusedWithoutXrefsOrOutOfRange(string arguments, string expected)
+    {
+        var json = JsonDocument.Parse(arguments).RootElement;
+        JsonElement Field(string name) => json.TryGetProperty(name, out var value) ? value.Clone() : default;
+
+        var result = await Tool().HandleAsync(new SelectTargetsArguments
+        {
+            People = Field("people"), Surnames = Field("surnames"), Xrefs = Field("xrefs"), BelowQuay = Field("belowQuay"),
+        }, CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.Contains(expected, ErrorText(result));
+    }
+
+    // Births the owner stated exactly, at QUAY 1; each person has an exact burial cited at QUAY 3, and no family.
+    const string OwnerStatedLine = """
+        0 HEAD
+        1 GEDC
+        2 VERS 5.5.1
+        0 @I1@ INDI
+        1 NAME Ruth /Ashby/
+        1 SEX F
+        1 BIRT
+        2 DATE 2 FEB 1800
+        2 PLAC Salem, Massachusetts
+        2 SOUR @S1@
+        3 QUAY 1
+        1 BURI
+        2 DATE 9 SEP 1870
+        2 PLAC Salem, Massachusetts
+        2 SOUR @S2@
+        3 QUAY 3
+        0 @I2@ INDI
+        1 NAME John /Ashby/
+        1 SEX M
+        1 BIRT
+        2 DATE 3 MAR 1770
+        2 PLAC Salem, Massachusetts
+        2 SOUR @S1@
+        3 QUAY 1
+        1 BURI
+        2 DATE 4 APR 1840
+        2 PLAC Salem, Massachusetts
+        2 SOUR @S2@
+        3 QUAY 3
+        0 @I3@ INDI
+        1 NAME Eli /Pike/
+        1 SEX M
+        1 BIRT
+        2 DATE 5 MAY 1772
+        2 PLAC Salem, Massachusetts
+        2 SOUR @S1@
+        3 QUAY 1
+        1 BURI
+        2 DATE 6 JUN 1841
+        2 PLAC Salem, Massachusetts
+        2 SOUR @S2@
+        3 QUAY 3
+        0 @S1@ SOUR
+        1 TITL Statement of the tree's owner
+        0 @S2@ SOUR
+        1 TITL Salem burial register
+        0 TRLR
+        """;
+
+    [Fact]
+    public async Task BelowQuay_DealsEachScopedOwnerStatedBirthAnEnrichPersonCard_AndNoOneOutsideTheScope()
+    {
+        var tool = new SelectTargetsTool(_sessions.Open(OwnerStatedLine), new ToolGate());
+        async Task<List<(string Xref, string Fact)>> ListedFacts(string? belowQuay)
+        {
+            var result = await tool.HandleAsync(new SelectTargetsArguments
+            {
+                Xrefs = Json("[\"@I1@\",\"@I2@\",\"@I3@\"]"), ScopeXrefs = Json("[\"@I1@\",\"@I2@\"]"),
+                BelowQuay = belowQuay is null ? default : Json(belowQuay),
+            }, CancellationToken.None);
+            return [.. result.StructuredContent!.Value.GetProperty("targets").EnumerateArray()
+                .Where(t => t.GetProperty("cardType").GetString() == "Enrich person")
+                .SelectMany(t => t.GetProperty("enrichments").EnumerateArray()
+                    .Select(e => (t.GetProperty("xref").GetString()!, e.GetProperty("fact").GetString()!)))];
+        }
+
+        Assert.Empty(await ListedFacts(null));
+        Assert.Equal([("@I1@", "Birth"), ("@I2@", "Birth")], await ListedFacts("3"));
+    }
+
     [Fact]
     public void Constructor_RejectsNullDependencies()
     {

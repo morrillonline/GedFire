@@ -55,6 +55,8 @@ public sealed class CreateOrUpdateMediaOp : ChangeOp
         {
             if (string.IsNullOrWhiteSpace(file.Path))
                 errors.Add($"{Context}: file path required");
+            else if (!MediaPaths.IsAbsoluteUrl(file.Path) && !MediaPaths.IsContainedRelative(file.Path))
+                errors.Add($"{Context}: file path '{file.Path}' must be a relative path inside the media folder, or an http(s) URL");
             else if (!MediaTypePattern.IsMatch(file.MediaType))
                 errors.Add($"{Context}: mediaType '{file.MediaType}' must be 'type/subtype'");
         }

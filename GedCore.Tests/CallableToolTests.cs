@@ -6,7 +6,7 @@ namespace GedCore.Tests;
 public class CallableToolTests
 {
     static CallableTool Tool(Delegate handler) => Assert.IsType<CallableTool>(new ToolDefinition(
-        "test", "Synthetic test tool.", "{\"type\":\"object\",\"properties\":{}}", "{}", ToolBehavior.ReadOnlyIdempotent)
+        "test", "Test", "Synthetic test tool.", "{\"type\":\"object\",\"properties\":{}}", "{}", ToolBehavior.ReadOnlyIdempotent)
         .CreateTool(handler));
 
     [Fact]

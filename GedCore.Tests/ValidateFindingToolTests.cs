@@ -1,4 +1,5 @@
 using System.Text.Json;
+using GedFire;
 using GedFire.Mcp;
 using ModelContextProtocol.Protocol;
 
@@ -7,7 +8,9 @@ namespace GedCore.Tests;
 public class ValidateFindingToolTests : IDisposable
 {
     readonly TempDocumentSessions _sessions = new();
-    readonly string _dir = Directory.CreateTempSubdirectory("gedfire-validate-finding-tests-").FullName;
+    readonly string _dir;
+
+    public ValidateFindingToolTests() => _dir = _sessions.NewFolder();
 
     public void Dispose()
     {
@@ -80,7 +83,7 @@ public class ValidateFindingToolTests : IDisposable
     [Fact]
     public async Task WithoutADocument_TheShapeAloneIsChecked()
     {
-        var result = Structured(await new ValidateFindingTool(null, new ToolGate()).HandleAsync(Paths(false, WriteFixture("F-104.json")), CancellationToken.None));
+        var result = Structured(await new ValidateFindingTool(null, new ToolGate(), paths: ToolPaths.Within(_dir)).HandleAsync(Paths(false, WriteFixture("F-104.json")), CancellationToken.None));
 
         Assert.True(result.GetProperty("success").GetBoolean());
         Assert.False(result.GetProperty("documentChecked").GetBoolean());
@@ -121,7 +124,7 @@ public class ValidateFindingToolTests : IDisposable
     {
         WriteFixture("F-105.json");
 
-        var result = Structured(await new ValidateFindingTool(null, new ToolGate()).HandleAsync(Paths(true, WriteFixture("F-106.json")), CancellationToken.None));
+        var result = Structured(await new ValidateFindingTool(null, new ToolGate(), paths: ToolPaths.Within(_dir)).HandleAsync(Paths(true, WriteFixture("F-106.json")), CancellationToken.None));
 
         Assert.True(result.GetProperty("success").GetBoolean(), result.ToString());
     }
@@ -213,7 +216,7 @@ public class ValidateFindingToolTests : IDisposable
 
         var notReady = Structured(await new ValidateFindingTool(_sessions.Open(Ged), new ToolGate()).HandleAsync(Paths(false, path), CancellationToken.None));
         File.WriteAllText(path, LaterRecordBirth);
-        var noDocument = Structured(await new ValidateFindingTool(null, new ToolGate()).HandleAsync(Paths(false, path), CancellationToken.None));
+        var noDocument = Structured(await new ValidateFindingTool(null, new ToolGate(), paths: ToolPaths.Within(_dir)).HandleAsync(Paths(false, path), CancellationToken.None));
 
         Assert.False(notReady.GetProperty("findings")[0].GetProperty("readyToDraft").GetBoolean());
         Assert.Empty(notReady.GetProperty("findings")[0].GetProperty("warnings").EnumerateArray());
@@ -350,7 +353,7 @@ public class ValidateFindingToolTests : IDisposable
     [Fact]
     public async Task FindingPathsWithFindings_IsRefused()
     {
-        var result = await new ValidateFindingTool(null, new ToolGate()).HandleAsync(
+        var result = await new ValidateFindingTool(null, new ToolGate(), paths: ToolPaths.Within(_dir)).HandleAsync(
             new ValidateFindingArguments(Arg("[\"a.json\"]"), Arg("[{}]"), default, default), CancellationToken.None);
 
         Assert.True(result.IsError);
@@ -359,7 +362,7 @@ public class ValidateFindingToolTests : IDisposable
     [Fact]
     public async Task NoFindings_IsRefused()
     {
-        var result = await new ValidateFindingTool(null, new ToolGate()).HandleAsync(
+        var result = await new ValidateFindingTool(null, new ToolGate(), paths: ToolPaths.Within(_dir)).HandleAsync(
             new ValidateFindingArguments(default, default, default, default), CancellationToken.None);
 
         Assert.True(result.IsError);
@@ -445,7 +448,7 @@ public class ValidateFindingToolTests : IDisposable
     [Fact]
     public async Task Write_OfAFindingThatCarriesConsumed_IsRefused()
     {
-        var result = await new ValidateFindingTool(null, new ToolGate()).HandleAsync(
+        var result = await new ValidateFindingTool(null, new ToolGate(), paths: ToolPaths.Within(_dir)).HandleAsync(
             Write(NewFinding(s => s.Replace("\"draft\": {", Consumed + "\n  \"draft\": {"))), CancellationToken.None);
 
         Assert.True(result.IsError);
@@ -471,7 +474,7 @@ public class ValidateFindingToolTests : IDisposable
     [Fact]
     public async Task Write_OfAFindingThatGivesItsOwnId_IsRefused()
     {
-        var result = await new ValidateFindingTool(null, new ToolGate()).HandleAsync(
+        var result = await new ValidateFindingTool(null, new ToolGate(), paths: ToolPaths.Within(_dir)).HandleAsync(
             Write(FindingFixtures.Read("F-100.json")), CancellationToken.None);
 
         Assert.True(result.IsError);
@@ -522,10 +525,25 @@ public class ValidateFindingToolTests : IDisposable
     [Fact]
     public async Task Write_OfADeadEndGivenARecordKey_IsRefused()
     {
-        var result = await new ValidateFindingTool(null, new ToolGate()).HandleAsync(
+        var result = await new ValidateFindingTool(null, new ToolGate(), paths: ToolPaths.Within(_dir)).HandleAsync(
             WriteDeadEnd(DeadEndFixture.File(id: null), recordKey: "burials/12"), CancellationToken.None);
 
         Assert.True(result.IsError);
         Assert.Empty(Directory.EnumerateFiles(_dir));
+    }
+
+    [Fact]
+    public async Task Write_IntoAFolderOutsideTheGedcomsFolder_IsRefusedNamingTheField()
+    {
+        string outside = Path.GetTempPath();
+        var arguments = new ValidateFindingArguments(default, default, default, default, Arg($$"""
+            { "folder": {{JsonSerializer.Serialize(outside)}}, "site": "fictional-archive", "recordKey": "burials/12", "finding": {{NewFinding()}} }
+            """));
+
+        var result = await new ValidateFindingTool(_sessions.Open(Ged), new ToolGate()).HandleAsync(arguments, CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.StartsWith("write.folder", ((TextContentBlock)result.Content[0]).Text);
+        Assert.Contains("is outside", ((TextContentBlock)result.Content[0]).Text);
     }
 }

@@ -21,6 +21,8 @@ public sealed class DraftCorrelationTool
 {
     public const string ToolName = "draft_correlation";
 
+    public const string Title = "Draft Correlation";
+
     public static readonly string Description =
         "Draft the correlation of finding files from match_record, before the agent decides identity. For each finding in " +
         "findingPaths, match_record is run on its record and the result is turned into a draft entry of the correlation edit " +
@@ -129,20 +131,23 @@ public sealed class DraftCorrelationTool
         """;
 
     readonly DocumentSession _session;
+    readonly ToolPaths _paths;
     readonly ToolGate _gate;
     readonly RecordMatcher _matcher;
 
     public DraftCorrelationTool(DocumentSession session, ToolGate gate, NicknameDirectory nicknames)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
+        _paths = new ToolPaths(session.DocumentPath);
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
         ArgumentNullException.ThrowIfNull(nicknames);
         _matcher = new RecordMatcher(nicknames);
     }
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.CreatesFiles);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.CreatesFiles)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     Task<CallToolResult> InvokeAsync(
         JsonElement? findingPaths = null, JsonElement? contextFindingPaths = null, JsonElement? studySurnames = null,
@@ -198,19 +203,21 @@ public sealed class DraftCorrelationTool
         if (!ToolArguments.TryReadOptionalInt(arguments.SurveyYears, "surveyYears", 0, 200, -1, out int years, out error)) return false;
         if (!ToolArguments.TryReadOptionalInt(arguments.MaxCandidates, "maxCandidates", 1, RecordMatchView.MaxCandidatesLimit,
                 RecordMatchView.MaxCandidatesLimit, out int max, out error)) return false;
-        if (!ReportFile.TryRead(arguments.OutPath, arguments.Overwrite, default, _session.DocumentPath, out var output, out error, "outPath")) return false;
+        if (!ReportFile.TryRead(arguments.OutPath, arguments.Overwrite, default, _paths, out var output, out error, "outPath")) return false;
         if (output is null)
         {
             error = "outPath is required: where to write the correlation edit.";
             return false;
         }
+        if (!_paths.TryReadAll(paths, "findingPaths", out var fullPaths, out error)) return false;
+        if (!_paths.TryReadAll(context, "contextFindingPaths", out var fullContext, out error)) return false;
 
         var options = new CorrelationDraftOptions(surnames.Count > 0 ? new StudySurnames(surnames) : null, years >= 0 ? years : null);
-        request = new Request(FullPaths(paths), FullPaths(context), max, options, output);
+        request = new Request(Distinct(fullPaths), Distinct(fullContext), max, options, output);
         return true;
     }
 
-    static List<string> FullPaths(IEnumerable<string> paths) => [.. paths.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase)];
+    static List<string> Distinct(IEnumerable<string> paths) => [.. paths.Distinct(StringComparer.OrdinalIgnoreCase)];
 
     // Each file must be a valid finding file whose record persons are people in the document.
     static List<CorrelationFinding> ReadFindings(

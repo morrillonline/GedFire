@@ -41,14 +41,15 @@ static class ChangesetToolSupport
     /// A dry run is made against the document as it stands after <paramref name="after"/>.
     /// <paramref name="cards"/> are priced as select_targets dealt them, within <paramref name="scope"/> when given.
     /// A successful apply's result passes through <paramref name="applied"/>, which may mark what it consumed.
+    /// <paramref name="changesetFullPath"/> is already resolved by <see cref="ToolPaths"/>.
     /// </summary>
     public static CallToolResult Execute(
-        string absoluteGedcomPath, string changesetPath, string items, bool dryRun,
+        string absoluteGedcomPath, string changesetFullPath, string items, bool dryRun,
         CancellationToken cancellationToken = default, ChangesetPolicy? policy = null,
         IReadOnlyList<PointsCard>? cards = null, ReportRequest? report = null, PriorChangesets? after = null,
         ICardScope? scope = null, Func<ChangesetResult, ChangesetResult>? applied = null)
     {
-        if (!ChangesetFile.TryRead(changesetPath, out var file, out string? fileError))
+        if (!ChangesetFile.TryRead(changesetFullPath, out var file, out string? fileError))
             return CallToolResults.Error(fileError!);
         if (file!.Reading.Changeset is null)
             return Respond(new ChangesetResult(false, [], [.. file.Reading.Errors], [], [], []), [], report);

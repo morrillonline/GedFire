@@ -85,7 +85,7 @@ public static class GapDetector
                 DetectNewParent(person, targets, withholding);
             DetectNewSpouse(person, targets, withholding);
             DetectNewChild(person, QualifiesForNewChild, newChildFamiliesSeen, targets, withholding, rules.NewChild);
-            DetectEnrichPerson(person, marriageEnrichFamiliesSeen, targets, rules.HonestRange, withholding);
+            DetectEnrichPerson(person, marriageEnrichFamiliesSeen, targets, rules, withholding);
         }
 
         return targets;
@@ -118,7 +118,7 @@ public static class GapDetector
             DetectNewParent(person, targets, withholding);
             DetectNewSpouse(person, targets, withholding);
             DetectNewChild(person, fam => !HasSpouseBornSince(fam, newChildFloorYear), newChildFamiliesSeen, targets, withholding, rules.NewChild);
-            DetectEnrichPerson(person, marriageEnrichFamiliesSeen, targets, rules.HonestRange, withholding);
+            DetectEnrichPerson(person, marriageEnrichFamiliesSeen, targets, rules, withholding);
         }
 
         return targets;
@@ -361,19 +361,21 @@ public static class GapDetector
     // -------------------------------------------------------------------
 
     static void DetectEnrichPerson(
-        GedIndividual person, HashSet<string> familiesSeen, List<SelectionTarget> targets, HonestRange honestRange, Withholding withholding)
+        GedIndividual person, HashSet<string> familiesSeen, List<SelectionTarget> targets, GapRules rules, Withholding withholding)
     {
         // Judged before the marriages are claimed, so a person outside the scope takes no family's marriage from a spouse inside it.
         if (withholding.ScopeReason(person, CardType.EnrichPerson) is { } outOfScope)
         {
-            if (EnrichRule.ListedFacts(person, honestRange).Count > 0) withholding.ReportOutOfScope(person, CardType.EnrichPerson, outOfScope);
+            if (EnrichRule.ListedFacts(person, rules.HonestRange, belowQuay: rules.BelowQuay).Count > 0)
+                withholding.ReportOutOfScope(person, CardType.EnrichPerson, outOfScope);
             return;
         }
 
-        var facts = EnrichRule.ListedFacts(person, honestRange, family => familiesSeen.Add(family.Xref)).Select(f => f.Entry).ToList();
-        if (facts.Count == 0) return;
+        var listed = EnrichRule.ListedFacts(person, rules.HonestRange, family => familiesSeen.Add(family.Xref), rules.BelowQuay);
+        if (listed.Count == 0) return;
 
-        int nominal = facts.Sum(f => (f.MissingDate ? 1 : 0) + (f.MissingPlace ? 1 : 0) + (f.MissingCitation ? 1 : 0));
+        var facts = listed.Select(f => f.Entry).ToList();
+        int nominal = listed.Sum(f => f.Gaps.Count());
         var difficulty = DifficultyScore.Compute(
             EraWeightForDate(EarliestDate(person, facts)),
             ExactnessRules.GeographyWeight(person.Birth?.Place),

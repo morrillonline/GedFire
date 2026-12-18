@@ -7,7 +7,9 @@ namespace GedCore.Tests;
 public class PriceCardsToolTests : IDisposable
 {
     readonly TempDocumentSessions _sessions = new();
-    readonly string _dir = Directory.CreateTempSubdirectory("gedfire-price-cards-tests-").FullName;
+    readonly string _dir;
+
+    public PriceCardsToolTests() => _dir = _sessions.NewFolder();
 
     public void Dispose()
     {

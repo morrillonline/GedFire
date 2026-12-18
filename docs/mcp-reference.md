@@ -11,6 +11,13 @@ and report tools can write separate files, `validate_finding` can write a new
 finding file, and `correlate_finding` rewrites
 finding files, including when the server uses `--read-only`.
 
+Every file a tool reads or writes must lie inside the GEDCOM's folder or one
+of its subfolders, and no tool writes over the GEDCOM. A path outside the
+folder, a network, device or `file:` path, or a link that leads out of the
+folder is refused with an error naming the argument. A caller-named report or
+draft file must be a `.json` file. Keep the GEDCOM at the root of the project
+folder, with findings, changesets and drafts beneath it.
+
 ## Connection mode
 
 GedFire supports local MCP mode only, over stdio. The MCP client launches
@@ -39,7 +46,7 @@ gedfire tools call match_record --input family.ged --args request.json --out res
 ```
 
 `list` returns a JSON object with a `tools` array containing MCP tool metadata,
-including input/output schemas and behavior annotations. `describe` returns
+including each tool's title, input/output schemas and behavior annotations. `describe` returns
 one tool's metadata. Neither opens a GEDCOM file.
 
 `call` accepts the tool's unchanged MCP arguments object from `--args <file>`
@@ -48,7 +55,8 @@ is read as UTF-8, whatever the console's code page. All tools require
 `--input` except `date_calc`, `describe_changeset_ops`, `describe_schemas` and
 `validate_finding`, which without `--input` checks every rule that needs no document. Tool names and JSON
 field names are case-sensitive. Relative paths, including paths inside the
-arguments object, resolve against the process's working directory.
+arguments object, resolve against the process's working directory, and must
+then lie inside the folder of `--input`.
 
 `--policy <file>` and `--read-only` use the same policy and apply gate as the
 MCP server. Read-only does not prevent
@@ -494,7 +502,9 @@ holds the person's `gaps` and every household card to the study's scope, so a
 daughter's husband who bears no study surname gets only his Enrich person card
 and his other cards are listed with a reason starting `out of study scope:`.
 `scopeXrefs`, in place of `studySurnames`, holds them to the people a study
-names, as `select_targets` takes it.
+names, as `select_targets` takes it. `belowQuay`, as `select_targets` takes it,
+lists the low-graded facts on the person's and every household Enrich person
+card.
 Without `household` the result has neither field. The call writes nothing.
 
 With `generations` (`{direction: "ancestors" | "descendants", count, surnames?}`,
@@ -550,7 +560,8 @@ names the people who get no card at all, such as a woman with no gap, and
   death whose date or place is not exact or that has no citation. A fact with
   no citation misses one whatever its date and place, so a fact the record
   lacks altogether counts three. `nominalPoints` counts missing dates, places,
-  and citations; `score` adds a difficulty bonus once. The
+  and citations; `score` adds a difficulty bonus once. With `belowQuay` it also
+  lists a cited fact graded below that QUAY. The
   [points preview](#points-preview) pays the card by this same rule.
 - A `BET ... AND ...` date no wider than 12 months, cited at QUAY 2 or higher,
   is not a missing date. Open `BEF`/`AFT` dates and `ABT`, `CAL`, and `EST`
@@ -632,6 +643,14 @@ names the people who get no card at all, such as a woman with no gap, and
   else is withheld the same way, with the reason
   `out of study scope: not one of the study's people`. A descendant study's
   family is complete when no New child card is dealt for it in that scope.
+- `belowQuay` (1 to 3), only with `xrefs`, also lists on each Enrich person
+  card every cited birth, death or marriage whose best citation QUAY is below
+  it, and an exact burial standing for the death as `Burial`. Its
+  `enrichments` entry carries `belowQuay` and `currentQuay` (null when no
+  citation carries a QUAY, which grades below every QUAY), and the card gains
+  one point for it, paid when a changeset raises the fact's best QUAY. Without
+  it a low QUAY alone deals no card. A lineage proof passes `belowQuay: 3` for
+  the people of its line.
 - Duplicate hints use the GEN301 plausibility test. Results include up to
   three candidates plus `possibleDuplicateCount`; duplicates do not prevent a draw.
 - An `Unknown` name part needs an agreeing parent or spouse name for duplicate
@@ -2078,7 +2097,9 @@ child's), unless a finding drafted into her item gives that surname as
 `import_gedcom` merges a tree exported from another program into the bound
 GEDCOM in one call, for the first export and for each new one that follows.
 It takes `sourcePath`, a `.ged` file (GEDCOM 5.5, 5.5.1 or 7), or a `.gdz` or
-`.gedzip` GEDZIP archive. There is no changeset and no review step: the
+`.gedzip` GEDZIP archive. Like every path a tool reads, it must lie inside the
+GEDCOM's folder: copy the file to import there first, a GEDZIP or the GEDCOM
+together with its media. There is no changeset and no review step: the
 source check and the output verification are its only gates.
 
 1. **Read and check the source.** The source is read and upgraded to GEDCOM 7
@@ -2128,10 +2149,12 @@ source check and the output verification are its only gates.
    `media/` already holds is reused under that name; a different file holding
    the name gets the next free `-2`, `-3` suffix. Each imported `FILE` is
    rewritten to its `media/` path. A relative `FILE` of a plain `.ged`
-   resolves against the source's folder, an absolute path or `file:` URI
-   stands as given, and a GEDZIP's resolves inside the archive. A file the
-   source names and does not hold is reported `missing`; its object is still
-   imported with the path the source gave. A web address is left as it is.
+   resolves against the source's folder and a GEDZIP's inside the archive. A
+   `FILE` that is absolute, names a network share or `file:` URI, or climbs
+   out of the source's folder is never opened, so an untrusted export cannot
+   pull other files into the tree; it is reported `missing`, as is a file the
+   source names and does not hold. Its object is still imported with the path
+   the source gave. A web address is left as it is.
 5. **Verify and write.** The merged tree must add no conformance Error and
    pass the checks `apply_changeset` makes (byte-stable round trip, pointer
    resolution, record-count deltas, no uncited new source) before the media

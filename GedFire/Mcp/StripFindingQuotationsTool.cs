@@ -20,6 +20,8 @@ public sealed class StripFindingQuotationsTool
 {
     public const string ToolName = "strip_finding_quotations";
 
+    public const string Title = "Strip Finding Quotations";
+
     public static readonly string Description =
         "Draft the removal of the quoted text that findings put into the tree. Walks every citation of every person and " +
         "family (facts and attributes, family events, names, notes, and the family's own citations) and drafts a changeset " +
@@ -87,18 +89,21 @@ public sealed class StripFindingQuotationsTool
         """;
 
     readonly string _absoluteGedcomPath;
+    readonly ToolPaths _paths;
     readonly ToolGate _gate;
 
     public StripFindingQuotationsTool(string absoluteGedcomPath, ToolGate gate)
     {
         if (string.IsNullOrEmpty(absoluteGedcomPath)) throw new ArgumentException("Path must not be empty.", nameof(absoluteGedcomPath));
         _absoluteGedcomPath = absoluteGedcomPath;
+        _paths = new ToolPaths(absoluteGedcomPath);
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
     }
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.CreatesFiles);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.CreatesFiles)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     Task<CallToolResult> InvokeAsync(
         JsonElement? findingsDir = null, JsonElement? outPath = null, JsonElement? reportPath = null,
@@ -115,7 +120,7 @@ public sealed class StripFindingQuotationsTool
     {
         if (!TryReadRequest(arguments, out var request, out string? error)) return CallToolResults.Error(error!);
 
-        var folder = FindingFolderReader.Read(request!.FindingsDir);
+        var folder = FindingFolderReader.Read(request!.FindingsDir, _paths);
         var document = GedReader.ReadFile(_absoluteGedcomPath);
         var drafted = QuotationStripper.Draft(document, folder.Findings, new ModelDraftLookup(ModelBuilder.Build(document)), request.MinLength);
 
@@ -134,15 +139,21 @@ public sealed class StripFindingQuotationsTool
         request = null;
         if (!ToolArguments.TryReadOptionalString(arguments.FindingsDir, "findingsDir", out string? folder, out error)) return false;
         if (!ToolArguments.TryReadOptionalInt(arguments.MinLength, "minLength", 0, int.MaxValue, 0, out int minLength, out error)) return false;
-        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder.Trim()))
+        if (string.IsNullOrWhiteSpace(folder))
         {
-            error = $"findingsDir must name an existing folder{(string.IsNullOrWhiteSpace(folder) ? "" : $"; {Path.GetFullPath(folder.Trim())} is not one")}.";
+            error = "findingsDir must name an existing folder.";
             return false;
         }
-        if (!CleanupFiles.TryRead(arguments.OutPath, arguments.ReportPath, arguments.Overwrite, _absoluteGedcomPath, out var files, out error))
+        if (!_paths.TryRead(folder, "findingsDir", out string fullFolder, out error)) return false;
+        if (!Directory.Exists(fullFolder))
+        {
+            error = $"findingsDir must name an existing folder; {fullFolder} is not one.";
+            return false;
+        }
+        if (!CleanupFiles.TryRead(arguments.OutPath, arguments.ReportPath, arguments.Overwrite, _paths, out var files, out error))
             return false;
 
-        request = new Request(Path.GetFullPath(folder.Trim()), minLength, files!);
+        request = new Request(fullFolder, minLength, files!);
         return true;
     }
 }

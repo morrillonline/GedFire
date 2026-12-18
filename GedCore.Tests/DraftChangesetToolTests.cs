@@ -9,7 +9,9 @@ namespace GedCore.Tests;
 public class DraftChangesetToolTests : IDisposable
 {
     readonly TempDocumentSessions _sessions = new();
-    readonly string _dir = Directory.CreateTempSubdirectory("gedfire-draft-tests-").FullName;
+    readonly string _dir;
+
+    public DraftChangesetToolTests() => _dir = _sessions.NewFolder();
 
     public void Dispose()
     {
@@ -819,5 +821,28 @@ public class DraftChangesetToolTests : IDisposable
             Assert.Empty(run.GetProperty("errors").EnumerateArray());
             Assert.False(run.TryGetProperty("warnings", out _));
         }
+    }
+
+    [Fact]
+    public async Task OutPath_ThatIsNotAJsonFile_IsRefusedNamingTheField()
+    {
+        var result = await Tool().HandleAsync(Arg(Findings), Arg(JsonSerializer.Serialize(Path.Combine(_dir, "out.txt"))), default, CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.StartsWith("outPath", ((TextContentBlock)result.Content[0]).Text);
+        Assert.Contains("must be a .json file", ((TextContentBlock)result.Content[0]).Text);
+    }
+
+    [Fact]
+    public async Task FindingPaths_AFileOutsideTheGedcomsFolder_IsRefusedNamingTheEntry()
+    {
+        string outside = Path.Combine(Path.GetTempPath(), "gedfire-elsewhere", "F-100.json");
+
+        var result = await Tool().HandleAsync(
+            new DraftChangesetArguments(default, default, Arg(JsonSerializer.Serialize(new[] { outside })), default, default), CancellationToken.None);
+
+        string error = Structured(result).GetProperty("errors")[0].GetString()!;
+        Assert.StartsWith("findingPaths[0]", error);
+        Assert.Contains("is outside", error);
     }
 }

@@ -60,7 +60,7 @@ public sealed class ImportGedcomToolTests : IDisposable
     public ImportGedcomToolTests()
     {
         _master = Path.Combine(_dir, "project", "master.ged");
-        _sources = Path.Combine(_dir, "downloads");
+        _sources = Path.Combine(_dir, "project", "downloads");
         Directory.CreateDirectory(Path.GetDirectoryName(_master)!);
         Directory.CreateDirectory(_sources);
         Ged70Formatter.WriteFile(Ged70DocumentFactory.CreateSeeded("John /Ashby/", "@I00001@", "M"), _master);
@@ -272,5 +272,18 @@ public sealed class ImportGedcomToolTests : IDisposable
 
         Assert.True(result.GetProperty("written").GetBoolean(), result.ToString());
         Assert.Contains(result.GetProperty("sourceDiagnostics").EnumerateArray(), d => d.GetProperty("code").GetString() == "GED010");
+    }
+
+    [Fact]
+    public async Task ASourceOutsideTheGedcomsFolder_IsRefused_SayingToCopyItThere()
+    {
+        string outside = Path.Combine(Directory.CreateDirectory(Path.Combine(_dir, "elsewhere")).FullName, "tree.ged");
+        File.WriteAllText(outside, Family);
+
+        string refusal = (await Call(outside, expectError: true)).GetString()!;
+
+        Assert.StartsWith("sourcePath", refusal);
+        Assert.Contains("is outside", refusal);
+        Assert.Contains("Copy the file to import into", refusal);
     }
 }

@@ -22,6 +22,8 @@ public sealed class ValidateFindingTool
 {
     public const string ToolName = "validate_finding";
 
+    public const string Title = "Validate Finding";
+
     public const string Description =
         "Check findings the way draft_changeset takes them, without drafting: finding files by findingPaths " +
         "(the finding-file schema: draft, argument, verdict, draftGaps, record, consumed and the caller's meta; any other top-level key, or " +
@@ -166,18 +168,26 @@ public sealed class ValidateFindingTool
     readonly DocumentSession? _session;
     readonly ToolGate _gate;
     readonly ChangesetPolicy? _policy;
+    readonly ToolPaths _paths;
 
-    /// <summary>A tool bound to <paramref name="session"/> resolves xrefs; with no session it checks shape alone.</summary>
-    public ValidateFindingTool(DocumentSession? session, ToolGate gate, ChangesetPolicy? policy = null)
+    /// <summary>
+    /// A tool bound to <paramref name="session"/> resolves xrefs and uses files only in its GEDCOM's folder, unless
+    /// <paramref name="paths"/> says otherwise; with no session it checks shape alone, and <paramref name="paths"/> is required.
+    /// </summary>
+    public ValidateFindingTool(DocumentSession? session, ToolGate gate, ChangesetPolicy? policy = null, ToolPaths? paths = null)
     {
         _session = session;
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
         _policy = policy;
+        _paths = paths ?? (session is not null
+            ? new ToolPaths(session.DocumentPath)
+            : throw new ArgumentNullException(nameof(paths), "A tool with no document needs the folder its files are in."));
     }
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.CreatesFiles);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.CreatesFiles)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     Task<CallToolResult> InvokeAsync(
         JsonElement? findingPaths = null, JsonElement? findings = null, JsonElement? inputPath = null,
@@ -203,7 +213,7 @@ public sealed class ValidateFindingTool
         IReadOnlyList<FindingValidation> results;
         if (hasWrite)
         {
-            if (!FindingWriteRequest.TryRead(arguments.Write, out var request, out error)) return CallToolResults.Error(error!);
+            if (!FindingWriteRequest.TryRead(arguments.Write, _paths, out var request, out error)) return CallToolResults.Error(error!);
             return WriteNew(request!, model, requireDraft);
         }
         if (hasPaths)
@@ -211,13 +221,14 @@ public sealed class ValidateFindingTool
             if (!ToolArguments.TryReadOptionalStringList(arguments.FindingPaths, "findingPaths", out var names, out error))
                 return CallToolResults.Error(error!);
             if (names.Count == 0) return CallToolResults.Error("findingPaths must name at least one finding file.");
-            var batch = FindingBatch.Read(names);
+            if (!_paths.TryReadAll(names, "findingPaths", out var fullPaths, out error)) return CallToolResults.Error(error!);
+            var batch = FindingBatch.Read(fullPaths, _paths);
             var validator = Validator(model, requireDraft, batch.Records);
             results = [.. batch.Files.Select(file => validator.Validate(file, batch.Citable))];
         }
         else
         {
-            if (!ArgumentFile.TryResolve(arguments.Findings, "findings", arguments.InputPath, "inputPath", out var entries, out error))
+            if (!ArgumentFile.TryResolve(arguments.Findings, "findings", arguments.InputPath, "inputPath", _paths, out var entries, out error))
                 return CallToolResults.Error(error!);
             if (entries.ValueKind != JsonValueKind.Array || entries.GetArrayLength() == 0)
                 return CallToolResults.Error("give findingPaths, findings or inputPath: a non-empty array of finding entries or files.");
@@ -236,7 +247,7 @@ public sealed class ValidateFindingTool
                 ? $"{request.AlreadyWritten} {consumed}"
                 : request.AlreadyWritten);
         byte[] bytes = request.Serialize();
-        var batch = FindingBatch.Of([FindingFileReader.Read(new MemoryStream(bytes), request.Path)]);
+        var batch = FindingBatch.Of([FindingFileReader.Read(new MemoryStream(bytes), request.Path)], _paths);
         var validation = Validator(model, requireDraft, batch.Records).Validate(batch.Files[0], batch.Citable);
         if (validation.Valid)
         {

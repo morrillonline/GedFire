@@ -8,7 +8,9 @@ namespace GedCore.Tests;
 public class ToolsCommandTests : IDisposable
 {
     readonly TempDocumentSessions _sessions = new();
-    readonly string _directory = Directory.CreateTempSubdirectory("gedfire-tools-cli-tests-").FullName;
+    readonly string _directory;
+
+    public ToolsCommandTests() => _directory = _sessions.NewFolder();
 
     const string Ged = """
         0 HEAD
@@ -30,8 +32,8 @@ public class ToolsCommandTests : IDisposable
 
     public void Dispose()
     {
-        _sessions.Dispose();
         Directory.Delete(_directory, recursive: true);
+        _sessions.Dispose();
     }
 
     string Document(string text = Ged)
@@ -319,17 +321,28 @@ public class ToolsCommandTests : IDisposable
     [Fact]
     public async Task Call_ValidateFindingChecksShapeWithoutInputAndBindingsWithIt()
     {
-        string finding = JsonFile("F-104.json", FindingFixtures.Read("F-104.json"));
-        string arguments = JsonSerializer.Serialize(new { findingPaths = new[] { finding } });
+        // Without --input the tool reads only below the working directory.
+        string working = Directory.CreateDirectory(Path.Combine(Directory.GetCurrentDirectory(), "gedfire-tools-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            string loose = Path.Combine(working, "F-104.json");
+            File.WriteAllText(loose, FindingFixtures.Read("F-104.json"));
+            string finding = JsonFile("F-104.json", FindingFixtures.Read("F-104.json"));
 
-        var shape = await Run(["call", "validate_finding", "--read-only", "--args", "-"], arguments);
-        var bound = await Run(["call", "validate_finding", "--input", Document(), "--read-only", "--args", "-"], arguments);
+            var shape = await Run(["call", "validate_finding", "--read-only", "--args", "-"], JsonSerializer.Serialize(new { findingPaths = new[] { loose } }));
+            var bound = await Run(["call", "validate_finding", "--input", Document(), "--read-only", "--args", "-"],
+                JsonSerializer.Serialize(new { findingPaths = new[] { finding } }));
 
-        Assert.Equal(0, shape.Exit);
-        using (var json = JsonDocument.Parse(shape.Output))
-            Assert.False(json.RootElement.GetProperty("documentChecked").GetBoolean());
-        Assert.Equal(1, bound.Exit);
-        using (var json = JsonDocument.Parse(bound.Output))
-            Assert.Contains("@I99@ is not a record in the document", json.RootElement.GetProperty("findings")[0].GetProperty("errors")[0].GetString());
+            Assert.Equal(0, shape.Exit);
+            using (var json = JsonDocument.Parse(shape.Output))
+                Assert.False(json.RootElement.GetProperty("documentChecked").GetBoolean());
+            Assert.Equal(1, bound.Exit);
+            using (var json = JsonDocument.Parse(bound.Output))
+                Assert.Contains("@I99@ is not a record in the document", json.RootElement.GetProperty("findings")[0].GetProperty("errors")[0].GetString());
+        }
+        finally
+        {
+            Directory.Delete(working, recursive: true);
+        }
     }
 }

@@ -73,9 +73,34 @@ Before declaring that a change is ready to commit, run the full test suite to en
 - With fixes and enhancements, make heavy use of unit tests to ensure correctness and no regressions.
 - Always respect the MCP read-only option when enabled. "Read-only" means exactly one thing: the GEDCOM file is not modified. That is the only intent. Do not read more into the word, such as a rule that no tool may write any other file, and do not extend it to other behavior.
 
+## File Paths
+
+A path an MCP tool receives is untrusted: an agent can be steered by text in a GEDCOM, a web page or a finding. GedFire's tools therefore read and write only inside the GEDCOM's folder and its subfolders, never write over the GEDCOM, and refuse network, device, URI and alternate-stream paths. When you add or change code that takes a path:
+
+- Resolve every path from a tool argument through `ToolPaths` (`GedFire/ToolPaths.cs`), built from the tool's GEDCOM path and passed in, before anything opens, tests, enumerates or creates it: `TryRead`/`TryReadAll` for reads, `TryWrite`/`TryWriteAll` for files written, `TryWriteFolder` for output folders. Never call `Path.GetFullPath`, `File.*` or `Directory.*` on a raw argument.
+- A caller-named output file must be `.json`; pass another extension only when the tool builds the name itself (such as a `.md` proposal).
+- Check derived paths too: files enumerated in an allowed folder, or read beside an allowed file, can be links that lead out of it.
+- Resolve a media `FILE` payload only through `MediaPaths.ResolveWithin` or `MediaPaths.IsContainedRelative`; never open an absolute, network or `file:` payload.
+- When refusing a path, say what to do instead, as `import_gedcom` does: copy the file into the GEDCOM's folder first.
+- Command-line options the operator types, such as `--output`, are not tool arguments and are not confined, but must still pass `GedcomOverwriteGuard`.
+- Tests put their files inside the GEDCOM's folder. A new path argument gets a test that a path outside the folder is refused with an error naming the field. Never weaken the rule to make a test pass.
+
 ## Web Page Style
 
 - Generated web pages follow the style of *Evidence Explained* and the NEHGS Register (both built on the Chicago Manual of Style), adapted to a web page.
+
+## Claude Directory Compliance
+
+GedFire must always comply with the [Anthropic Software Directory Policy](https://support.claude.com/en/articles/13145358-anthropic-software-directory-policy), the [plugin pre-submission checklist](https://claude.com/docs/plugins/pre-submission-checklist), and the [MCP tool review criteria](https://claude.com/docs/connectors/building/review-criteria). Check every MCP change against them. In particular:
+
+- Every tool advertises a `title`, `readOnlyHint` and `destructiveHint` that match what it does, and its name is at most 64 characters.
+- A tool description states narrowly what the tool does and when to call it, and matches the behavior exactly: no unexpected functionality, no undelivered promises. Keep it crisp; detail belongs in the input schema's field descriptions.
+- Beware description creep: each patch is tempted to append a long, wordy explanation of its change to a tool description, and over many patches the descriptions bloat. Resist it. When a change touches a description, rewrite the whole description to stay crisp and to the point rather than adding to it, and put option detail in the field it belongs to.
+- Descriptions describe; they do not instruct. No hidden or encoded instructions, no directions to call outside software the user did not request, to avoid other tools, or to fetch behavioral instructions from elsewhere.
+- Errors are specific and actionable, never generic. Responses are sized to the task; optional detail is opt-in.
+- Collect only what a tool needs, never conversation data, chat history or Claude's memory, and send nothing to any third party.
+- Keep credentials out of every file, examples included.
+- Each read and write is its own tool; do not combine safe and unsafe operations behind one parameter.
 
 ## Documentation
 

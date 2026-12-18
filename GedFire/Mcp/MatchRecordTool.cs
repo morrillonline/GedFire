@@ -18,6 +18,8 @@ public sealed class MatchRecordTool
 {
     public const string ToolName = "match_record";
 
+    public const string Title = "Match Record";
+
     public const string Description =
         "Score a whole historical record — a census household, an obituary's survivors, a probate's heirs — " +
         "against this server's GEDCOM in one call, instead of one find_person per name. Describe the record's " +
@@ -232,18 +234,21 @@ public sealed class MatchRecordTool
     readonly DocumentSession _session;
     readonly ToolGate _gate;
     readonly RecordMatcher _recordMatcher;
+    readonly ToolPaths _paths;
 
     public MatchRecordTool(DocumentSession session, ToolGate gate, NicknameDirectory nicknames)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
+        _paths = new ToolPaths(session.DocumentPath);
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
         ArgumentNullException.ThrowIfNull(nicknames);
         _recordMatcher = new RecordMatcher(nicknames);
     }
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     // Arguments arrive as raw JsonElements so a wrong shape is reported by
     // field name in MatchRecordRequestReader rather than failing inside the
@@ -290,23 +295,19 @@ public sealed class MatchRecordTool
     }
 
     // The record is given inline, or read from the record slot of a finding file.
-    static bool TryResolveRecord(MatchRecordArguments arguments, out MatchRecordArguments described, out string? error)
+    bool TryResolveRecord(MatchRecordArguments arguments, out MatchRecordArguments described, out string? error)
     {
         described = arguments;
         if (!ToolArguments.TryReadOptionalString(arguments.FindingPath, "findingPath", out string? path, out error)) return false;
         if (path is null) return true;
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            error = "findingPath must not be blank.";
-            return false;
-        }
         if (!IsAbsent(arguments.Persons) || !IsAbsent(arguments.Relationships) || !IsAbsent(arguments.Event))
         {
             error = "give findingPath, or persons, relationships and event, not both.";
             return false;
         }
+        if (!_paths.TryRead(path, "findingPath", out string fullPath, out error)) return false;
 
-        var file = FindingFileReader.ReadPath(Path.GetFullPath(path.Trim()));
+        var file = FindingFileReader.ReadPath(fullPath);
         if (file.Errors.Count > 0)
         {
             error = string.Join(" ", file.Errors);

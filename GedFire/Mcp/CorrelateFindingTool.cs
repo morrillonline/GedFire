@@ -22,6 +22,8 @@ public sealed class CorrelateFindingTool
 {
     public const string ToolName = "correlate_finding";
 
+    public const string Title = "Correlate Finding";
+
     public static readonly string Description =
         "Apply a correlation edit (describe_schemas correlation) to finding files once identity is decided: one entry per " +
         "finding, matched to a file in findingPaths by its id (<id>.json). The edit is checked strictly first: an unknown " +
@@ -147,19 +149,22 @@ public sealed class CorrelateFindingTool
         """;
 
     readonly DocumentSession _session;
+    readonly ToolPaths _paths;
     readonly ToolGate _gate;
     readonly ChangesetPolicy? _policy;
 
     public CorrelateFindingTool(DocumentSession session, ToolGate gate, ChangesetPolicy? policy = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
+        _paths = new ToolPaths(session.DocumentPath);
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
         _policy = policy;
     }
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.EditsFiles);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.EditsFiles)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     Task<CallToolResult> InvokeAsync(
         JsonElement? findingPaths = null, JsonElement? edits = null, JsonElement? editsPath = null, JsonElement? force = null,
@@ -233,10 +238,11 @@ public sealed class CorrelateFindingTool
         if (!ToolArguments.TryReadOptionalBool(arguments.Force, "force", out bool force, out error)) return false;
         if (!ToolArguments.TryReadOptionalBool(arguments.DryRun, "dryRun", out bool dryRun, out error)) return false;
         if (!ToolArguments.TryReadOptionalStringList(arguments.Locked, "locked", out var locked, out error)) return false;
-        if (!ReportFile.TryRead(arguments.ReportPath, arguments.Overwrite, arguments.Verbose, _session.DocumentPath, out var report, out error)) return false;
+        if (!ReportFile.TryRead(arguments.ReportPath, arguments.Overwrite, arguments.Verbose, _paths, out var report, out error)) return false;
         if (!TryReadEdits(arguments.Edits, arguments.EditsPath, out var edits, out error)) return false;
+        if (!_paths.TryWriteAll(paths, "findingPaths", out var fullPaths, out error)) return false;
 
-        request = new Request([.. paths.Select(Path.GetFullPath)], edits, force, dryRun, report)
+        request = new Request(fullPaths, edits, force, dryRun, report)
         {
             Locked = locked.Select(id => id.Trim()).ToHashSet(StringComparer.Ordinal),
         };
@@ -244,7 +250,7 @@ public sealed class CorrelateFindingTool
     }
 
     // editsPath holds the edit itself, so the file draft_correlation wrote is passed unchanged.
-    static bool TryReadEdits(JsonElement inline, JsonElement pathElement, out JsonElement edits, out string? error)
+    bool TryReadEdits(JsonElement inline, JsonElement pathElement, out JsonElement edits, out string? error)
     {
         edits = inline;
         if (!ToolArguments.TryReadOptionalString(pathElement, "editsPath", out string? path, out error)) return false;
@@ -259,7 +265,7 @@ public sealed class CorrelateFindingTool
             error = "give edits or editsPath, not both.";
             return false;
         }
-        string full = Path.GetFullPath(path.Trim());
+        if (!_paths.TryRead(path, "editsPath", out string full, out error)) return false;
         try
         {
             using var document = JsonDocument.Parse(File.ReadAllText(full));
@@ -327,7 +333,7 @@ public sealed class CorrelateFindingTool
         var edited = entries.Select(e => texts[e.Id]).ToList();
         var bytes = edited.Select(f => f.Serialize()).ToList();
         var files = edited.Select((f, i) => FindingFileReader.Read(new MemoryStream(bytes[i]), f.Path)).ToList();
-        var batch = FindingBatch.Of(files);
+        var batch = FindingBatch.Of(files, _paths);
         var validator = new FindingValidator(snapshot.Model, _policy, requireDraft: false,
             new FindingEvidence(_session.DocumentPath, _policy?.EvidenceOptions ?? EvidenceOptions.None, batch.Records));
 

@@ -15,6 +15,8 @@ public sealed class GetDocumentStatsTool
 {
     public const string ToolName = "get_document_stats";
 
+    public const string Title = "Get Document Statistics";
+
     public const string Description =
         "Report basic size and format facts about this server's bound GEDCOM document: how many people and " +
         "families it contains, its declared GEDCOM version, and the running gedfire version. Call this for a " +
@@ -74,9 +76,10 @@ public sealed class GetDocumentStatsTool
     /// hand-written, doc-verbatim constants — see FindPersonTool.ToMcpServerTool
     /// for why (the SDK's reflection-derived schema is not the contract).
     /// </summary>
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     // The delegate McpServerTool.Create binds arguments to and invokes.
     // There are no business parameters — only the SDK-injected CancellationToken.

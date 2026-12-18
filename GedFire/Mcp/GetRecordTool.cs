@@ -20,6 +20,8 @@ public sealed class GetRecordTool
 {
     public const string ToolName = "get_record";
 
+    public const string Title = "Get Record";
+
     public const string Description =
         "Return everything this document records about one person, family, or source, identified by its local " +
         "xref — the identity, every event with its citations and attached media, notes, and every related " +
@@ -302,9 +304,10 @@ public sealed class GetRecordTool
     /// hand-written, doc-verbatim constants — see FindPersonTool.ToMcpServerTool
     /// for why (the SDK's reflection-derived schema is not the contract).
     /// </summary>
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     // The delegate McpServerTool.Create binds arguments to and invokes.
     // includeSources arrives as a raw JsonElement so a wrong type is reported

@@ -51,7 +51,10 @@ internal sealed class CorrelationFixtures : IDisposable
 
     public const string Extract = "Larkspur, 1850: Ezra Quillfeather, 51, farmer; Hannah, wife; Silas, 25, son.";
 
-    public string Folder { get; } = Directory.CreateTempSubdirectory("gedfire-correlation-tests-").FullName;
+    /// <param name="folder">Where the finding files are written: inside the GEDCOM's folder, where the tools may read them.</param>
+    public CorrelationFixtures(string folder) => Folder = folder;
+
+    public string Folder { get; }
 
     /// <summary>The 1850 census of Ezra's household, with Hannah and Silas declared as new people linked to their record persons.</summary>
     public static JsonObject Household(string id = "F-200") => JsonNode.Parse($$"""

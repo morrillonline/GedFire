@@ -25,7 +25,7 @@ sealed record DraftFolder(string Folder, string Prefix, bool Replace)
         string.Concat(xref.Trim('@').Select(c => Array.IndexOf(Path.GetInvalidFileNameChars(), c) >= 0 ? '_' : c));
 
     /// <summary>True with <paramref name="folder"/> null when outFolder was not given; false with an error naming the argument.</summary>
-    public static bool TryRead(DraftChangesetArguments arguments, bool replace, out DraftFolder? folder, out string? error)
+    public static bool TryRead(DraftChangesetArguments arguments, bool replace, ToolPaths paths, out DraftFolder? folder, out string? error)
     {
         folder = null;
         if (!ToolArguments.TryReadOptionalString(arguments.OutFolder, "outFolder", out string? path, out error)) return false;
@@ -37,12 +37,7 @@ sealed record DraftFolder(string Folder, string Prefix, bool Replace)
             return error is null;
         }
 
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            error = "outFolder must not be blank.";
-            return false;
-        }
-        string full = Path.GetFullPath(path.Trim());
+        if (!paths.TryWriteFolder(path, "outFolder", out string full, out error)) return false;
         if (DraftInputReader.Given(arguments.OutPath)) error = "give outPath, for one changeset file, or outFolder, for one per person, not both.";
         else if (!Directory.Exists(full)) error = $"outFolder {full} does not exist.";
         else if (prefix is { Length: 0 } || prefix?.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) error = $"outPrefix \"{prefix}\" cannot start a file name.";
@@ -53,7 +48,7 @@ sealed record DraftFolder(string Folder, string Prefix, bool Replace)
     }
 }
 
-sealed class PersonChangesetDrafter(DocumentSession session, ChangesetPolicy? policy)
+sealed class PersonChangesetDrafter(DocumentSession session, ChangesetPolicy? policy, ToolPaths paths)
 {
     // One person's changeset as drafted, before it is written.
     sealed record Planned(int Number, PersonGroup Group, DraftResult Draft, string Path, byte[]? Bytes)
@@ -69,8 +64,8 @@ sealed class PersonChangesetDrafter(DocumentSession session, ChangesetPolicy? po
             return (null, "outFolder writes one changeset per person, and a media object belongs to no one person; draft media with outPath.");
 
         var snapshot = await session.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
-        if (!DraftCandidates.TryRead(arguments, snapshot.Model, policy, out var candidates, out string? error)) return (null, error);
-        var notes = DraftInputReader.ReadNotes(arguments, candidates.Citable.Select(f => f.Id), out error);
+        if (!DraftCandidates.TryRead(arguments, snapshot.Model, policy, paths, out var candidates, out string? error)) return (null, error);
+        var notes = DraftInputReader.ReadNotes(arguments, paths, candidates.Citable.Select(f => f.Id), out error);
         if (error is not null) return (null, error);
         if (notes.Errors.Count > 0) return (new DraftChangesetResult(false, null, [], notes.Errors, null), null);
 
@@ -127,7 +122,7 @@ sealed class PersonChangesetDrafter(DocumentSession session, ChangesetPolicy? po
         var errors = new List<string>();
         foreach (var plan in planned.Where(p => p.Drafted))
         {
-            if (GedcomOverwriteGuard.Refusal(plan.Path, "outFolder", session.DocumentPath) is { } refusal) errors.Add(refusal);
+            if (!paths.TryWrite(plan.Path, "outFolder", out _, out string? refusal)) errors.Add(refusal!);
             else if (File.Exists(plan.Path) && !folder.Replace) errors.Add($"{plan.Path} already exists; pass overwrite: true to replace it.");
         }
         foreach (var twice in planned.GroupBy(p => p.Path, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))

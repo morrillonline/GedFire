@@ -34,7 +34,7 @@ public sealed record SelectionTarget
     /// <summary>New child only: the spouse family that has no children recorded.</summary>
     public SpouseFamilyEntry? SpouseFamily { get; init; }
 
-    /// <summary>Enrich person only: every birth, death and marriage whose date or place is not exact or that has no citation, one entry per fact. The card's points are one per missing part across all of them.</summary>
+    /// <summary>Enrich person only: every birth, death and marriage whose date or place is not exact or that has no citation, and, when asked, whose best QUAY is below a grade; one entry per fact. The card's points are one per missing part across all of them.</summary>
     public IReadOnlyList<EnrichmentEntry>? Enrichments { get; init; }
 }
 
@@ -63,7 +63,7 @@ public sealed record SpouseFamilyEntry
 
 public sealed record EnrichmentEntry
 {
-    /// <summary>"Birth", "Marriage", or "Death".</summary>
+    /// <summary>"Birth", "Marriage", "Death", or "Burial" (an exact burial standing for the death, listed only for its grade).</summary>
     public required string Fact { get; init; }
     public string? CurrentDate { get; init; }
     public string? CurrentPlace { get; init; }
@@ -72,4 +72,10 @@ public sealed record EnrichmentEntry
 
     /// <summary>The fact has no citation; a first citation closes this, whatever the date and place.</summary>
     public required bool MissingCitation { get; init; }
+
+    /// <summary>Only when the deal asked for it: the QUAY the fact's best citation is below. A citation that raises the grade is a point.</summary>
+    public int? BelowQuay { get; init; }
+
+    /// <summary>With <see cref="BelowQuay"/>: the fact's best citation QUAY, null when no citation carries one.</summary>
+    public int? CurrentQuay { get; init; }
 }

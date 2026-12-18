@@ -16,6 +16,8 @@ public sealed class DescribeSchemasTool
 {
     public const string ToolName = "describe_schemas";
 
+    public const string Title = "Describe Schemas";
+
     public const string Description =
         "Return the versioned JSON Schemas (draft 2020-12) of GedFire's file contracts: finding (one draft_changeset " +
         "findings entry), finding-file (the file findingPaths and validate_finding read: draft, argument, verdict, draftGaps, " +
@@ -68,9 +70,10 @@ public sealed class DescribeSchemasTool
     public DescribeSchemasTool(ToolGate gate) =>
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     Task<CallToolResult> InvokeAsync(JsonElement? name = null, CancellationToken cancellationToken = default) =>
         HandleAsync(name ?? default, cancellationToken);

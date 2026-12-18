@@ -9,14 +9,16 @@ public class ToolDefinitionTests
 
     static Task<string> Echo(string name, CancellationToken cancellationToken = default) => Task.FromResult(name);
 
-    static ToolDefinition Define(ToolBehavior behavior) => new("echo", "Echo the name.", Input, Output, behavior);
+    static ToolDefinition Define(ToolBehavior behavior) => new("echo", "Echo", "Echo the name.", Input, Output, behavior);
 
     [Fact]
-    public void CreateTool_AdvertisesTheNameDescriptionAndSchemasVerbatim()
+    public void CreateTool_AdvertisesTheNameTitleDescriptionAndSchemasVerbatim()
     {
         var tool = Define(ToolBehavior.ReadOnlyIdempotent).CreateTool(Echo).ProtocolTool;
 
         Assert.Equal("echo", tool.Name);
+        Assert.Equal("Echo", tool.Title);
+        Assert.Equal("Echo", tool.Annotations!.Title);
         Assert.Equal("Echo the name.", tool.Description);
         Assert.Equal("object", tool.InputSchema.GetProperty("type").GetString());
         Assert.Equal("name", tool.InputSchema.GetProperty("required")[0].GetString());

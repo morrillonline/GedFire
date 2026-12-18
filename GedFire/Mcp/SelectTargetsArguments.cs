@@ -13,4 +13,5 @@ public sealed record SelectTargetsArguments
     public JsonElement IncludeSuppressed { get; init; }
     public JsonElement StudySurnames { get; init; }
     public JsonElement ScopeXrefs { get; init; }
+    public JsonElement BelowQuay { get; init; }
 }

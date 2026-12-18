@@ -11,15 +11,17 @@ namespace GedFire.Mcp;
 
 public static class EvidenceFindingFiles
 {
-    /// <summary>The findings the files hold; null with no error when <paramref name="paths"/> is absent.</summary>
-    public static bool TryLoad(JsonElement paths, out IReadOnlyList<EvidenceFinding>? findings, out string? error)
+    /// <summary>The findings the files hold, each inside <paramref name="toolPaths"/>; null with no error when <paramref name="paths"/> is absent.</summary>
+    public static bool TryLoad(JsonElement paths, ToolPaths toolPaths, out IReadOnlyList<EvidenceFinding>? findings, out string? error)
     {
         findings = null;
         error = null;
         if (paths.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return true;
         if (!ToolArguments.TryReadOptionalStringList(paths, "findingPaths", out var names, out error)) return false;
 
-        var files = names.Select(Path.GetFullPath).Select(FindingFileReader.ReadPath).ToList();
+        if (!toolPaths.TryReadAll(names, "findingPaths", out var fullPaths, out error)) return false;
+
+        var files = fullPaths.Select(FindingFileReader.ReadPath).ToList();
         var errors = files.SelectMany(f => FindingFileLoader.ForDrafting(f).Errors).ToList();
         if (errors.Count > 0)
         {

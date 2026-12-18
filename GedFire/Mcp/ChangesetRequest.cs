@@ -11,21 +11,22 @@ namespace GedFire.Mcp;
 
 sealed record ChangesetRequest(string Json, Changeset Changeset, int[] ItemNumbers)
 {
-    public static bool TryLoad(string changesetPath, string items, out ChangesetRequest? request, out CallToolResult? error)
+    /// <param name="fullPath">The changeset file, already resolved by <see cref="ToolPaths"/>.</param>
+    public static bool TryLoad(string fullPath, string items, out ChangesetRequest? request, out CallToolResult? error)
     {
-        bool loaded = TryRead(changesetPath, items, out request, out string? message);
+        bool loaded = TryRead(fullPath, items, out request, out string? message);
         error = loaded ? null : CallToolResults.Error(message!);
         return loaded;
     }
 
     /// <summary>The selected items of a changeset that satisfies the contract; a contract error is the refusal's message.</summary>
-    public static bool TryRead(string changesetPath, string items, out ChangesetRequest? request, out string? error)
+    public static bool TryRead(string fullPath, string items, out ChangesetRequest? request, out string? error)
     {
         request = null;
-        if (!ChangesetFile.TryRead(changesetPath, out var file, out error)) return false;
+        if (!ChangesetFile.TryRead(fullPath, out var file, out error)) return false;
         if (file!.Reading.Changeset is null)
         {
-            error = $"{changesetPath} does not satisfy the changeset contract: {string.Join("; ", file.Reading.Errors)}";
+            error = $"{fullPath} does not satisfy the changeset contract: {string.Join("; ", file.Reading.Errors)}";
             return false;
         }
         return TrySelect(file, items, out request, out error);
@@ -44,25 +45,17 @@ sealed record ChangesetRequest(string Json, Changeset Changeset, int[] ItemNumbe
 /// <summary>A changeset file as read against the contract; its changeset is null when the contract refuses it.</summary>
 sealed record ChangesetFile(string Json, ChangesetReading Reading)
 {
-    /// <summary>False only when the path is blank or names no file; a file that does not satisfy the contract is still read.</summary>
-    public static bool TryRead(string changesetPath, out ChangesetFile? file, out string? error)
+    /// <summary>False only when <paramref name="fullPath"/>, resolved by <see cref="ToolPaths"/>, names no file; a file that does not satisfy the contract is still read.</summary>
+    public static bool TryRead(string fullPath, out ChangesetFile? file, out string? error)
     {
         file = null;
-        string trimmedPath = (changesetPath ?? "").Trim();
-        if (trimmedPath.Length == 0)
+        if (!File.Exists(fullPath))
         {
-            error = "changesetPath must not be blank.";
+            error = $"Changeset file not found: {fullPath}";
             return false;
         }
 
-        string resolvedPath = Path.GetFullPath(trimmedPath);
-        if (!File.Exists(resolvedPath))
-        {
-            error = $"Changeset file not found: {changesetPath}";
-            return false;
-        }
-
-        string json = File.ReadAllText(resolvedPath);
+        string json = File.ReadAllText(fullPath);
         file = new ChangesetFile(json, Changeset.Read(json));
         error = null;
         return true;

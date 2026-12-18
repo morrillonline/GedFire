@@ -248,6 +248,23 @@ public class ApplyMediaTests : ApplyTestBase
         Assert.Contains(result.Errors, e => e.Contains("mediaType"));
     }
 
+    [Theory]
+    [InlineData("../../secrets/id_rsa")]
+    [InlineData("C:/Users/someone/.ssh/id_rsa")]
+    [InlineData("file:///etc/passwd")]
+    public void Validation_AFilePathOutsideTheMediaFolder_FailsCleanly(string path)
+    {
+        WriteBaseFile();
+        var result = Run($$"""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "createOrUpdateMedia",
+                "files": [ { "path": "{{path}}", "mediaType": "image/jpeg" } ] } ] } ] }
+            """, dryRun: true);
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Errors, e => e.Contains("must be a relative path inside the media folder"));
+    }
+
     [Fact]
     public void Validation_VoidAttachTarget_FailsCleanly()
     {

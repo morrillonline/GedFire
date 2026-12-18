@@ -45,7 +45,9 @@ public static class GedzipWriter
                 string archivePath = MediaPaths.UnescapeFilePath(payload);
                 if (!written.Add(archivePath)) continue; // already bundled
 
-                string sourcePath = Path.Combine(mediaRoot, archivePath.Replace('/', Path.DirectorySeparatorChar));
+                string sourcePath = MediaPaths.ResolveWithin(mediaRoot, payload)
+                    ?? throw new InvalidDataException(
+                        $"OBJE {rec.Xref}: media path {archivePath} is not a relative path inside {mediaRoot}; only files under the media folder are bundled.");
                 if (!File.Exists(sourcePath))
                     throw new FileNotFoundException(
                         $"OBJE {rec.Xref}: media file missing for {archivePath}", sourcePath);

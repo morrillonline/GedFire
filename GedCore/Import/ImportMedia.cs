@@ -20,23 +20,14 @@ public sealed class GedzipImportMedia(GedzipPackage package) : IImportMedia
     }
 }
 
-/// <summary>Media beside a plain GEDCOM file: a relative path resolves against its folder; an absolute path or file URI stands as given.</summary>
+/// <summary>
+/// Media beside a plain GEDCOM file: a relative path resolves against its folder. A path that is absolute, names
+/// another machine or climbs out of the folder is not opened, so an untrusted file cannot pull in other files.
+/// </summary>
 public sealed class FolderImportMedia(string folder) : IImportMedia
 {
-    public Stream? Open(string filePayload)
-    {
-        string? path = LocalPath(filePayload);
-        return path is not null && File.Exists(path) ? File.OpenRead(path) : null;
-    }
-
-    string? LocalPath(string payload)
-    {
-        if (MediaPaths.IsAbsoluteUrl(payload)) return null;
-        if (payload.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
-            return Uri.TryCreate(payload, UriKind.Absolute, out var uri) ? uri.LocalPath : null;
-        string path = MediaPaths.UnescapeFilePath(payload);
-        return Path.IsPathRooted(path) ? path : Path.Combine(folder, path.Replace('/', Path.DirectorySeparatorChar));
-    }
+    public Stream? Open(string filePayload) =>
+        MediaPaths.ResolveWithin(folder, filePayload) is { } path && File.Exists(path) ? File.OpenRead(path) : null;
 }
 
 /// <summary>A source with no media files, for a tree read from a stream alone.</summary>
