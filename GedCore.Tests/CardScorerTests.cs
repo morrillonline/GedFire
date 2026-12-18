@@ -134,7 +134,7 @@ public class CardScorerTests
 
         Assert.Equal(0, preview.Total);
         Assert.Equal(
-            "no gap the deal lists for the subject is closed: a birth, death or marriage date or place made exact, or its first citation (wrote RESI, BURI, BIRT)",
+            "no gap the deal lists for the subject is closed: a birth, death or marriage date or place made exact, or its first citation (nor a cited one's best QUAY raised) (wrote RESI, BURI, BIRT)",
             Assert.Single(preview.NotClosed).Reason);
     }
 

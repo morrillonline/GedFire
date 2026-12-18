@@ -12,4 +12,5 @@ public sealed record SelectTargetsArguments
     public JsonElement MinMarriageYears { get; init; }
     public JsonElement IncludeSuppressed { get; init; }
     public JsonElement StudySurnames { get; init; }
+    public JsonElement ScopeXrefs { get; init; }
 }

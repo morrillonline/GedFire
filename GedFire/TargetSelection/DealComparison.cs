@@ -13,10 +13,10 @@ public sealed class DealComparison : ICardDeal
 {
     readonly Lazy<GedModel> _before;
     readonly Lazy<GedModel> _after;
-    readonly StudyScope? _scope;
+    readonly ICardScope? _scope;
     readonly HonestRange _honestRange;
 
-    public DealComparison(GedDocument before, GedDocument after, StudyScope? scope = null, GapRules? rules = null)
+    public DealComparison(GedDocument before, GedDocument after, ICardScope? scope = null, GapRules? rules = null)
     {
         _before = new Lazy<GedModel>(() => ModelBuilder.Build(before));
         _after = new Lazy<GedModel>(() => ModelBuilder.Build(after));
@@ -33,7 +33,8 @@ public sealed class DealComparison : ICardDeal
         // A marriage the person is no longer a partner in was not enriched; its gaps left with it.
         var families = now.FamSpouse.Select(f => f.Xref).ToHashSet(StringComparer.Ordinal);
         return [.. EnrichRule.Gaps(was, _honestRange)
-            .Where(gap => !stillListed.Contains(gap) && (gap.Record == xref || families.Contains(gap.Record)))];
+            .Where(gap => !stillListed.Contains(gap) && (gap.Record == xref || families.Contains(gap.Record)))
+            .Concat(EnrichRule.RaisedQuays(was, now))];
     }
 
     public bool RecordedNeverMarried(string xref) =>

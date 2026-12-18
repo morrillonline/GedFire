@@ -24,12 +24,13 @@ public sealed class ResearchBriefBuilder
 
     /// <summary>
     /// The brief of <paramref name="person"/>. Their gaps are held to <paramref name="scope"/> when given; with
-    /// <paramref name="household"/>, each relative in kin is priced as select_targets prices them, within the same scope.
+    /// <paramref name="household"/>, each relative in kin is priced as select_targets prices them, within the same scope;
+    /// with <paramref name="walk"/>, the ancestors or descendants it reaches are listed by generation.
     /// </summary>
     public ResearchBrief Build(
         DocumentSnapshot snapshot, GedIndividual person, string? cardType,
         IReadOnlyList<GedDiagnostic> documentFindings, CancellationToken cancellationToken = default,
-        StudyScope? scope = null, bool household = false)
+        ICardScope? scope = null, bool household = false, GenerationWalkRequest? walk = null)
     {
         var duplicates = Duplicates(snapshot.MatchIndex, person.Xref, cancellationToken);
         var rules = GapRules.Default with { Scope = scope };
@@ -52,6 +53,7 @@ public sealed class ResearchBriefBuilder
             Emphasis = cardType is null ? null : Emphasis(person, cardType),
             Household = members,
             Totals = members is null ? null : HouseholdPricer.Totals(gaps, members),
+            Generations = walk is null ? null : new BriefGenerations(walk, GenerationWalk.Walk(person, walk)),
         };
     }
 

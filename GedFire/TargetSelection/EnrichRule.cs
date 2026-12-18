@@ -22,6 +22,7 @@ public sealed record ListedFact(string Tag, string Record, EnrichmentEntry Entry
 /// The Enrich person rule, the one place it is written: the deal prices a card by it and the points preview pays by
 /// it. A birth, a death and each marriage is listed while its date or place is not exact or it has no citation; each
 /// missing part is a point. An honest cited range is not a missing date, and an exact burial stands for the death.
+/// A cited fact whose best QUAY a changeset raises pays the card again, whether or not it was listed.
 /// </summary>
 public static class EnrichRule
 {
@@ -41,6 +42,34 @@ public static class EnrichRule
     /// <summary>Every gap the card lists for <paramref name="person"/>, across all of the person's marriages.</summary>
     public static IEnumerable<EnrichGap> Gaps(GedIndividual person, HonestRange honestRange) =>
         ListedFacts(person, honestRange).SelectMany(f => f.Gaps);
+
+    /// <summary>The QUAY a raise is paid toward; a cited fact below it pays the card again when its best grade rises.</summary>
+    public const int TopQuay = 3;
+
+    /// <summary>
+    /// Each birth, death (an exact burial standing for it) and marriage of the person that was cited below
+    /// <see cref="TopQuay"/> in <paramref name="was"/> and has a higher best grade in <paramref name="now"/>. Each pays the
+    /// card again, as one more gap closed. A citation without QUAY grades below every QUAY.
+    /// </summary>
+    public static IEnumerable<EnrichGap> RaisedQuays(GedIndividual was, GedIndividual now)
+    {
+        if (Raised(was.Birth, now.Birth)) yield return QuayGap("BIRT", now.Xref);
+        if (Raised(DeathFact(was), DeathFact(now))) yield return QuayGap("DEAT", now.Xref);
+        var marriages = was.FamSpouse.ToDictionary(f => f.Xref, f => f.Marriage, StringComparer.Ordinal);
+        foreach (var family in now.FamSpouse)
+            if (marriages.TryGetValue(family.Xref, out var before) && Raised(before, family.Marriage))
+                yield return QuayGap("MARR", family.Xref);
+    }
+
+    static EnrichGap QuayGap(string tag, string record) => new(tag, record, "quay");
+
+    static bool Raised(GedEvent? was, GedEvent? now) =>
+        IsCited(was) && BestQuay(was!) < TopQuay && now is not null && BestQuay(now) > BestQuay(was!);
+
+    static int BestQuay(GedEvent gedEvent) =>
+        gedEvent.Sources.Where(s => !s.NoCitation).Select(s => s.Quay ?? -1).DefaultIfEmpty(-1).Max();
+
+    static GedEvent? DeathFact(GedIndividual person) => BurialSatisfiesDeath(person) ? person.Burial : person.Death;
 
     /// <summary>A personal-note pseudo-source and a citation of no source record no evidence, so neither cites the fact.</summary>
     public static bool IsCited(GedEvent? gedEvent) => gedEvent is not null && gedEvent.Sources.Any(s => !s.NoCitation);

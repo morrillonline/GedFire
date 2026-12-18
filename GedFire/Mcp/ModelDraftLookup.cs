@@ -30,6 +30,8 @@ public sealed class ModelDraftLookup(GedModel model) : IDraftLookup
     public bool? HasRecord(string xref) =>
         model.Individuals.ContainsKey(xref) || model.Families.ContainsKey(xref) || model.Sources.ContainsKey(xref) || model.Media.ContainsKey(xref);
 
+    public bool? HoldsPeople => model.Individuals.Count > 0;
+
     public ExistingMedia? MediaRecord(string xref) =>
         model.Media.TryGetValue(xref, out var media)
             ? new ExistingMedia(media.Title, [.. media.Files.Select(f =>

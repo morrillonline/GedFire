@@ -13,5 +13,5 @@ public sealed record GapRules
     public bool IncludeSuppressed { get; init; }
 
     /// <summary>The study's scope; null deals to everyone, as before the option existed. A card outside it is never dealt, even when forced.</summary>
-    public StudyScope? Scope { get; init; }
+    public ICardScope? Scope { get; init; }
 }

@@ -218,7 +218,17 @@ public class ChangesetContractTests
             """{ "op": "createOrUpdateNote", "record": "@I1@", "text": "A note." }""",
             """{ "xref": "@NewI1@", "name": "Ada /Test/" }""");
 
-        Assert.Equal(["items[0].people[0]: @NewI1@ is declared but no op's spouse, child or parent names it"], report.Errors);
+        Assert.Equal(["items[0].people[0]: @NewI1@ is declared but no op's spouse, child or parent, nor a createOrUpdatePerson, names it"], report.Errors);
+    }
+
+    [Fact]
+    public void R4_APeopleEntryCreateOrUpdatePersonNames_IsAccepted()
+    {
+        var report = CheckOps(
+            """{ "op": "createOrUpdatePerson", "person": "@NewI1@" }""",
+            """{ "xref": "@NewI1@", "name": "Ada /Test/" }""");
+
+        Assert.Empty(report.Errors);
     }
 
     [Fact]

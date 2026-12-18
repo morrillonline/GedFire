@@ -56,6 +56,10 @@ internal sealed class RelationOpDrafter(IReadOnlyDictionary<string, DraftPerson>
         return removals.Values.Select(r => Backed(r.Op, r.Findings));
     }
 
+    /// <summary>The op that creates the tree's first person, declared in the item's people like any person a link creates.</summary>
+    public JsonObject FirstPersonOp(string xref, IEnumerable<string> findings) =>
+        Backed(new JsonObject { ["op"] = "createOrUpdatePerson", ["person"] = PersonRef(xref) }, findings);
+
     JsonNode Declaration(string xref)
     {
         var person = newPeople[xref];

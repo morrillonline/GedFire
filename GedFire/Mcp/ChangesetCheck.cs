@@ -16,7 +16,7 @@ namespace GedFire.Mcp;
 // ---------------------------------------------------------------------------
 
 /// <summary>What check: true asks of each drafted changeset: the cards to price, within the study's scope.</summary>
-sealed record DraftCheckRequest(IReadOnlyList<PointsCard>? Cards, StudyScope? Scope)
+sealed record DraftCheckRequest(IReadOnlyList<PointsCard>? Cards, ICardScope? Scope)
 {
     /// <summary>True with <paramref name="request"/> null when no check was asked for; false with an error naming the argument.</summary>
     public static bool TryRead(DraftChangesetArguments arguments, out DraftCheckRequest? request, out string? error)

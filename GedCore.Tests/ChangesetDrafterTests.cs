@@ -275,6 +275,41 @@ public class ChangesetDrafterTests
         public string? FindSource(string title, string? author) => null;
         public string? PersonName(string xref) => records.Contains(xref) ? "Ezra /Quillfeather/" : null;
         public bool? HasRecord(string xref) => records.Contains(xref);
+        public bool? HoldsPeople => records.Any(r => r.StartsWith("@I", StringComparison.Ordinal));
+    }
+
+    // ---- the first person of an empty tree ----
+
+    static DraftFinding OwnerStatement() =>
+        Finding("F-1", new DraftSource("Statement of the tree's owner", null, null, "interview, 17 Dec 2026", null, "original", "secondary"),
+            "Sarah Jane Ashby was born in 1802.", [Fact("BIRT", "1802", null, 2, "@NewI1@")], xref: "@NewI1@", card: null) with
+        {
+            People = [new DraftPerson("@NewI1@", "Sarah Jane /Ashby/", "F")],
+        };
+
+    [Fact]
+    public void OnAnEmptyTree_ADeclaredPersonNoRelationLinks_IsAddedAsTheFirstPerson()
+    {
+        var result = new ChangesetDrafter(new KnownRecordsLookup()).Draft([OwnerStatement()]);
+
+        Assert.True(result.Success, string.Join("; ", result.Errors));
+        var item = ChangesetOf(result).GetProperty("items")[0];
+        Assert.Equal("@NewI1@", item.GetProperty("people")[0].GetProperty("xref").GetString());
+        var ops = item.GetProperty("ops");
+        Assert.Equal("createOrUpdatePerson", Verb(ops[0]));
+        Assert.Equal("@NewI1@", ops[0].GetProperty("person").GetString());
+
+        byte[] emptyTree = Encoding.UTF8.GetBytes("0 HEAD\r\n1 GEDC\r\n2 VERS 7.0\r\n0 TRLR\r\n");
+        var applied = GedCore.Apply.ChangesetApplier.Run(emptyTree, GedCore.Apply.Changeset.Parse(result.Changeset!.ToJsonString()), [1], dryRun: false);
+        Assert.True(applied.Success, string.Join("; ", applied.Errors));
+    }
+
+    [Fact]
+    public void OnATreeThatHoldsPeople_ADeclaredPersonNoRelationLinks_IsRefused()
+    {
+        var result = new ChangesetDrafter(new KnownRecordsLookup("@I1@")).Draft([OwnerStatement()]);
+
+        Assert.Equal(["@NewI1@ is declared in people but no relation links it to the tree."], result.Errors);
     }
 
     [Fact]

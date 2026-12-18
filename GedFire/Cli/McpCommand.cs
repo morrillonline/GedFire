@@ -1,3 +1,4 @@
+using GedCore.Ged70;
 using GedCore.Matching;
 using GedCore.Policy;
 using GedFire.Mcp;
@@ -23,7 +24,7 @@ public sealed class McpCommand : OptionCommand
     {
         string input = commandLine.Require("--input");
         bool readOnly = commandLine.Has("--read-only");
-        if (context.FileMissing(input)) return 1;
+        if (readOnly && context.FileMissing(input)) return 1;
         string? policyPath = commandLine.Value("--policy");
         if (policyPath is not null && context.FileMissing(policyPath)) return 1;
 
@@ -33,6 +34,7 @@ public sealed class McpCommand : OptionCommand
         try
         {
             nicknames = NicknameDirectory.LoadEmbedded();
+            if (!File.Exists(absoluteInput)) WriteEmptyTree(absoluteInput);
             session = DocumentSession.Open(absoluteInput);
         }
         catch (Exception ex)
@@ -64,6 +66,14 @@ public sealed class McpCommand : OptionCommand
 
         await RunServerAsync(tools, McpServerInstructions.Build(readOnly, policy is not null)).ConfigureAwait(false);
         return 0;
+    }
+
+    // A tree that does not exist yet starts empty, so the server can serve it before its first person is added.
+    // CreateNew never replaces a file another process wrote in the meantime.
+    static void WriteEmptyTree(string path)
+    {
+        using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+        Ged70Formatter.Write(Ged70DocumentFactory.CreateEmpty(), stream);
     }
 
     static async Task RunServerAsync(McpServerPrimitiveCollection<McpServerTool> tools, string instructions)

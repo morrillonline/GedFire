@@ -7,7 +7,7 @@ namespace GedCore.Points;
 /// Decides which cards a changeset closes by what it wrote to the tree. An enrich card pays for a birth, death or
 /// marriage only: a card naming one of them closes only when that fact was written on its subject; a card naming no
 /// single fact is the deal's Enrich person card and pays its points for each gap the deal listed that the
-/// changeset closed; a new-parent, new-spouse or new-child card closes only when the family gained that
+/// changeset closed, and again for each cited fact whose best QUAY it raised; a new-parent, new-spouse or new-child card closes only when the family gained that
 /// relative, allocated one-to-one by <see cref="NewRelativeCardAllocator"/>; a biography card closes when its subject's
 /// biography gained new information (a biography note's new citation or text, or a cited fact beyond birth, death and
 /// marriage added, improved or corrected), at most once per person; a changeset that renames a
@@ -178,6 +178,7 @@ public static class CardScorer
     {
         string wrote = string.Join(", ", changes.Facts.Where(f => WrittenOnSubject(f, card.Xref, changes)).Select(f => f.Tag).Distinct());
         return "no gap the deal lists for the subject is closed: a birth, death or marriage date or place made exact, or its first citation"
+            + " (nor a cited one's best QUAY raised)"
             + (wrote.Length == 0 ? "" : $" (wrote {wrote})");
     }
 

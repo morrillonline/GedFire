@@ -16,6 +16,7 @@ internal static class OpSummary
             "createOrUpdateSpouse" => $"Link {Text(op, "person")} to spouse {PersonRef(op, "spouse", people)}{FamilyOf(op)}",
             "createOrUpdateChild" => $"Add child {PersonRef(op, "child", people)} to {Text(op, "family")}",
             "createOrUpdateParent" => $"Add {Text(op, "role")} {PersonRef(op, "parent", people)} to {Text(op, "person")}",
+            "createOrUpdatePerson" => $"Add the tree's first person, {PersonRef(op, "person", people)}",
             "createOrUpdateNote" => $"{(Has(op, "note") ? "Rewrite" : "Add")} a {(Has(op, "purpose") ? "biography " : "")}note on {Text(op, "record")}{AfterOf(op)}: \"{OneLine(Text(op, "text"))}\"",
             "deleteChild" => $"Remove child {Text(op, "child")} from {Text(op, "family")}",
             "deleteParent" => $"Remove the {Text(op, "role")} of {Text(op, "person")}",

@@ -43,7 +43,12 @@ public sealed class ResearchBriefTool
         "suppressedCards select_targets in xrefs mode deals that person alone, and totals gives personPoints (the score " +
         "of the person's own gaps), householdPoints (the score of every household card) and relativesWithCards. " +
         "studySurnames holds the person's gaps and every household card to a surname study's scope, as select_targets " +
-        "does. External " +
+        "does; scopeXrefs, in its place, holds them to the people a study names, as select_targets does. With generations " +
+        "({direction: \"ancestors\" or \"descendants\", count, surnames?}) the brief also lists, in generations, the person's " +
+        "ancestors up to count generations or descendants down to count, each once at the nearest generation (1 for parents " +
+        "or children) with the xrefs of their spouses; with surnames the walk goes on only from people born with one of them, " +
+        "so a line ends at, and still lists, a person born to another name. Those people and their spouses are the scopeXrefs " +
+        "of an ancestor or descendant study. External " +
         "research files and prior search attempts are out of scope: the caller merges those itself. Reads " +
         "the document only; writes nothing.";
 
@@ -71,6 +76,29 @@ public sealed class ResearchBriefTool
               "minItems": 1,
               "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
               "description": "The surnames of a surname study, as select_targets takes them: the person's gaps and every household card are held to the study's scope, and a card outside it is listed in suppressedCards with a reason starting \"out of study scope:\"."
+            },
+            "scopeXrefs": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 5000,
+              "items": { "type": "string", "pattern": "^@[^@]+@$", "minLength": 3 },
+              "description": "In place of studySurnames: the people of a study that names them, as select_targets takes them. The person's gaps and every household card of someone not listed are withheld and listed in suppressedCards with a reason starting \"out of study scope:\"."
+            },
+            "generations": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "direction": { "type": "string", "enum": ["ancestors", "descendants"] },
+                "count": { "type": "integer", "minimum": 1, "maximum": 30, "description": "How many generations to walk." },
+                "surnames": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
+                  "description": "Walk on only from people born with one of these surnames; omit to follow every line."
+                }
+              },
+              "required": ["direction", "count"],
+              "description": "List the person's ancestors or descendants in generations."
             }
           },
           "required": ["xref"]
@@ -203,6 +231,31 @@ public sealed class ResearchBriefTool
                 "relativesWithCards": { "type": "integer", "description": "How many household entries hold at least one card." }
               },
               "required": ["personPoints", "householdPoints", "relativesWithCards"]
+            },
+            "generations": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Only with generations: the people the walk reached, nearest generation first.",
+              "properties": {
+                "direction": { "type": "string", "enum": ["ancestors", "descendants"] },
+                "count": { "type": "integer" },
+                "surnames": { "type": "array", "items": { "type": "string" } },
+                "people": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "xref": { "type": "string" },
+                      "name": { "type": "string" },
+                      "generation": { "type": "integer", "minimum": 1 },
+                      "spouses": { "type": "array", "items": { "type": "string" }, "description": "The xrefs of the person's spouses." }
+                    },
+                    "required": ["xref", "name", "generation", "spouses"]
+                  }
+                }
+              },
+              "required": ["direction", "count", "surnames", "people"]
             }
           },
           "required": ["xref", "cardType", "person", "kin", "gaps", "suppressedCards", "possibleDuplicateOf", "possibleDuplicateCount", "plausibility", "notes"],
@@ -250,8 +303,12 @@ public sealed class ResearchBriefTool
 
     Task<CallToolResult> InvokeAsync(
         string xref, string? cardType = null, JsonElement? household = null, JsonElement? studySurnames = null,
-        CancellationToken cancellationToken = default)
-        => HandleAsync(new ResearchBriefArguments(xref, cardType) { Household = household ?? default, StudySurnames = studySurnames ?? default }, cancellationToken);
+        JsonElement? scopeXrefs = null, JsonElement? generations = null, CancellationToken cancellationToken = default)
+        => HandleAsync(new ResearchBriefArguments(xref, cardType)
+        {
+            Household = household ?? default, StudySurnames = studySurnames ?? default,
+            ScopeXrefs = scopeXrefs ?? default, Generations = generations ?? default,
+        }, cancellationToken);
 
     public Task<CallToolResult> HandleAsync(string xref, string? cardType, CancellationToken cancellationToken) =>
         HandleAsync(new ResearchBriefArguments(xref, cardType), cancellationToken);
@@ -269,7 +326,9 @@ public sealed class ResearchBriefTool
             return CallToolResults.Error(error!);
         if (!ToolArguments.TryReadOptionalBool(arguments.Household, "household", out bool household, out error))
             return CallToolResults.Error(error!);
-        if (!StudyScopeArgument.TryRead(arguments.StudySurnames, out var scope, out error))
+        if (!StudyScopeArgument.TryReadEither(arguments.StudySurnames, arguments.ScopeXrefs, out var scope, out error))
+            return CallToolResults.Error(error!);
+        if (!GenerationsArgument.TryRead(arguments.Generations, out var walk, out error))
             return CallToolResults.Error(error!);
 
         var snapshot = await _session.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
@@ -291,7 +350,7 @@ public sealed class ResearchBriefTool
             return CallToolResults.Error($"Could not open '{_absoluteGedcomPath}': {ex.Message}");
         }
 
-        var brief = _builder.Build(snapshot, person, normalizedCardType, findings, cancellationToken, scope, household);
+        var brief = _builder.Build(snapshot, person, normalizedCardType, findings, cancellationToken, scope, household, walk);
         return CallToolResults.Success(brief, CallToolResults.JsonOptions);
     }
 
@@ -313,9 +372,11 @@ public sealed class ResearchBriefTool
     }
 }
 
-/// <summary>research_brief's arguments: the person, an optional card type to emphasize, and the optional household pricing and study scope.</summary>
+/// <summary>research_brief's arguments: the person, an optional card type to emphasize, and the optional household pricing, study scope and generation walk.</summary>
 public sealed record ResearchBriefArguments(string Xref, string? CardType = null)
 {
     public JsonElement Household { get; init; }
     public JsonElement StudySurnames { get; init; }
+    public JsonElement ScopeXrefs { get; init; }
+    public JsonElement Generations { get; init; }
 }

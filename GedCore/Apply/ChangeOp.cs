@@ -9,8 +9,8 @@ namespace GedCore.Apply;
 /// replacement logged), delete (absent target is a no-op), and merge
 /// (fold a duplicate person into a survivor; idempotent by consumption —
 /// once the duplicate is gone, a re-run is a no-op). Nouns: Vital, Spouse,
-/// Child, Parent, Source, Citation, Note, Media, and — for merge only —
-/// Person. Media's delete is the one deliberate exception to "absent target
+/// Child, Parent, Source, Citation, Note, Media, and Person (created only as
+/// the first person of an empty tree, deleted, or merged). Media's delete is the one deliberate exception to "absent target
 /// is a no-op": a missing xref fails validation (see <c>MediaOps.cs</c>).
 ///
 /// Each op owns its validation (read-only, against the parsed document plus
@@ -46,6 +46,7 @@ public abstract class ChangeOp
             "createOrUpdateSpouse"   => CreateOrUpdateSpouseOp.Read(el, people),
             "createOrUpdateChild"    => CreateOrUpdateChildOp.Read(el, people),
             "createOrUpdateParent"   => CreateOrUpdateParentOp.Read(el, people),
+            "createOrUpdatePerson"   => CreateOrUpdatePersonOp.Read(el, people),
             "createOrUpdateSource"   => CreateOrUpdateSourceOp.Read(el),
             "createOrUpdateCitation" => CreateOrUpdateCitationOp.Read(el),
             "createOrUpdateNote"     => CreateOrUpdateNoteOp.Read(el),
@@ -66,7 +67,7 @@ public abstract class ChangeOp
             "mergePerson"            => MergePersonOp.Read(el),
             _ => throw new JsonException(
                 $"unsupported op '{kind}' — dialect v2 ops are createOrUpdate/delete × " +
-                "Vital|Spouse|Child|Parent|Source|Citation|Note|Media, plus deleteCitationText, deleteCitationPagePart, deleteMediaLink, deletePerson, deleteFamily and mergePerson " +
+                "Vital|Spouse|Child|Parent|Source|Citation|Note|Media, plus createOrUpdatePerson, deleteCitationText, deleteCitationPagePart, deleteMediaLink, deletePerson, deleteFamily and mergePerson " +
                 "(see the gedcom-editing skill)"),
         };
     }

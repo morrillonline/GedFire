@@ -35,7 +35,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "4.10";
+    public const string SchemaVersion = "4.11";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -136,6 +136,8 @@ public static class ChangesetDialect
             PersonRef("parent", "The parent."),
             Xref("family", "Which of the person's parent families to update, when there is more than one; a new @New<token>@ placeholder creates one."),
             FamilyCitations, NotDuplicateOf),
+        OpShape("createOrUpdatePerson",
+            PersonRef("person", "The person; a new one only as the first person of a tree that holds none. Every later person is added by a spouse, child or parent op.")),
         OpShape("createOrUpdateSource",
             Xref("xref", "An existing source's xref, or a new @New<token>@ placeholder to create one.", required: true),
             Str("auth", "Author. On an existing source an empty string removes it."),
@@ -241,7 +243,7 @@ public static class ChangesetDialect
         [
             new("item", DialectType.Integer, "The item's number, which the items argument selects.") { Required = true },
             Str("target", "A free-text label for a human reviewer; never read."),
-            Objs("people", "person", "The new people this item's ops create, each declared once and named by its placeholder xref in a spouse, child or parent field."),
+            Objs("people", "person", "The new people this item's ops create, each declared once and named by its placeholder xref in a spouse, child or parent field, or in createOrUpdatePerson's person."),
             Objs("ops", Op, "The item's ops, applied in order.", required: true),
         ]),
         new("person", "A new person an item creates.",

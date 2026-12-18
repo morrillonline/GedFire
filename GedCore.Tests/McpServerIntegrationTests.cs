@@ -51,15 +51,48 @@ public class McpServerIntegrationTests : IDisposable
     }
 
     [Fact]
-    public async Task MissingInputFile_Exits1WithEmptyStdout()
+    public async Task MissingInputFile_UnderReadOnly_Exits1WithEmptyStdout()
     {
         string missing = Path.Combine(_dir, "does-not-exist.ged");
         var (exitCode, stdout, stderr) = await McpStdioTestClient.RunToCompletionAsync(
-            ShortTimeout, "mcp", "--input", missing);
+            ShortTimeout, "mcp", "--input", missing, "--read-only");
 
         Assert.Equal(1, exitCode);
         Assert.Equal("", stdout);
         Assert.Contains(missing, stderr);
+        Assert.False(File.Exists(missing));
+    }
+
+    [Fact]
+    public async Task MissingInputFile_StartsOnANewEmptyTree_ThatAChangesetGivesItsFirstPerson()
+    {
+        string tree = Path.Combine(_dir, "master.ged");
+        await using var client = McpStdioTestClient.Start(tree);
+        await client.InitializeAsync(ShortTimeout);
+
+        var empty = await CallTool(client, "get_document_stats", "{}");
+        Assert.Equal(0, empty.GetProperty("personCount").GetInt32());
+        Assert.True(File.Exists(tree));
+
+        string changeset = Path.Combine(_dir, "first-person.json");
+        File.WriteAllText(changeset, """
+            {
+              "newSources": [ { "xref": "@NewS1@", "ops": [
+                { "op": "createOrUpdateSource", "xref": "@NewS1@", "title": "Statement of the tree's owner" } ] } ],
+              "items": [ { "item": 1,
+                "people": [ { "xref": "@NewI1@", "name": "Sarah Jane /Ashby/", "sex": "F" } ],
+                "ops": [
+                  { "op": "createOrUpdatePerson", "person": "@NewI1@" },
+                  { "op": "createOrUpdateVital", "record": "@NewI1@", "fact": "BIRT", "date": "1802",
+                    "citations": [ { "source": "@NewS1@", "quay": 2 } ] } ] } ]
+            }
+            """);
+        var applied = await CallTool(client, "apply_changeset",
+            JsonSerializer.Serialize(new { changesetPath = changeset, items = "all" }));
+        Assert.True(applied.GetProperty("success").GetBoolean(), applied.ToString());
+
+        var stats = await CallTool(client, "get_document_stats", "{}");
+        Assert.Equal(1, stats.GetProperty("personCount").GetInt32());
     }
 
     [Fact]

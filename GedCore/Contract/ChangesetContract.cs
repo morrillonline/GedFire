@@ -122,7 +122,7 @@ public static class ChangesetContract
             if (value.ValueKind != JsonValueKind.Object || field.Type != DialectType.String) return null;
             if (field.Name == "value" && shape.Field("date") is not null)
                 return "an object value is not read; give date and place as fields beside value";
-            if (PersonFields.Contains(field.Name) && IsRelationshipOp(shape))
+            if ((PersonFields.Contains(field.Name) || shape.Name == "createOrUpdatePerson" && field.Name == "person") && IsRelationshipOp(shape))
                 return "an inline person is not read; declare the person in the item's people and give only its xref here";
             return null;
         }
@@ -294,12 +294,16 @@ public static class ChangesetContract
             var named = new HashSet<string>(StringComparer.Ordinal);
             if (item.TryGetProperty("ops", out var ops) && ops.ValueKind == JsonValueKind.Array)
                 foreach (var (op, i) in ops.EnumerateArray().Select((o, i) => (o, i)))
-                    foreach (string field in PersonFields)
+                    foreach (string field in PersonFieldsOf(op))
                         PersonReference(op, field, $"{path}.ops[{i}]", path, declared, named);
 
             foreach (var (xref, i) in declared.Where(d => !named.Contains(d.Key)))
-                Errors.Add($"{path}.people[{i}]: {xref} is declared but no op's spouse, child or parent names it");
+                Errors.Add($"{path}.people[{i}]: {xref} is declared but no op's spouse, child or parent, nor a createOrUpdatePerson, names it");
         }
+
+        // createOrUpdatePerson's person creates; elsewhere "person" names someone already known.
+        static IEnumerable<string> PersonFieldsOf(JsonElement op) =>
+            Text(op, "op") == "createOrUpdatePerson" ? ["person"] : PersonFields;
 
         void PersonReference(JsonElement op, string field, string opPath, string itemPath,
                              Dictionary<string, int> declared, HashSet<string> named)

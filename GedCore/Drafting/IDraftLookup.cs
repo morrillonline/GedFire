@@ -97,6 +97,9 @@ public interface IDraftLookup : ISourceCatalog, IPersonNames, IRecordHistory, IF
     /// <summary>Whether the document holds a record with this xref; null when the lookup cannot say.</summary>
     bool? HasRecord(string xref) => null;
 
+    /// <summary>Whether the document holds any person; null when the lookup cannot say.</summary>
+    bool? HoldsPeople => null;
+
     /// <summary>The media object with this xref, or null when the document holds none or the lookup cannot say.</summary>
     ExistingMedia? MediaRecord(string xref) => null;
 }
