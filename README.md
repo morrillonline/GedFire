@@ -62,6 +62,10 @@ Replace the input path with your file's absolute path. Let the client launch
 the local stdio server rather than running a second copy in a terminal; it
 communicates through the process streams, not a network connection.
 
+GedFire's tools read and write files only inside the folder that holds the
+GEDCOM and its subfolders. Place the GEDCOM at the root of your project
+folder, with your research notes, findings and drafts beneath it.
+
 Ask your agent: **"How many people and families are in this file?"**
 It should call `get_document_stats` and report both counts.
 
@@ -308,7 +312,7 @@ covers QUAY ceilings, name corrections, and the full contract.
 | `validate_changeset` | Preview selected edits, optionally after earlier changesets, and enforce policy. |
 | `check_plausibility` | Report chronological and biological issues the edits would introduce, and check each write against the text and records it cites (pass `findingPaths`), optionally after earlier changesets. |
 | `apply_changeset` | Validate, apply, and verify selected items, or a plan of several changesets, then write the GEDCOM; mark the applied findings consumed. |
-| `import_gedcom` | Merge a GEDCOM or GEDZIP export into the GEDCOM, matching the people already there, adding only what is missing, reporting conflicts and copying its media into `media/`. A repeat import writes nothing. See [importing a tree](docs/mcp-reference.md#importing-a-tree). |
+| `import_gedcom` | Merge a GEDCOM or GEDZIP export into the GEDCOM, matching the people already there, adding only what is missing, reporting conflicts and copying its media into `media/`. A repeat import writes nothing. Copy the file to import into the GEDCOM's folder first: a GEDZIP, or the GEDCOM with its media beside it. See [importing a tree](docs/mcp-reference.md#importing-a-tree). |
 | `strip_finding_quotations` | Draft the one-time removal of the record text earlier drafts quoted in citations, with a report of every citation stripped or left alone. |
 | `strip_page_paths` | Draft the removal of local paths the policy bans (such as a cache path) from citation pages, with a report of every page rewritten or left alone. |
 
@@ -371,6 +375,12 @@ These tools deal research cards and tally the points a changeset earns.
   the client approves them.
 - A draft, report, index, or archive is never written over the GEDCOM itself.
   An output path that names it is refused, with or without `--read-only`.
+- Every file a tool reads or writes (findings, changesets, drafts, reports,
+  import sources) must lie inside the GEDCOM's folder or one of its
+  subfolders, so keep the GEDCOM at the root of your project folder. Network
+  paths, links that lead out of the folder, and report or draft paths that
+  are not `.json` files are refused. An import copies media only from the
+  imported file's own folder or GEDZIP archive.
 - A configured policy can reject a changeset at both preview and apply.
 
 Keep backups or version history. Structural validation cannot catch every
@@ -491,7 +501,7 @@ The CLI uses the same engine as the MCP server.
 | `date-calc` | Normalize dual dates or calculate dates and ages. |
 | `find-person` / `get-record` / `get-document-stats` | Run one lookup and print JSON without starting a server. |
 | `schema` | Print a versioned JSON Schema of a GedFire file contract (`finding`, `finding-file`, `record`, `argument`, `changeset`, `cards`, `changeset-report`, `draft-report`). |
-| `pack` / `unpack` | Create or extract a GEDZIP archive. |
+| `pack` / `unpack` | Create or extract a GEDZIP archive. `pack` bundles only media under `--media-dir`; a `FILE` path outside it stops the pack. |
 | `mcp` | Start the local-only stdio MCP server; no HTTP or remote transport. |
 | `tools list` / `tools describe` / `tools call` | Discover or invoke any MCP tool directly using the same JSON schemas and handlers. |
 

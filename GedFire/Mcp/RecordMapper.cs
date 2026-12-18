@@ -246,12 +246,9 @@ public sealed class RecordMapper
         if (MediaPaths.IsAbsoluteUrl(rawPath))
             return (rawPath, true);
 
-        string relative = MediaPaths.UnescapeFilePath(rawPath);
-        string mediaRoot = Path.GetFullPath(_mediaDir);
-        string full = Path.GetFullPath(Path.Combine(mediaRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
-        bool withinRoot = full == mediaRoot || full.StartsWith(mediaRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+        string? full = MediaPaths.ResolveWithin(_mediaDir, rawPath);
 
-        return withinRoot && File.Exists(full) ? (full, true) : (rawPath, false);
+        return full is not null && File.Exists(full) ? (full, true) : (rawPath, false);
     }
 
     static CropDetail? MapCrop(GedCrop? crop) =>

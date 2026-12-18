@@ -20,6 +20,8 @@ public sealed class ValidateDocumentTool
 {
     public const string ToolName = "validate_document";
 
+    public const string Title = "Validate Document";
+
     public const string Description =
         "Run GEDCOM 7 conformance checks against this server's bound document -- the same checks `gedfire " +
         "validate` performs -- and return the findings structured instead of as plain-text lines. Reports tag " +
@@ -90,9 +92,10 @@ public sealed class ValidateDocumentTool
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
     }
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     // The delegate McpServerTool.Create binds arguments to and invokes.
     Task<CallToolResult> InvokeAsync(bool warningsAsErrors = false, CancellationToken cancellationToken = default) =>

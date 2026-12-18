@@ -8,13 +8,14 @@ namespace GedCore.Tests;
 public class DraftPackageToolTests : IDisposable
 {
     readonly TempDocumentSessions _sessions = new();
-    readonly string _dir = Directory.CreateTempSubdirectory("gedfire-package-tests-").FullName;
+    readonly string _dir;
     readonly string _out;
     readonly DraftChangesetTool _drafter;
     readonly DraftPackageTool _tool;
 
     public DraftPackageToolTests()
     {
+        _dir = _sessions.NewFolder();
         _out = Path.Combine(_dir, "out");
         Directory.CreateDirectory(_out);
         var session = _sessions.Open(Ged, out string path);
@@ -405,7 +406,7 @@ public class DraftPackageToolTests : IDisposable
         var tool = new DraftPackageTool(ged, new ToolGate());
 
         var result = await tool.HandleAsync(
-            new DraftPackageArguments(Json(new[] { Path.Combine(_dir, "a.changes.json") }), Json(_out), Json("tree"), Json(true)),
+            new DraftPackageArguments(Json(new[] { Path.Combine(_out, "a.changes.json") }), Json(_out), Json("tree"), Json(true)),
             CancellationToken.None);
 
         Assert.True(result.IsError);

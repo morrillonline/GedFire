@@ -25,21 +25,11 @@ public sealed record LoadedFindings(IReadOnlyList<DraftFinding> Findings, IReadO
 public static partial class FindingFileLoader
 {
     /// <summary>
-    /// Reads every finding file named in <paramref name="paths"/>; the findings are empty when any file has an error, each naming its
-    /// file. A finding ruled unmatched is about nobody in the tree, so it is left out and nothing is drafted from it.
+    /// The drafts of finding files already read; the findings are empty when any file has an error, each naming its file. A
+    /// finding ruled unmatched is about nobody in the tree, so it is left out, and a consumed finding is closed, so it is refused.
+    /// The findings they cite are read from beside them, inside <paramref name="paths"/>.
     /// </summary>
-    public static LoadedFindings Load(JsonElement paths)
-    {
-        if (!ToolArguments.TryReadOptionalStringList(paths, "findingPaths", out var names, out string? error))
-            return new LoadedFindings([], [], [error!]);
-        if (names.Count == 0)
-            return new LoadedFindings([], [], ["findingPaths must name at least one finding file."]);
-
-        return Load([.. names.Select(name => FindingFileReader.ReadPath(Path.GetFullPath(name)))]);
-    }
-
-    /// <summary>The drafts of finding files already read, under the same rules. A consumed finding is closed, so it is refused.</summary>
-    public static LoadedFindings Load(IReadOnlyList<FindingFile> files)
+    public static LoadedFindings Load(IReadOnlyList<FindingFile> files, ToolPaths paths)
     {
         var loaded = files.Where(f => !(f.IsValid && f.IsUnmatched)).Select(ForDrafting).ToList();
         if (loaded.Count == 0)
@@ -48,16 +38,12 @@ public static partial class FindingFileLoader
         errors.AddRange(loaded.SelectMany(f => f.Errors));
         if (errors.Count > 0) return new LoadedFindings([], [], errors);
 
-        var cited = StagedFindings.CitedBeside(loaded.Select(f => (f.Name, f.Finding!)));
+        var cited = StagedFindings.CitedBeside(loaded.Select(f => (f.Name, f.Finding!)), paths);
         return new LoadedFindings([.. loaded.Select(f => f.Finding!)], [.. loaded.Select(f => f.Name)], [])
         {
             Cited = cited,
         };
     }
-
-    /// <summary>Reads each named file, in order; a file that cannot be read comes back with its error.</summary>
-    public static IReadOnlyList<LoadedFindingFile> LoadAll(IEnumerable<string> names) =>
-        [.. names.Select(name => Path.GetFullPath(name)).Select(path => ForDrafting(FindingFileReader.ReadPath(path)))];
 
     /// <summary>Reads one finding file's stream; <paramref name="name"/> labels its errors.</summary>
     public static LoadedFindingFile Read(Stream stream, string name) => ForDrafting(FindingFileReader.Read(stream, name));

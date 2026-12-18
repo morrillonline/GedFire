@@ -11,7 +11,7 @@ namespace GedFire.Mcp;
 sealed record CleanupFiles(string OutPath, ReportRequest? Report, bool Overwrite)
 {
     public static bool TryRead(
-        JsonElement outPath, JsonElement reportPath, JsonElement overwrite, string gedcomPath, out CleanupFiles? files, out string? error)
+        JsonElement outPath, JsonElement reportPath, JsonElement overwrite, ToolPaths paths, out CleanupFiles? files, out string? error)
     {
         files = null;
         if (!ToolArguments.TryReadOptionalString(outPath, "outPath", out string? path, out error)) return false;
@@ -21,18 +21,13 @@ sealed record CleanupFiles(string OutPath, ReportRequest? Report, bool Overwrite
             error = "outPath is required: where to write the changeset.";
             return false;
         }
-        string fullOut = Path.GetFullPath(path.Trim());
-        if (GedcomOverwriteGuard.Refusal(fullOut, "outPath", gedcomPath) is { } refusal)
-        {
-            error = refusal;
-            return false;
-        }
+        if (!paths.TryWrite(path, "outPath", out string fullOut, out error)) return false;
         if (File.Exists(fullOut) && !replace)
         {
             error = $"outPath {fullOut} already exists; pass overwrite: true to replace it.";
             return false;
         }
-        if (!ReportFile.TryRead(reportPath, overwrite, default, gedcomPath, out var report, out error)) return false;
+        if (!ReportFile.TryRead(reportPath, overwrite, default, paths, out var report, out error)) return false;
         if (report is not null && report.FullPath == fullOut)
         {
             error = "reportPath must differ from outPath.";

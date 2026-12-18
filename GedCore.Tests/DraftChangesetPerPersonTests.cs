@@ -9,11 +9,12 @@ namespace GedCore.Tests;
 public class DraftChangesetPerPersonTests : IDisposable
 {
     readonly TempDocumentSessions _sessions = new();
-    readonly string _dir = Directory.CreateTempSubdirectory("gedfire-per-person-tests-").FullName;
+    readonly string _dir;
     readonly string _out;
 
     public DraftChangesetPerPersonTests()
     {
+        _dir = _sessions.NewFolder();
         _out = Path.Combine(_dir, "out");
         Directory.CreateDirectory(_out);
     }

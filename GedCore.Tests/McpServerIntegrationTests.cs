@@ -168,6 +168,8 @@ public class McpServerIntegrationTests : IDisposable
             bool isDraft = name is "draft_changeset" or "draft_correlation" or "draft_package" or "strip_finding_quotations" or "strip_page_paths"
                 or "validate_finding";
             var annotations = tool.GetProperty("annotations");
+            Assert.False(string.IsNullOrWhiteSpace(tool.GetProperty("title").GetString()), $"{name} has no title");
+            Assert.Equal(tool.GetProperty("title").GetString(), annotations.GetProperty("title").GetString());
             Assert.Equal(!isApply && !isDraft, annotations.GetProperty("readOnlyHint").GetBoolean());
             Assert.Equal(isApply, annotations.GetProperty("destructiveHint").GetBoolean());
             Assert.Equal(!isApply && !isDraft && name != "select_targets", annotations.GetProperty("idempotentHint").GetBoolean());

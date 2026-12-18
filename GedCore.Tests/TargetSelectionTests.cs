@@ -1099,6 +1099,92 @@ public class GapDetectorTests
         Assert.False(DeathDateIsAGap(ged, new HonestRange(MaxSpanMonths: 24, MinQuay: 1)));
     }
 
+    // William's birth is exact and cited by the given citation lines; he has an exact cited burial and no marriage.
+    static string ExactlyBornAndBuried(string birthCitation, string burialCitation = "2 SOUR @S1@\n3 QUAY 3") => $"""
+        0 @I1@ INDI
+        1 NAME William /Morrill/
+        1 SEX M
+        1 BIRT
+        2 DATE 1 JAN 1750
+        2 PLAC Boston, Massachusetts
+        {birthCitation}
+        1 BURI
+        2 DATE 3 MAR 1810
+        2 PLAC Boston, Massachusetts
+        {burialCitation}
+        """;
+
+    static SelectionTarget? EnrichCard(string ged, int? belowQuay) =>
+        DetectPeople(ged, new GapRules { BelowQuay = belowQuay }).Targets.SingleOrDefault(t => t.CardType == "Enrich person");
+
+    [Fact]
+    public void EnrichPerson_ALowQuayAlone_DealsNoCardUnlessAsked() =>
+        Assert.Null(EnrichCard(ExactlyBornAndBuried("2 SOUR @S1@\n3 QUAY 1"), belowQuay: null));
+
+    [Fact]
+    public void EnrichPerson_BelowQuay_ListsACitedFactGradedUnderIt_ForOnePoint()
+    {
+        var card = EnrichCard(ExactlyBornAndBuried("2 SOUR @S1@\n3 QUAY 1"), belowQuay: 3)!;
+
+        var birth = Assert.Single(card.Enrichments!);
+        Assert.Equal(("Birth", false, false, false, 3, 1),
+            (birth.Fact, birth.MissingDate, birth.MissingPlace, birth.MissingCitation, birth.BelowQuay, birth.CurrentQuay));
+        Assert.Equal(1, card.NominalPoints);
+    }
+
+    [Theory]
+    [InlineData("2 SOUR @S1@\n3 QUAY 3", 3)]
+    [InlineData("2 SOUR @S1@\n3 QUAY 2", 2)]
+    public void EnrichPerson_BelowQuay_PassesOverAFactGradedAtOrAboveIt(string citation, int belowQuay) =>
+        Assert.Null(EnrichCard(ExactlyBornAndBuried(citation), belowQuay));
+
+    [Fact]
+    public void EnrichPerson_BelowQuay_GradesAnUngradedCitationBelowEveryQuay()
+    {
+        var birth = Assert.Single(EnrichCard(ExactlyBornAndBuried("2 SOUR @S1@"), belowQuay: 1)!.Enrichments!);
+
+        Assert.Equal((1, (int?)null), (birth.BelowQuay, birth.CurrentQuay));
+    }
+
+    [Fact]
+    public void EnrichPerson_BelowQuay_LeavesAnUncitedFactToItsCitationGap()
+    {
+        var birth = Assert.Single(EnrichCard(ExactlyBornAndBuried("1 NOTE Uncited."), belowQuay: 3)!.Enrichments!);
+
+        Assert.True(birth.MissingCitation);
+        Assert.Null(birth.BelowQuay);
+    }
+
+    [Fact]
+    public void EnrichPerson_BelowQuay_ListsTheExactBurialThatStandsForTheDeath_ForItsGradeOnly()
+    {
+        string ged = ExactlyBornAndBuried("2 SOUR @S1@\n3 QUAY 3", burialCitation: "2 SOUR @S1@\n3 QUAY 0");
+
+        var burial = Assert.Single(EnrichCard(ged, belowQuay: 3)!.Enrichments!);
+        Assert.Equal(("Burial", false, 3, 0), (burial.Fact, burial.MissingCitation, burial.BelowQuay, burial.CurrentQuay));
+        Assert.Null(EnrichCard(ExactlyBornAndBuried("2 SOUR @S1@\n3 QUAY 3", burialCitation: ""), belowQuay: 3));
+    }
+
+    [Fact]
+    public void EnrichPerson_BelowQuay_AddsAPointToAFactListedForAnotherGap()
+    {
+        const string ged = """
+            0 @I1@ INDI
+            1 NAME William /Morrill/
+            1 SEX M
+            1 BIRT
+            2 DATE 1 JAN 1750
+            2 SOUR @S1@
+            3 QUAY 1
+            """;
+
+        var withoutFloor = DetectPeople(ged).Targets.Single(t => t.CardType == "Enrich person");
+        var withFloor = EnrichCard(ged, belowQuay: 3)!;
+
+        Assert.Equal(withoutFloor.NominalPoints + 1, withFloor.NominalPoints);
+        Assert.Equal(3, withFloor.Enrichments!.Single(e => e.Fact == "Birth").BelowQuay);
+    }
+
     [Fact]
     public void Died_FallsBackToTheBurialWhenThereIsNoDeath()
     {

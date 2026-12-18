@@ -19,6 +19,8 @@ public sealed class PriceCardsTool
 {
     public const string ToolName = "price_cards";
 
+    public const string Title = "Price Cards";
+
     public const string Description =
         "Price research cards against a surname study's scope, without a changeset: for each card, in input order, whether " +
         "the scope deals it (inScope) and, when it does not, the reason validate_changeset gives for the same card with the same " +
@@ -81,16 +83,19 @@ public sealed class PriceCardsTool
 
     readonly DocumentSession _session;
     readonly ToolGate _gate;
+    readonly ToolPaths _paths;
 
     public PriceCardsTool(DocumentSession session, ToolGate gate)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
+        _paths = new ToolPaths(session.DocumentPath);
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
     }
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     Task<CallToolResult> InvokeAsync(
         JsonElement? cards = null, JsonElement? cardsPath = null, JsonElement? studySurnames = null,
@@ -102,7 +107,7 @@ public sealed class PriceCardsTool
 
     async Task<CallToolResult> ExecuteAsync(PriceCardsArguments arguments, CancellationToken cancellationToken)
     {
-        if (!ArgumentFile.TryResolve(arguments.Cards, "cards", arguments.CardsPath, "cardsPath", out var cards, out string? error))
+        if (!ArgumentFile.TryResolve(arguments.Cards, "cards", arguments.CardsPath, "cardsPath", _paths, out var cards, out string? error))
             return CallToolResults.Error(error!);
         if (!PointsCardReader.TryRead(cards, out var cardList, out error))
             return CallToolResults.Error(error!);

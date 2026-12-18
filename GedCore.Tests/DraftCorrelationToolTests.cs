@@ -11,7 +11,9 @@ namespace GedCore.Tests;
 public class DraftCorrelationToolTests : IDisposable
 {
     readonly TempDocumentSessions _sessions = new();
-    readonly CorrelationFixtures _files = new();
+    readonly CorrelationFixtures _files;
+
+    public DraftCorrelationToolTests() => _files = new(_sessions.NewFolder());
 
     public void Dispose()
     {

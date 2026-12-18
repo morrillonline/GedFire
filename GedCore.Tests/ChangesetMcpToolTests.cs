@@ -282,4 +282,17 @@ public class ChangesetMcpToolTests : IDisposable
         Assert.Throws<ArgumentException>(() => new ValidateChangesetTool("", new ToolGate()));
         Assert.Throws<ArgumentException>(() => new ApplyChangesetTool("", new ToolGate(), readOnly: false));
     }
+
+    [Fact]
+    public async Task ValidateChangeset_AChangesetOutsideTheGedcomsFolder_IsRefusedNamingTheField()
+    {
+        var tool = new ValidateChangesetTool(WriteGed(), new ToolGate());
+        string outside = Path.Combine(Path.GetTempPath(), "gedfire-elsewhere", "changeset.json");
+
+        var result = await tool.HandleAsync(outside, "all", CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.StartsWith("changesetPath", ((TextContentBlock)result.Content[0]).Text);
+        Assert.Contains("is outside", ((TextContentBlock)result.Content[0]).Text);
+    }
 }

@@ -24,6 +24,8 @@ public sealed class DraftChangesetTool
 {
     public const string ToolName = "draft_changeset";
 
+    public const string Title = "Draft Changeset";
+
     public const string Description =
         "Compile findings into a changeset in the op dialect, so the mechanical parts are written the same way every " +
         "time: one source record per collection (an existing source with the same title and author is cited instead " +
@@ -229,19 +231,22 @@ public sealed class DraftChangesetTool
         """, DraftChangesetSchemas.AddOutputs);
 
     readonly DocumentSession _session;
+    readonly ToolPaths _paths;
     readonly ToolGate _gate;
     readonly ChangesetPolicy? _policy;
 
     public DraftChangesetTool(DocumentSession session, ToolGate gate, ChangesetPolicy? policy = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
+        _paths = new ToolPaths(session.DocumentPath);
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
         _policy = policy;
     }
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.CreatesFiles);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.CreatesFiles)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     // Arguments arrive as raw JsonElements so a wrong shape is reported by
     // field name rather than failing inside the SDK binder.
@@ -278,32 +283,31 @@ public sealed class DraftChangesetTool
             return CallToolResults.Error(error!);
         if (!ToolArguments.TryReadOptionalBool(arguments.Overwrite, "overwrite", out bool replace, out error))
             return CallToolResults.Error(error!);
-        if (path is not null && string.IsNullOrWhiteSpace(path))
-            return CallToolResults.Error("outPath must not be blank.");
-        if (path is not null && GedcomOverwriteGuard.Refusal(path.Trim(), "outPath", _session.DocumentPath) is { } refusal)
-            return CallToolResults.Error(refusal);
-        if (!ReportFile.TryRead(arguments.ReportPath, arguments.Overwrite, arguments.Verbose, _session.DocumentPath, out var report, out error))
+        string? outPath = null;
+        if (path is not null && !_paths.TryWrite(path, "outPath", out outPath, out error))
             return CallToolResults.Error(error!);
-        if (report is not null && path is not null && Path.GetFullPath(path.Trim()) == report.FullPath)
+        if (!ReportFile.TryRead(arguments.ReportPath, arguments.Overwrite, arguments.Verbose, _paths, out var report, out error))
+            return CallToolResults.Error(error!);
+        if (report is not null && outPath is not null && outPath == report.FullPath)
             return CallToolResults.Error("reportPath must differ from outPath.");
-        if (!DraftFolder.TryRead(arguments, replace, out var folder, out error))
+        if (!DraftFolder.TryRead(arguments, replace, _paths, out var folder, out error))
             return CallToolResults.Error(error!);
-        if (!DraftCheckRequest.TryRead(arguments, out var check, out error))
+        if (!DraftCheckRequest.TryRead(arguments, _paths, out var check, out error))
             return CallToolResults.Error(error!);
         if (!ToolArguments.TryReadOptionalBool(arguments.Verbose, "verbose", out bool verbose, out error))
             return CallToolResults.Error(error!);
 
         if (folder is not null)
         {
-            var (perPerson, refused) = await new PersonChangesetDrafter(_session, _policy).DraftAsync(arguments, folder, check, cancellationToken).ConfigureAwait(false);
+            var (perPerson, refused) = await new PersonChangesetDrafter(_session, _policy, _paths).DraftAsync(arguments, folder, check, cancellationToken).ConfigureAwait(false);
             return perPerson is null ? CallToolResults.Error(refused!) : RespondPerPerson(perPerson, report, verbose);
         }
 
-        var input = DraftInputReader.ReadFindings(arguments, out error);
+        var input = DraftInputReader.ReadFindings(arguments, _paths, out error);
         if (error is not null) return CallToolResults.Error(error);
-        var notes = DraftInputReader.ReadNotes(arguments, input.Findings.Concat(input.Cited).Select(f => f.Id), out error);
+        var notes = DraftInputReader.ReadNotes(arguments, _paths, input.Findings.Concat(input.Cited).Select(f => f.Id), out error);
         if (error is not null) return CallToolResults.Error(error);
-        if (!ArgumentFile.TryResolve(arguments.Media, "media", arguments.MediaPath, "mediaPath", out var mediaElement, out error))
+        if (!ArgumentFile.TryResolve(arguments.Media, "media", arguments.MediaPath, "mediaPath", _paths, out var mediaElement, out error))
             return CallToolResults.Error(error!);
         var media = DraftFindingReader.ReadMedia(mediaElement);
         var inputErrors = input.Errors.Concat(notes.Errors).Concat(media.Errors).ToList();
@@ -317,9 +321,9 @@ public sealed class DraftChangesetTool
 
         byte[]? bytes = draft.Success ? ChangesetFileWriter.Serialize(draft.Changeset!) : null;
         string? writtenTo = null;
-        if (path is not null && bytes is not null)
+        if (outPath is not null && bytes is not null)
         {
-            writtenTo = ChangesetFileWriter.TryWrite(Path.GetFullPath(path.Trim()), bytes, replace, out string? writeError);
+            writtenTo = ChangesetFileWriter.TryWrite(outPath, bytes, replace, out string? writeError);
             if (writeError is not null) return Respond(new DraftChangesetResult(false, draft.Changeset, draft.Decisions, [writeError], null), report);
         }
 
@@ -339,9 +343,9 @@ public sealed class DraftChangesetTool
     }
 
     // The findings drafted and cited, each with its record when its file holds one.
-    static List<EvidenceFinding> Evidence(FindingInput input, NoteInput notes)
+    List<EvidenceFinding> Evidence(FindingInput input, NoteInput notes)
     {
-        var records = FindingBatch.Of(input.Read).Records;
+        var records = FindingBatch.Of(input.Read, _paths).Records;
         return [.. input.Findings.Concat(input.Cited).Concat(notes.Cited).DistinctBy(f => f.Id)
             .Select(f => new EvidenceFinding(f.Id, f.Extract, records.TryGetValue(f.Id, out var record) ? FindingRecord.Read(record) : null))];
     }

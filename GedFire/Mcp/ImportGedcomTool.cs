@@ -19,6 +19,8 @@ public sealed class ImportGedcomTool
 {
     public const string ToolName = "import_gedcom";
 
+    public const string Title = "Import GEDCOM";
+
     public const string Description =
         "Import a family tree exported from another program (a GEDCOM 5.5 or 7 .ged file, or a .gdz/.gedzip GEDZIP archive) " +
         "into this server's bound GEDCOM, merging it with the people already there. One call does the whole job: there is " +
@@ -45,7 +47,7 @@ public sealed class ImportGedcomTool
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "sourcePath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The tree to import: a .ged (GEDCOM 5.5 or 7), .gdz or .gedzip file." },
+            "sourcePath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The tree to import: a .ged (GEDCOM 5.5 or 7), .gdz or .gedzip file. It must lie inside the GEDCOM's folder, so copy it there first; media are read only from beside it or from inside a GEDZIP." },
             "dryRun": { "type": "boolean", "description": "Report what the import would do, writing nothing and copying no file. Default false." },
             "reportPath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "Write the full result, report included, to this file; the response then carries only the counts unless verbose is true. The folder must exist; refused when it is the GEDCOM file, or exists unless overwrite is true." },
             "overwrite": { "type": "boolean", "description": "Replace an existing file at reportPath. Default false." },
@@ -84,6 +86,7 @@ public sealed class ImportGedcomTool
         """;
 
     readonly string _absoluteGedcomPath;
+    readonly ToolPaths _paths;
     readonly string _mediaFolder;
     readonly ToolGate _gate;
     readonly bool _readOnly;
@@ -94,15 +97,17 @@ public sealed class ImportGedcomTool
     {
         if (string.IsNullOrEmpty(absoluteGedcomPath)) throw new ArgumentException("Path must not be empty.", nameof(absoluteGedcomPath));
         _absoluteGedcomPath = absoluteGedcomPath;
+        _paths = new ToolPaths(absoluteGedcomPath);
         _mediaFolder = Path.Combine(mediaDirectory, "media");
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
         _readOnly = readOnly;
         _nicknames = nicknames ?? throw new ArgumentNullException(nameof(nicknames));
     }
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.Writes);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.Writes)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     Task<CallToolResult> InvokeAsync(
         JsonElement? sourcePath = null, JsonElement? dryRun = null, JsonElement? reportPath = null, JsonElement? overwrite = null,
@@ -122,7 +127,7 @@ public sealed class ImportGedcomTool
                 "This server was started with --read-only: import_gedcom may only preview. Pass dryRun: true, or restart " +
                 "`gedfire mcp` without --read-only to import.");
         if (!TryReadSource(arguments.SourcePath, out string? source, out error)) return CallToolResults.Error(error!);
-        if (!ReportFile.TryRead(arguments.ReportPath, arguments.Overwrite, arguments.Verbose, _absoluteGedcomPath, out var report, out error))
+        if (!ReportFile.TryRead(arguments.ReportPath, arguments.Overwrite, arguments.Verbose, _paths, out var report, out error))
             return CallToolResults.Error(error!);
 
         ImportRun run;
@@ -138,6 +143,9 @@ public sealed class ImportGedcomTool
         return Respond(ImportGedcomResult.Of(run, dryRun), report);
     }
 
+    const string CopyIntoFolder =
+        "Copy the file to import into that folder (a GEDZIP, or the GEDCOM together with its media folder) and import it from there.";
+
     bool TryReadSource(JsonElement element, out string? source, out string? error)
     {
         source = null;
@@ -147,10 +155,11 @@ public sealed class ImportGedcomTool
             error = "sourcePath is required: the .ged, .gdz or .gedzip file to import.";
             return false;
         }
-        source = Path.GetFullPath(path.Trim());
+        if (!_paths.TryRead(path, "sourcePath", CopyIntoFolder, out string full, out error)) return false;
+        source = full;
         if (!File.Exists(source))
             error = $"sourcePath {source} does not exist.";
-        else if (GedcomOverwriteGuard.Refusal(source, "sourcePath", _absoluteGedcomPath) is not null)
+        else if (_paths.IsGedcom(source))
             error = $"sourcePath {source} is this server's own GEDCOM; import a different file.";
         return error is null;
     }

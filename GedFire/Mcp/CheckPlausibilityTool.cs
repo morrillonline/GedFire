@@ -24,6 +24,8 @@ public sealed class CheckPlausibilityTool
 {
     public const string ToolName = "check_plausibility";
 
+    public const string Title = "Check Plausibility";
+
     public const string Description =
         "Dry-run a proposal changeset against this server's bound GEDCOM document (the same in-memory path " +
         "validate_changeset uses) and return just the plausibility findings the changeset would newly " +
@@ -101,18 +103,21 @@ public sealed class CheckPlausibilityTool
     readonly string _absoluteGedcomPath;
     readonly ToolGate _gate;
     readonly EvidenceOptions _options;
+    readonly ToolPaths _paths;
 
     public CheckPlausibilityTool(string absoluteGedcomPath, ToolGate gate, ChangesetPolicy? policy = null)
     {
         if (string.IsNullOrEmpty(absoluteGedcomPath)) throw new ArgumentException("Path must not be empty.", nameof(absoluteGedcomPath));
         _absoluteGedcomPath = absoluteGedcomPath;
+        _paths = new ToolPaths(absoluteGedcomPath);
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
         _options = policy?.EvidenceOptions ?? EvidenceOptions.None;
     }
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     // The delegate McpServerTool.Create binds arguments to and invokes.
     Task<CallToolResult> InvokeAsync(
@@ -141,11 +146,13 @@ public sealed class CheckPlausibilityTool
 
     CallToolResult Execute(string changesetPath, string items, JsonElement after, JsonElement findingPaths, CancellationToken cancellationToken)
     {
-        if (!ChangesetRequest.TryLoad(changesetPath, items, out var request, out var error))
+        if (!_paths.TryRead(changesetPath, "changesetPath", out string fullChangeset, out string? pathError))
+            return CallToolResults.Error(pathError!);
+        if (!ChangesetRequest.TryLoad(fullChangeset, items, out var request, out var error))
             return error!;
-        if (!PriorChangesets.TryRead(after, out var prior, out string? afterError))
+        if (!PriorChangesets.TryRead(after, _paths, out var prior, out string? afterError))
             return CallToolResults.Error(afterError!);
-        if (!EvidenceFindingFiles.TryLoad(findingPaths, out var findings, out string? findingsError))
+        if (!EvidenceFindingFiles.TryLoad(findingPaths, _paths, out var findings, out string? findingsError))
             return CallToolResults.Error(findingsError!);
 
         ApplyResult result;

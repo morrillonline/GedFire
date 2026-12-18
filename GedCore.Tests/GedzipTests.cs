@@ -94,6 +94,21 @@ public sealed class GedzipTests : IDisposable
         Assert.Contains("documents/will with spaces.pdf", ex.Message);
     }
 
+    [Theory]
+    [InlineData("../secret.txt")]
+    [InlineData("/etc/passwd")]
+    [InlineData("C:/Users/someone/.ssh/id_rsa")]
+    public void AFilePathOutsideTheMediaFolder_IsRefused_AndNothingOutsideIsBundled(string payload)
+    {
+        File.WriteAllText(Path.Combine(_workDir, "secret.txt"), "secret");
+        var doc = Ged70Parser.Parse($"0 @M1@ OBJE\n1 FILE {payload}\n2 FORM text/plain\n");
+        string gdzPath = Path.Combine(_workDir, "family.gdz");
+
+        var ex = Assert.Throws<InvalidDataException>(() => GedzipWriter.Write(doc, _mediaDir, gdzPath));
+        Assert.Contains("@M1@", ex.Message);
+        Assert.Contains("only files under the media folder are bundled", ex.Message);
+    }
+
     [Fact]
     public void ArchiveWithoutGedcomEntry_ThrowsFormatException()
     {

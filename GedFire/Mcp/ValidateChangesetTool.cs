@@ -19,6 +19,8 @@ public sealed class ValidateChangesetTool
 {
     public const string ToolName = "validate_changeset";
 
+    public const string Title = "Validate Changeset";
+
     public const string Description =
         "Dry-run a proposal changeset against this server's bound GEDCOM document without writing anything: " +
         "validates every selected op -- target xrefs resolve, fact selectors are unambiguous, cited sources " +
@@ -51,18 +53,21 @@ public sealed class ValidateChangesetTool
     readonly string _absoluteGedcomPath;
     readonly ToolGate _gate;
     readonly ChangesetPolicy? _policy;
+    readonly ToolPaths _paths;
 
     public ValidateChangesetTool(string absoluteGedcomPath, ToolGate gate, ChangesetPolicy? policy = null)
     {
         _policy = policy;
         if (string.IsNullOrEmpty(absoluteGedcomPath)) throw new ArgumentException("Path must not be empty.", nameof(absoluteGedcomPath));
         _absoluteGedcomPath = absoluteGedcomPath;
+        _paths = new ToolPaths(absoluteGedcomPath);
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
     }
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     // The delegate McpServerTool.Create binds arguments to and invokes.
     Task<CallToolResult> InvokeAsync(
@@ -97,7 +102,7 @@ public sealed class ValidateChangesetTool
 
     CallToolResult Execute(ValidateChangesetArguments arguments, CancellationToken cancellationToken)
     {
-        if (!ArgumentFile.TryResolve(arguments.Cards, "cards", arguments.CardsPath, "cardsPath", out var cards, out string? error))
+        if (!ArgumentFile.TryResolve(arguments.Cards, "cards", arguments.CardsPath, "cardsPath", _paths, out var cards, out string? error))
             return CallToolResults.Error(error!);
         if (!PointsCardReader.TryRead(cards, out var cardList, out error))
             return CallToolResults.Error(error!);
@@ -105,13 +110,15 @@ public sealed class ValidateChangesetTool
             return CallToolResults.Error(error!);
         if (scope is not null && cardList is null)
             return CallToolResults.Error($"{StudyScopeArgument.Name} needs cards or cardsPath: it scopes the points preview.");
-        if (!ReportFile.TryRead(arguments.ReportPath, arguments.Overwrite, arguments.Verbose, _absoluteGedcomPath, out var report, out error))
+        if (!ReportFile.TryRead(arguments.ReportPath, arguments.Overwrite, arguments.Verbose, _paths, out var report, out error))
             return CallToolResults.Error(error!);
-        if (!PriorChangesets.TryRead(arguments.After, out var after, out error))
+        if (!PriorChangesets.TryRead(arguments.After, _paths, out var after, out error))
+            return CallToolResults.Error(error!);
+        if (!_paths.TryRead(arguments.ChangesetPath, "changesetPath", out string fullChangeset, out error))
             return CallToolResults.Error(error!);
 
         return ChangesetToolSupport.Execute(
-            _absoluteGedcomPath, arguments.ChangesetPath, arguments.Items, dryRun: true, cancellationToken, _policy, cardList,
+            _absoluteGedcomPath, fullChangeset, arguments.Items, dryRun: true, cancellationToken, _policy, cardList,
             report, after, scope);
     }
 }

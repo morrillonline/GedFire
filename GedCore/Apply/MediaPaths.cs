@@ -30,4 +30,37 @@ public static class MediaPaths
         IsAbsoluteUrl(path)
             ? path
             : string.Join('/', path.Split('/').Select(Uri.UnescapeDataString));
+
+    /// <summary>
+    /// The file a relative <c>FILE</c> payload names inside <paramref name="folder"/>; null for a URL, a <c>file:</c> URI,
+    /// a rooted, drive or network path, or one that climbs out of the folder. Nothing is opened to decide.
+    /// </summary>
+    public static string? ResolveWithin(string folder, string payload)
+    {
+        if (IsAbsoluteUrl(payload)) return null;
+        string relative = UnescapeFilePath(payload);
+        if (!IsContainedRelative(relative)) return null;
+
+        string root = Path.GetFullPath(folder);
+        string full = Path.GetFullPath(Path.Combine(root, relative.Replace('\\', '/').Replace('/', Path.DirectorySeparatorChar)));
+        string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+        return full.StartsWith(prefix, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase) ? full : null;
+    }
+
+    /// <summary>
+    /// True when a logical path stays inside the folder it is read against: relative, naming no drive, machine or URI
+    /// scheme (no colon), and never climbing above where it starts.
+    /// </summary>
+    public static bool IsContainedRelative(string logicalPath)
+    {
+        string path = logicalPath.Replace('\\', '/');
+        if (path.Length == 0 || path.StartsWith('/') || path.Contains(':')) return false;
+        int depth = 0;
+        foreach (string segment in path.Split('/'))
+        {
+            if (segment == "..") { if (--depth < 0) return false; }
+            else if (segment is not ("" or ".")) depth++;
+        }
+        return true;
+    }
 }

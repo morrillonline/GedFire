@@ -23,7 +23,10 @@ public sealed record FindingWriteRequest(string Folder, string Site, string Reco
     public static string IdFor(string site, string recordKey) =>
         "F-" + Convert.ToHexStringLower(SHA1.HashData(Encoding.UTF8.GetBytes(site + "|" + recordKey)))[..12];
 
-    public static bool TryRead(JsonElement write, out FindingWriteRequest? request, out string? error)
+    /// <summary>
+    /// Reads the write argument; its folder must be one <paramref name="paths"/> lets a tool write into.
+    /// </summary>
+    public static bool TryRead(JsonElement write, ToolPaths paths, out FindingWriteRequest? request, out string? error)
     {
         request = null;
         if (write.ValueKind != JsonValueKind.Object)
@@ -37,13 +40,15 @@ public sealed record FindingWriteRequest(string Folder, string Site, string Reco
             || !TryReadRecordKey(write, finding, out string recordKey, out error))
             return false;
 
-        string fullFolder = System.IO.Path.GetFullPath(folder);
+        if (!paths.TryWriteFolder(folder, "write.folder", out string fullFolder, out error)) return false;
         if (!Directory.Exists(fullFolder))
         {
             error = $"write.folder {fullFolder} is not an existing folder.";
             return false;
         }
-        request = new FindingWriteRequest(fullFolder, site, recordKey, finding);
+        var read = new FindingWriteRequest(fullFolder, site, recordKey, finding);
+        if (!paths.TryWrite(read.Path, "write.folder", out _, out error)) return false;
+        request = read;
         return true;
     }
 

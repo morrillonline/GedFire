@@ -11,6 +11,8 @@ public sealed class DateCalcTool
 {
     public const string ToolName = "date_calc";
 
+    public const string Title = "Date Calculator";
+
     public const string Description =
         "Perform exact genealogical date arithmetic without reading the bound GEDCOM. Use normalize to resolve " +
         "a dual-dated year, add or sub to apply a y/m/d age to an exact Gregorian date, or diff to calculate " +
@@ -113,9 +115,10 @@ public sealed class DateCalcTool
     public DateCalcTool(ToolGate gate) =>
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     Task<CallToolResult> InvokeAsync(
         string operation,

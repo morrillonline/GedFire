@@ -8,7 +8,9 @@ namespace GedCore.Tests;
 public class MatchRecordToolTests : IDisposable
 {
     readonly TempDocumentSessions _sessions = new();
-    readonly string _dir = Directory.CreateTempSubdirectory("gedfire-match-record-tests-").FullName;
+    readonly string _dir;
+
+    public MatchRecordToolTests() => _dir = _sessions.NewFolder();
 
     public void Dispose()
     {

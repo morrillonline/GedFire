@@ -403,6 +403,32 @@ public class ResearchBriefToolTests : IDisposable
             s => Assert.StartsWith("out of study scope: ", s.GetProperty("reason").GetString()));
     }
 
+    [Fact]
+    public async Task BelowQuay_ListsTheLowGradedFactsOnThePersonsAndTheHouseholdsCards()
+    {
+        var session = _sessions.Open(OwnerStated, out string path);
+        var brief = (await new ResearchBriefTool(session, new ToolGate(), path, Path.GetDirectoryName(path)!).HandleAsync(
+            new ResearchBriefArguments("@I2@") { Household = JsonSerializer.SerializeToElement(true), BelowQuay = JsonSerializer.SerializeToElement(3) },
+            CancellationToken.None)).StructuredContent!.Value;
+
+        static int? BirthFloor(JsonElement cards) => cards.EnumerateArray()
+            .Single(c => c.GetProperty("cardType").GetString() == "Enrich person").GetProperty("enrichments").EnumerateArray()
+            .Single(e => e.GetProperty("fact").GetString() == "Birth").GetProperty("belowQuay").GetInt32();
+        Assert.Equal(3, BirthFloor(brief.GetProperty("gaps")));
+        var father = brief.GetProperty("household").EnumerateArray().Single(m => m.GetProperty("xref").GetString() == "@I4@");
+        Assert.Equal(3, BirthFloor(father.GetProperty("cards")));
+    }
+
+    [Fact]
+    public async Task BelowQuay_OutOfRange_IsRejectedByFieldName()
+    {
+        var result = await Tool().HandleAsync(
+            new ResearchBriefArguments("@I1@") { BelowQuay = JsonSerializer.SerializeToElement(0) }, CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.Contains("belowQuay must be an integer between 1 and 3", ErrorText(result));
+    }
+
     [Theory]
     [InlineData("""{"direction":"sideways","count":2}""", "generations.direction is required")]
     [InlineData("""{"direction":"ancestors"}""", "generations.count is required")]

@@ -18,49 +18,21 @@ namespace GedFire.Mcp;
 public sealed class SelectTargetsTool
 {
     public const string ToolName = "select_targets";
+
+    public const string Title = "Select Research Targets";
     public const int MaxXrefs = 500;
 
     public const string Description =
-        "Draw research targets from this server's GEDCOM: people with a missing fact or relationship (a " +
-        "missing parent, spouse, or child, or a date or place that is not exact) among the people who bear, or " +
-        "are married to someone who bears, one of the given surnames. Draws \"people\" people at random from " +
-        "those with at least one gap (a person whose withheld cards wait only on an anchor enrichment would write is " +
-        "weighted by one more for each such card, since enriching them also unlocks those cards) and returns every card that pays for each of them, kept together: one " +
-        "target per eligible gap (a married person gets no New spouse card, a person with both parents no New " +
-        "parent card), then, for a man, his Biography card. Each target has its gap type, difficulty band, points, and the facts needed to " +
-        "start work (an Enrich person target is one card per person: \"enrichments\" lists every birth, " +
-        "marriage and death whose date or place is not exact or that has no citation, nominalPoints is one per missing date, place or citation (a fact with no citation misses one whatever its date and place), and " +
-        "the difficulty bonus is added once; a BET range of 12 months or less cited at QUAY 2 or higher is not a missing date; validate_changeset's pointsPreview pays the card by this same rule, one point for each listed part a changeset fills), including possibleDuplicateOf (the best few people the duplicate test pairs with the target) and possibleDuplicateCount; the " +
-        "draw keeps at most one person with Legendary-band cards (that person may hold several); a later such person is passed over whole and the next person drawn takes the seat. " +
-        "It also seats at most two people whose only gap card is Enrich person while people with a New parent, New spouse or New child card remain, " +
-        "setting the rest aside to fill only seats no one else can, so a pack comes up short only when the pool runs out. " +
-        "A family's New child card and marriage enrichment sit on one spouse only. This is " +
-        "the same draw as the gedfire select-targets command. People born within the last 100 years are " +
-        "never drawn. Pass xrefs instead of people and surnames to skip the draw and score exactly those " +
-        "people the same way, whenever they were born: the result is " +
-        "deterministic, draw.seed is null, and xrefsWithoutGaps names the people that got no card at all (such as a woman with no gap). " +
-        "A Biography target is a repeatable card for a man's biography beyond birth, death and marriage (service, occupation, " +
-        "census, residence, migration, probate, a divorce...): in the draw it is offered only beside another of his cards, while a man named in xrefs gets it even with no other gap; " +
-        "it is dealt only to men, but validate_changeset pays a Biography card for a woman the same way; " +
-        "it is open even when prose exists; nominalPoints 3 plus the enrichment difficulty bonus (birth era and region), paid " +
-        "once per person per changeset that adds new information: a cited fact other than birth, death or marriage added, improved " +
-        "or corrected on him or his family; or, in a biography note, a citation (source and page) none of the person's " +
-        "cited notes carried, or text that matches none of the person's notes once case, whitespace and punctuation are folded. " +
-        "New parent and New spouse require an exact date or non-empty place on an own vital event " +
-        "(birth, christening/baptism, death, burial). New spouse is also withheld from a person with a cited NMR 0, a proven never-married answer. New child requires an anchor on either spouse or " +
-        "the marriage. Otherwise enrich first. A childless couple's New child card is also withheld when, on every reading of " +
-        "the dates (an ABT, CAL or EST date reads as two years either side), the wife was at least maxMotherAgeAtMarriage " +
-        "(default 50) at the marriage, or the marriage lasted under minMarriageYears (default 1) before either spouse's death " +
-        "or burial or a divorce; an unknown wife's birth or marriage date, or a child of either spouse born after the marriage, " +
-        "never withholds it. suppressedCards lists the withheld cards and reasons; with xrefs, includeSuppressed: true draws them anyway. " +
-        "A New child card is never dealt, in either mode, for a family with a spouse born within the last 40 years: " +
-        "it is not listed in suppressedCards and includeSuppressed does not force it. " +
-        "Pass studySurnames, in either mode, to hold the result to a surname study's scope, on the assumption that a child takes the father's surname: " +
-        "a person who bears one of them gets every card; a spouse of such a person who does not bear one gets only Enrich person; anyone else gets none; " +
-        "and a family's New child card is dealt, to either spouse, only when its husband bears one. Each card it withholds is listed in suppressedCards with a " +
-        "reason starting \"out of study scope:\" (in a draw, for the people drawn only), and includeSuppressed does not force such a card. " +
-        "Pass scopeXrefs with xrefs, in place of studySurnames, for a study that names its people (an ancestor, descendant or lineage " +
-        "study): a listed person gets every card, and a card of anyone else is withheld the same way.";
+        "Deal research cards from this server's GEDCOM. A card is a gap worth points: New parent, New spouse, New child (for a " +
+        "childless couple), Enrich person, or, for a man, Biography. Enrich person lists each birth, death and marriage lacking an " +
+        "exact date (a cited range of 12 months or less at QUAY 2 or higher counts), an exact place or a citation, one point per " +
+        "missing part. Two modes: people and surnames draws people at random from those who bear, or are married to someone who " +
+        "bears, one of the surnames, never anyone born within the last 100 years; xrefs scores exactly those people, deterministically. " +
+        "Each person brings every card that pays for them, each with its points, difficulty band, the facts to start from and possible " +
+        "duplicates. A draw seats at most one person with Legendary cards, favours people with relationship cards over those with only " +
+        "Enrich person, and deals Biography only beside another card. suppressedCards lists each withheld card and why; New spouse for " +
+        "someone who died before 17 and New child where a spouse was born within the last 40 years are neither dealt nor listed. " +
+        "validate_changeset pays every card by the same rules.";
 
     public const string InputSchemaJson = """
         {
@@ -102,13 +74,13 @@ public sealed class SelectTargetsTool
             "includeSuppressed": {
               "type": "boolean",
               "default": false,
-              "description": "Only with xrefs: draw every card a rule would withhold, so the owner can force one. suppressedCards then lists only the cards studySurnames withholds, which are never forced. Nor is the New child card of a family with a spouse born within the last 40 years."
+              "description": "Only with xrefs: also deal the cards the anchor, never-married and childless-couple rules withhold. Out-of-scope cards and the 40-year New child floor still apply; suppressedCards then lists only the out-of-scope cards."
             },
             "studySurnames": {
               "type": "array",
               "minItems": 1,
               "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
-              "description": "The surnames of a surname study, e.g. [\"Ashworth\", \"Ashwirth\"]. With people or with xrefs, cards outside the study's scope are withheld and listed in suppressedCards: every card of a person who neither bears one of these nor is married to someone who does; New parent, New spouse and Biography of a spouse who does not bear one; and New child of a family whose husband does not bear one. Omit it to deal as before."
+              "description": "The surnames of a surname study, e.g. [\"Ashworth\", \"Ashwirth\"]. With people or with xrefs, cards outside the study's scope are withheld and listed in suppressedCards: every card of a person who neither bears one of these nor is married to someone who does; New parent, New spouse and Biography of a spouse who does not bear one; and New child of a family whose husband does not bear one."
             },
             "scopeXrefs": {
               "type": "array",
@@ -116,6 +88,12 @@ public sealed class SelectTargetsTool
               "maxItems": 5000,
               "items": { "type": "string", "pattern": "^@[^@]+@$", "minLength": 3 },
               "description": "Only with xrefs, in place of studySurnames: the people of a study that names them, such as an ancestor, descendant or lineage study, typically the people research_brief's generations lists and their spouses. A listed person gets every card; every card of anyone else is withheld and listed in suppressedCards with a reason starting \"out of study scope:\"."
+            },
+            "belowQuay": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3,
+              "description": "Only with xrefs: also list on each Enrich person card every cited birth, death or marriage (an exact burial standing for the death) whose best citation QUAY is below this, a citation with no QUAY grading below every QUAY. Each scores one point for a citation that raises its grade."
             }
           },
           "oneOf": [
@@ -176,16 +154,17 @@ public sealed class SelectTargetsTool
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
     }
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyNonIdempotent);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyNonIdempotent)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     // Arguments arrive as raw JsonElements so a wrong shape is reported by
     // field name in ExecuteAsync rather than failing inside the SDK binder.
     Task<CallToolResult> InvokeAsync(
         JsonElement? people = null, JsonElement? surnames = null, JsonElement? xrefs = null,
         JsonElement? maxMotherAgeAtMarriage = null, JsonElement? minMarriageYears = null, JsonElement? includeSuppressed = null,
-        JsonElement? studySurnames = null, JsonElement? scopeXrefs = null,
+        JsonElement? studySurnames = null, JsonElement? scopeXrefs = null, JsonElement? belowQuay = null,
         CancellationToken cancellationToken = default)
         => HandleAsync(new SelectTargetsArguments
         {
@@ -197,6 +176,7 @@ public sealed class SelectTargetsTool
             IncludeSuppressed = includeSuppressed ?? default,
             StudySurnames = studySurnames ?? default,
             ScopeXrefs = scopeXrefs ?? default,
+            BelowQuay = belowQuay ?? default,
         }, cancellationToken);
 
     public Task<CallToolResult> HandleAsync(
@@ -243,7 +223,8 @@ public sealed class SelectTargetsTool
             !ToolArguments.TryReadOptionalInt(arguments.MinMarriageYears, "minMarriageYears", 0, 100,
                 defaults.MinMarriageYears, out int minYears, out error) ||
             !ToolArguments.TryReadOptionalBool(arguments.IncludeSuppressed, "includeSuppressed", out bool includeSuppressed, out error) ||
-            !StudyScopeArgument.TryReadEither(arguments.StudySurnames, arguments.ScopeXrefs, out var scope, out error))
+            !StudyScopeArgument.TryReadEither(arguments.StudySurnames, arguments.ScopeXrefs, out var scope, out error) ||
+            !BelowQuayArgument.TryRead(arguments.BelowQuay, out int? belowQuay, out error))
             return false;
         if (includeSuppressed && !hasXrefs)
         {
@@ -255,8 +236,16 @@ public sealed class SelectTargetsTool
             error = $"{StudyScopeArgument.PeopleName} needs xrefs: a study that names its people scores them by xrefs, with no draw.";
             return false;
         }
+        if (belowQuay is not null && !hasXrefs)
+        {
+            error = $"{BelowQuayArgument.Name} needs xrefs: a low QUAY deals a card only to a person named explicitly.";
+            return false;
+        }
 
-        rules = new GapRules { NewChild = new NewChildLimits(maxAge, minYears), IncludeSuppressed = includeSuppressed, Scope = scope };
+        rules = new GapRules
+        {
+            NewChild = new NewChildLimits(maxAge, minYears), IncludeSuppressed = includeSuppressed, Scope = scope, BelowQuay = belowQuay,
+        };
         return true;
     }
 

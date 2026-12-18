@@ -29,10 +29,11 @@ public sealed class FindingBatch
         Records = records;
     }
 
-    /// <summary>Reads the named files, in order.</summary>
-    public static FindingBatch Read(IEnumerable<string> names) =>
-        Of([.. names.Select(name => FindingFileReader.ReadPath(Path.GetFullPath(name)))]);
+    /// <summary>Reads the files at <paramref name="fullPaths"/>, resolved by <paramref name="paths"/>, in order.</summary>
+    public static FindingBatch Read(IEnumerable<string> fullPaths, ToolPaths paths) =>
+        Of([.. fullPaths.Select(FindingFileReader.ReadPath)], paths);
 
-    public static FindingBatch Of(IReadOnlyList<FindingFile> files) =>
-        new(files, StagedFindings.FilesCitedBeside(files.Where(f => f.Draft is not null).Select(f => (f.Name, f.Draft!))));
+    /// <summary>The files, with the findings staged beside them inside <paramref name="paths"/>.</summary>
+    public static FindingBatch Of(IReadOnlyList<FindingFile> files, ToolPaths paths) =>
+        new(files, StagedFindings.FilesCitedBeside(files.Where(f => f.Draft is not null).Select(f => (f.Name, f.Draft!)), paths));
 }

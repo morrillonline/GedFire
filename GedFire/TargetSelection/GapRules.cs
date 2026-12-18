@@ -14,4 +14,7 @@ public sealed record GapRules
 
     /// <summary>The study's scope; null deals to everyone, as before the option existed. A card outside it is never dealt, even when forced.</summary>
     public ICardScope? Scope { get; init; }
+
+    /// <summary>Also list on the Enrich person card each cited birth, death or marriage whose best QUAY is below this; null lists none for its grade alone.</summary>
+    public int? BelowQuay { get; init; }
 }

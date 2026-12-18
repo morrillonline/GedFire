@@ -12,6 +12,9 @@ internal sealed class TempDocumentSessions : IDisposable
 
     public DocumentSession Open(string gedText) => Open(gedText, out _);
 
+    /// <summary>A new folder inside the one the GEDCOMs are written to, where the tools may read and write.</summary>
+    public string NewFolder() => Directory.CreateDirectory(Path.Combine(_dir, Guid.NewGuid().ToString("N"))).FullName;
+
     public DocumentSession Open(string gedText, out string path)
     {
         path = Path.Combine(_dir, Guid.NewGuid() + ".ged");

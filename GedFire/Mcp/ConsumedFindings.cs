@@ -34,10 +34,11 @@ public sealed class ConsumedFindings
 
     /// <summary>
     /// Reads <paramref name="findingPaths"/>, labelled <paramref name="at"/>; null with no error when none was given. Refused when
-    /// a file is not a valid finding file, when its id is not in the changeset's findings table, or when an id of the table has no file.
+    /// a file is not a .json file <paramref name="paths"/> lets a tool rewrite, is not a valid finding file, when its id is not in
+    /// the changeset's findings table, or when an id of the table has no file.
     /// </summary>
     public static bool TryRead(
-        JsonElement findingPaths, string at, string changesetPath, string changesetJson, string? reportPath,
+        JsonElement findingPaths, string at, ToolPaths paths, string changesetPath, string changesetJson, string? reportPath,
         out ConsumedFindings? read, out string? error)
     {
         read = null;
@@ -47,11 +48,11 @@ public sealed class ConsumedFindings
             return true;
         }
         if (!ToolArguments.TryReadOptionalStringList(findingPaths, at, out var names, out error)) return false;
+        if (!paths.TryWriteAll(names, at, out var fullPaths, out error)) return false;
 
-        var paths = names.Select(n => Path.GetFullPath(n.Trim())).ToList();
         var faults = new List<string>();
         var ids = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (path, index) in paths.Select((p, i) => (p, i)))
+        foreach (var (path, index) in fullPaths.Select((p, i) => (p, i)))
         {
             var file = FindingFileReader.ReadPath(path);
             if (!file.IsValid || file.Id is null)
@@ -71,7 +72,7 @@ public sealed class ConsumedFindings
             return false;
         }
 
-        read = new ConsumedFindings(paths, changesetPath, reportPath);
+        read = new ConsumedFindings(fullPaths, changesetPath, reportPath);
         return true;
     }
 

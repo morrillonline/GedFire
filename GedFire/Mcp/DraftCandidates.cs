@@ -49,9 +49,9 @@ sealed record DraftCandidates(
     /// <summary>Where the finding came from, by its id.</summary>
     public DraftCandidate? Of(string id) => All.FirstOrDefault(c => c.Draft?.Id == id);
 
-    /// <summary>False with the error when the findings were given in more than one form, or in a form that cannot be read.</summary>
+    /// <summary>False with the error when the findings were given in more than one form, in a form that cannot be read, or outside <paramref name="paths"/>.</summary>
     public static bool TryRead(
-        DraftChangesetArguments arguments, GedModel model, ChangesetPolicy? policy, out DraftCandidates candidates, out string? error)
+        DraftChangesetArguments arguments, GedModel model, ChangesetPolicy? policy, ToolPaths paths, out DraftCandidates candidates, out string? error)
     {
         candidates = None;
         var validator = new FindingValidator(model, policy, requireDraft: false);
@@ -62,12 +62,12 @@ sealed record DraftCandidates(
                 error = "give findingPaths, or findings or inputPath, not both.";
                 return false;
             }
-            if (!DraftInputReader.TryReadFiles(arguments.FindingPaths, out var files, out error)) return false;
-            candidates = FromFiles(files, validator);
+            if (!DraftInputReader.TryReadFiles(arguments.FindingPaths, paths, out var files, out error)) return false;
+            candidates = FromFiles(files, validator, paths);
             return true;
         }
 
-        if (!DraftInputReader.TryReadEntries(arguments, out var entries, out error)) return false;
+        if (!DraftInputReader.TryReadEntries(arguments, paths, out var entries, out error)) return false;
         if (DraftInputReader.LeftOut(arguments, entries)) return true;
         if (entries.ValueKind != JsonValueKind.Array || entries.GetArrayLength() == 0)
         {
@@ -78,9 +78,9 @@ sealed record DraftCandidates(
         return true;
     }
 
-    static DraftCandidates FromFiles(IReadOnlyList<(FindingFile File, FindingOrigin Origin)> files, FindingValidator validator)
+    static DraftCandidates FromFiles(IReadOnlyList<(FindingFile File, FindingOrigin Origin)> files, FindingValidator validator, ToolPaths paths)
     {
-        var batch = FindingBatch.Of([.. files.Select(f => f.File)]);
+        var batch = FindingBatch.Of([.. files.Select(f => f.File)], paths);
         return new DraftCandidates(
             [.. files.Select(f => new DraftCandidate(f.File.Name, f.File.Draft, validator.Validate(f.File, batch.Citable), f.Origin)
             {

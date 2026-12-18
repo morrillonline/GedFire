@@ -14,6 +14,8 @@ namespace GedFire.Mcp;
 public sealed class GetRecordsTool
 {
     public const string ToolName = "get_records";
+
+    public const string Title = "Get Records";
     public const int MaxXrefs = 500;
 
     public const string Description =
@@ -114,9 +116,10 @@ public sealed class GetRecordsTool
         _mapper = new RecordMapper(mediaDir);
     }
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     // xrefs is bound as a raw JsonElement so a wrong shape reaches ExecuteAsync
     // and is reported by field name instead of failing inside the SDK binder.

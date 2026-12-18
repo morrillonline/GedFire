@@ -9,7 +9,7 @@ namespace GedCore.Tests;
 public partial class ApplyChangesetToolTests : IDisposable
 {
     readonly TempDocumentSessions _sessions = new();
-    readonly string _dir = Directory.CreateTempSubdirectory("gedfire-apply-tests-").FullName;
+    readonly string _dir;
     readonly string _ged;
     readonly DraftChangesetTool _drafter;
     readonly TimeProvider _clock = new FixedClock();
@@ -23,6 +23,7 @@ public partial class ApplyChangesetToolTests : IDisposable
 
     public ApplyChangesetToolTests()
     {
+        _dir = _sessions.NewFolder();
         _drafter = new DraftChangesetTool(_sessions.Open(Ged, out _ged), new ToolGate());
     }
 

@@ -39,8 +39,8 @@ sealed class PriorChangesets
 
     PriorChangesets(IReadOnlyList<Prior> changesets) => _changesets = changesets;
 
-    /// <summary>Reads the after argument; absent or null means none. Each changeset must exist and its items must select.</summary>
-    public static bool TryRead(JsonElement after, out PriorChangesets prior, out string? error)
+    /// <summary>Reads the after argument; absent or null means none. Each changeset must exist inside <paramref name="paths"/> and its items must select.</summary>
+    public static bool TryRead(JsonElement after, ToolPaths paths, out PriorChangesets prior, out string? error)
     {
         prior = None;
         error = null;
@@ -54,14 +54,14 @@ sealed class PriorChangesets
         var changesets = new List<Prior>();
         foreach (var (entry, index) in after.EnumerateArray().Select((e, i) => (e, i)))
         {
-            if (!TryReadEntry(entry, $"after[{index}]", out var loaded, out error)) return false;
+            if (!TryReadEntry(entry, $"after[{index}]", paths, out var loaded, out error)) return false;
             changesets.Add(loaded!);
         }
         prior = new PriorChangesets(changesets);
         return true;
     }
 
-    static bool TryReadEntry(JsonElement entry, string at, out Prior? prior, out string? error)
+    static bool TryReadEntry(JsonElement entry, string at, ToolPaths paths, out Prior? prior, out string? error)
     {
         prior = null;
         if (entry.ValueKind != JsonValueKind.Object || Text(entry, "changesetPath") is not { } path || Text(entry, "items") is not { } items
@@ -70,7 +70,8 @@ sealed class PriorChangesets
             error = $"{at} must be an object with changesetPath and items strings, and nothing else.";
             return false;
         }
-        if (!ChangesetRequest.TryRead(path, items, out var request, out string? loadError))
+        if (!paths.TryRead(path, $"{at}.changesetPath", out string fullPath, out error)) return false;
+        if (!ChangesetRequest.TryRead(fullPath, items, out var request, out string? loadError))
         {
             error = $"{at}: {loadError}";
             return false;

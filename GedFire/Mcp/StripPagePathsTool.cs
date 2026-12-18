@@ -21,6 +21,8 @@ public sealed class StripPagePathsTool
 {
     public const string ToolName = "strip_page_paths";
 
+    public const string Title = "Strip Page Paths";
+
     public const string Description =
         "Draft the removal of banned text, such as a local cache path, from citation pages. Needs a server started with " +
         "a policy file that has bannedPatterns. Walks every citation of every person and family and, for each page a " +
@@ -75,6 +77,7 @@ public sealed class StripPagePathsTool
         """;
 
     readonly string _absoluteGedcomPath;
+    readonly ToolPaths _paths;
     readonly ToolGate _gate;
     readonly ChangesetPolicy? _policy;
 
@@ -82,13 +85,15 @@ public sealed class StripPagePathsTool
     {
         if (string.IsNullOrEmpty(absoluteGedcomPath)) throw new ArgumentException("Path must not be empty.", nameof(absoluteGedcomPath));
         _absoluteGedcomPath = absoluteGedcomPath;
+        _paths = new ToolPaths(absoluteGedcomPath);
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
         _policy = policy;
     }
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.CreatesFiles);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.CreatesFiles)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     Task<CallToolResult> InvokeAsync(
         JsonElement? outPath = null, JsonElement? reportPath = null, JsonElement? overwrite = null,
@@ -103,7 +108,7 @@ public sealed class StripPagePathsTool
         if (_policy is not { BannedExpressions.Count: > 0 })
             return CallToolResults.Error(
                 "strip_page_paths removes what the policy bans: start the server with --policy naming a file that has bannedPatterns.");
-        if (!CleanupFiles.TryRead(arguments.OutPath, arguments.ReportPath, arguments.Overwrite, _absoluteGedcomPath, out var files, out string? error))
+        if (!CleanupFiles.TryRead(arguments.OutPath, arguments.ReportPath, arguments.Overwrite, _paths, out var files, out string? error))
             return CallToolResults.Error(error!);
 
         var drafted = PagePathStripper.Draft(GedReader.ReadFile(_absoluteGedcomPath), _policy.BannedExpressions);

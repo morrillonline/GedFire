@@ -1,6 +1,7 @@
 using System.Text.Json;
 using GedCore;
 using GedCore.Validate;
+using GedFire.TargetSelection;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -18,39 +19,18 @@ public sealed class ResearchBriefTool
 {
     public const string ToolName = "research_brief";
 
+    public const string Title = "Research Brief";
+
     static readonly string[] AcceptedCardTypes =
         ["new-parent", "new-spouse", "new-child", "enrich-person", "enrich-birth", "enrich-death", "enrich-marriage"];
 
     public const string Description =
-        "One call for everything research on a person starts with, instead of a get_record plus a " +
-        "get_records over every relative plus a find_person duplicate pass. Returns, for the given xref: " +
-        "person (the full record detail get_record returns, facts with dates, places, citations, and notes); " +
-        "kin (parents, siblings, spouses with marriage date and place, and children, each as a one-line " +
-        "{xref, name, born, died} summary, not a full record); gaps (exactly the targets select_targets " +
-        "would report for this person, in the same record shape, so the caller sees what would score, " +
-        "including a man's Biography card, even when he has no other card); suppressedCards (the cards select_targets " +
-        "would withhold for this person, with the same reasons, such as a New child card a couple almost certainly " +
-        "could not win); " +
-        "possibleDuplicateOf and possibleDuplicateCount (the same-person candidates select_targets computes, " +
-        "best first); plausibility (the findings check_plausibility's rules raise about this person or their " +
-        "families as the document stands — age anomalies, event-order problems); and notes (the person's " +
-        "NOTE texts plus NOTE texts on their families, where research remarks often live). An optional " +
-        "cardType — new-parent, new-spouse, new-child, enrich-person, enrich-birth, enrich-death, or " +
-        "enrich-marriage — adds an emphasis section: for new-spouse, the children whose other parent is " +
-        "unrecorded; for enrich-birth/enrich-death/enrich-person, the dated facts that bound the missing " +
-        "vital. A person with no kin, no notes, and no duplicates returns empty arrays, not errors. With household: true " +
-        "it also prices the household in one call: household lists each person in kin with exactly the cards and " +
-        "suppressedCards select_targets in xrefs mode deals that person alone, and totals gives personPoints (the score " +
-        "of the person's own gaps), householdPoints (the score of every household card) and relativesWithCards. " +
-        "studySurnames holds the person's gaps and every household card to a surname study's scope, as select_targets " +
-        "does; scopeXrefs, in its place, holds them to the people a study names, as select_targets does. With generations " +
-        "({direction: \"ancestors\" or \"descendants\", count, surnames?}) the brief also lists, in generations, the person's " +
-        "ancestors up to count generations or descendants down to count, each once at the nearest generation (1 for parents " +
-        "or children) with the xrefs of their spouses; with surnames the walk goes on only from people born with one of them, " +
-        "so a line ends at, and still lists, a person born to another name. Those people and their spouses are the scopeXrefs " +
-        "of an ancestor or descendant study. External " +
-        "research files and prior search attempts are out of scope: the caller merges those itself. Reads " +
-        "the document only; writes nothing.";
+        "The packet to start research on one person, in one call: the full record (as get_record returns it); parents, " +
+        "siblings, spouses with marriage date and place, and children as one-line summaries; gaps and suppressedCards exactly " +
+        "as select_targets deals them for this person; up to three possible duplicates with a total count; plausibility " +
+        "findings on the person, their parents' family and their own families; and the note texts of the person and those " +
+        "families. Options add a card-type emphasis section, household pricing with totals, select_targets' study scope or " +
+        "QUAY floor, and an ancestor or descendant walk by generation. Reads the document only.";
 
     public const string InputSchemaJson = """
         {
@@ -65,11 +45,11 @@ public sealed class ResearchBriefTool
             "cardType": {
               "type": "string",
               "enum": ["new-parent", "new-spouse", "new-child", "enrich-person", "enrich-birth", "enrich-death", "enrich-marriage"],
-              "description": "Optional research-card type to emphasize (case and spacing ignored)."
+              "description": "Card type to emphasize (case and spacing ignored). new-spouse lists the children whose other parent is unrecorded; enrich-birth and enrich-death list the dated facts that bound that vital; enrich-person lists both. Other types return an empty emphasis."
             },
             "household": {
               "type": "boolean",
-              "description": "Price the household: add household, each person in kin with the cards select_targets in xrefs mode deals them alone, and totals. Default false."
+              "description": "Add household, each person in kin with the cards and suppressedCards select_targets deals that person alone in xrefs mode, and totals: personPoints, householdPoints and relativesWithCards. Default false."
             },
             "studySurnames": {
               "type": "array",
@@ -98,7 +78,13 @@ public sealed class ResearchBriefTool
                 }
               },
               "required": ["direction", "count"],
-              "description": "List the person's ancestors or descendants in generations."
+              "description": "List ancestors or descendants up to count generations, each once at the nearest generation (1 = parents or children) with their spouses' xrefs. These people and their spouses are the scopeXrefs of an ancestor or descendant study."
+            },
+            "belowQuay": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3,
+              "description": "As select_targets takes it: also list on the person's and every household Enrich person card each cited birth, death or marriage (an exact burial standing for the death) whose best citation QUAY is below this. Omit it to list no fact for its grade alone."
             }
           },
           "required": ["xref"]
@@ -297,17 +283,19 @@ public sealed class ResearchBriefTool
         _builder = new ResearchBriefBuilder(mediaDirectory);
     }
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     Task<CallToolResult> InvokeAsync(
         string xref, string? cardType = null, JsonElement? household = null, JsonElement? studySurnames = null,
-        JsonElement? scopeXrefs = null, JsonElement? generations = null, CancellationToken cancellationToken = default)
+        JsonElement? scopeXrefs = null, JsonElement? generations = null, JsonElement? belowQuay = null,
+        CancellationToken cancellationToken = default)
         => HandleAsync(new ResearchBriefArguments(xref, cardType)
         {
             Household = household ?? default, StudySurnames = studySurnames ?? default,
-            ScopeXrefs = scopeXrefs ?? default, Generations = generations ?? default,
+            ScopeXrefs = scopeXrefs ?? default, Generations = generations ?? default, BelowQuay = belowQuay ?? default,
         }, cancellationToken);
 
     public Task<CallToolResult> HandleAsync(string xref, string? cardType, CancellationToken cancellationToken) =>
@@ -330,6 +318,8 @@ public sealed class ResearchBriefTool
             return CallToolResults.Error(error!);
         if (!GenerationsArgument.TryRead(arguments.Generations, out var walk, out error))
             return CallToolResults.Error(error!);
+        if (!BelowQuayArgument.TryRead(arguments.BelowQuay, out int? belowQuay, out error))
+            return CallToolResults.Error(error!);
 
         var snapshot = await _session.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
         if (!snapshot.Model.Individuals.TryGetValue(trimmed, out var person))
@@ -350,7 +340,8 @@ public sealed class ResearchBriefTool
             return CallToolResults.Error($"Could not open '{_absoluteGedcomPath}': {ex.Message}");
         }
 
-        var brief = _builder.Build(snapshot, person, normalizedCardType, findings, cancellationToken, scope, household, walk);
+        var rules = GapRules.Default with { Scope = scope, BelowQuay = belowQuay };
+        var brief = _builder.Build(snapshot, person, normalizedCardType, findings, cancellationToken, rules, household, walk);
         return CallToolResults.Success(brief, CallToolResults.JsonOptions);
     }
 
@@ -372,11 +363,12 @@ public sealed class ResearchBriefTool
     }
 }
 
-/// <summary>research_brief's arguments: the person, an optional card type to emphasize, and the optional household pricing, study scope and generation walk.</summary>
+/// <summary>research_brief's arguments: the person, an optional card type to emphasize, and the optional household pricing, study scope, generation walk and QUAY floor.</summary>
 public sealed record ResearchBriefArguments(string Xref, string? CardType = null)
 {
     public JsonElement Household { get; init; }
     public JsonElement StudySurnames { get; init; }
     public JsonElement ScopeXrefs { get; init; }
     public JsonElement Generations { get; init; }
+    public JsonElement BelowQuay { get; init; }
 }

@@ -30,4 +30,29 @@ public class MediaPathsTests
         Assert.Equal(url, MediaPaths.EscapeFilePath(url));
         Assert.Equal(url, MediaPaths.UnescapeFilePath(url));
     }
+
+    [Theory]
+    [InlineData("media/photo.jpg", true)]
+    [InlineData("media/../photo.jpg", true)]
+    [InlineData("./media/photo.jpg", true)]
+    [InlineData("media/../../photo.jpg", false)]
+    [InlineData("../photo.jpg", false)]
+    [InlineData("/etc/passwd", false)]
+    [InlineData(@"\\attacker\share\x.jpg", false)]
+    [InlineData("C:/Users/someone/x.jpg", false)]
+    [InlineData("file:///etc/passwd", false)]
+    [InlineData("", false)]
+    public void IsContainedRelative_AcceptsOnlyAPathThatStaysInsideItsFolder(string path, bool contained) =>
+        Assert.Equal(contained, MediaPaths.IsContainedRelative(path));
+
+    [Fact]
+    public void ResolveWithin_JoinsAContainedPayloadToTheFolder_AndRefusesTheRest()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "gedfire-media");
+
+        Assert.Equal(Path.Combine(folder, "media", "wedding photo.jpg"), MediaPaths.ResolveWithin(folder, "media/wedding%20photo.jpg"));
+        Assert.Null(MediaPaths.ResolveWithin(folder, "media/%2E%2E/%2E%2E/x.jpg"));
+        Assert.Null(MediaPaths.ResolveWithin(folder, "https://example.org/photo.jpg"));
+        Assert.Null(MediaPaths.ResolveWithin(folder, Path.Combine(folder, "media", "x.jpg")));
+    }
 }

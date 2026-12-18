@@ -13,10 +13,11 @@ public static class ArgumentFile
 {
     /// <summary>
     /// Resolves an argument that may arrive inline or by file. True with <paramref name="value"/> default when
-    /// neither was given; false with an error when both were, or the file cannot be used.
+    /// neither was given; false with an error when both were, or the file cannot be used or is not one
+    /// <paramref name="paths"/> lets a tool read.
     /// </summary>
     public static bool TryResolve(
-        JsonElement inline, string inlineField, JsonElement pathElement, string pathField,
+        JsonElement inline, string inlineField, JsonElement pathElement, string pathField, ToolPaths paths,
         out JsonElement value, out string? error)
     {
         value = default;
@@ -32,12 +33,8 @@ public static class ArgumentFile
             error = $"give {inlineField} or {pathField}, not both.";
             return false;
         }
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            error = $"{pathField} must not be blank.";
-            return false;
-        }
-        return TryReadFile(path.Trim(), inlineField, pathField, out value, out error);
+        if (!paths.TryRead(path, pathField, out string fullPath, out error)) return false;
+        return TryReadFile(fullPath, inlineField, pathField, out value, out error);
     }
 
     /// <summary>Reads <paramref name="property"/> from the JSON object in <paramref name="stream"/>; the object may hold nothing else.</summary>
@@ -76,10 +73,9 @@ public static class ArgumentFile
         }
     }
 
-    static bool TryReadFile(string path, string property, string pathField, out JsonElement value, out string? error)
+    static bool TryReadFile(string fullPath, string property, string pathField, out JsonElement value, out string? error)
     {
         value = default;
-        string fullPath = Path.GetFullPath(path);
         try
         {
             using var stream = File.OpenRead(fullPath);

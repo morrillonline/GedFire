@@ -14,13 +14,19 @@ public sealed record FindingFolder(IReadOnlyList<DraftFinding> Findings, IReadOn
 
 public static class FindingFolderReader
 {
-    public static FindingFolder Read(string folder)
+    /// <summary>Reads the finding files under <paramref name="folder"/>; a file that is a link out of <paramref name="paths"/> is listed as unread.</summary>
+    public static FindingFolder Read(string folder, ToolPaths paths)
     {
         var findings = new List<DraftFinding>();
         var unread = new List<string>();
         foreach (string path in Directory.EnumerateFiles(folder, "*.json", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
-            var file = FindingFileReader.ReadPath(path);
+            if (!paths.TryRead(path, "findingsDir", out string fullPath, out string? outside))
+            {
+                unread.Add(outside!);
+                continue;
+            }
+            var file = FindingFileReader.ReadPath(fullPath);
             if (file.Draft is { } draft) findings.Add(draft);
             else unread.Add(file.Errors.FirstOrDefault() ?? $"{path} has no draft.");
         }

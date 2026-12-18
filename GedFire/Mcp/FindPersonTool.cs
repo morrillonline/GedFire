@@ -17,6 +17,8 @@ public sealed class FindPersonTool
 {
     public const string ToolName = "find_person";
 
+    public const string Title = "Find Person";
+
     public const string Description =
         "Resolve a name the user mentioned to a person in this server's GEDCOM. Call this whenever a person is " +
         "known by name but not by xref. A single result includes the person's identity, their child-family xref, " +
@@ -42,11 +44,10 @@ public sealed class FindPersonTool
         _nicknames = nicknames ?? throw new ArgumentNullException(nameof(nicknames));
     }
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, FindPersonSchemas.InputSchemaJson, FindPersonSchemas.OutputSchemaJson, ToolBehavior.ReadOnlyIdempotent);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(
-            ToolName, Description, FindPersonSchemas.InputSchemaJson, FindPersonSchemas.OutputSchemaJson,
-            ToolBehavior.ReadOnlyIdempotent)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     // hints and maxResults arrive as raw JsonElements: a value of the wrong type would otherwise
     // fail inside the SDK binder, before any tool code runs, and surface only as a generic

@@ -14,6 +14,7 @@ public sealed record ListedFact(string Tag, string Record, EnrichmentEntry Entry
             if (Entry.MissingDate) yield return new EnrichGap(Tag, Record, "date");
             if (Entry.MissingPlace) yield return new EnrichGap(Tag, Record, "place");
             if (Entry.MissingCitation) yield return new EnrichGap(Tag, Record, "citation");
+            if (Entry.BelowQuay is not null) yield return new EnrichGap(Tag, Record, EnrichRule.QuayPart);
         }
     }
 }
@@ -22,21 +23,31 @@ public sealed record ListedFact(string Tag, string Record, EnrichmentEntry Entry
 /// The Enrich person rule, the one place it is written: the deal prices a card by it and the points preview pays by
 /// it. A birth, a death and each marriage is listed while its date or place is not exact or it has no citation; each
 /// missing part is a point. An honest cited range is not a missing date, and an exact burial stands for the death.
-/// A cited fact whose best QUAY a changeset raises pays the card again, whether or not it was listed.
+/// A cited fact whose best QUAY a changeset raises pays the card again, whether or not it was listed; a fact is listed
+/// for its grade alone only when the caller asks, by a QUAY its best citation falls below.
 /// </summary>
 public static class EnrichRule
 {
-    /// <summary>The facts the card lists for <paramref name="person"/>, the marriage of each spouse family <paramref name="listsMarriageOf"/> accepts among them.</summary>
-    public static List<ListedFact> ListedFacts(GedIndividual person, HonestRange honestRange, Func<GedFamily, bool>? listsMarriageOf = null)
+    /// <summary>The part of a gap a raise of the fact's best QUAY closes.</summary>
+    public const string QuayPart = "quay";
+
+    /// <summary>
+    /// The facts the card lists for <paramref name="person"/>, the marriage of each spouse family <paramref name="listsMarriageOf"/>
+    /// accepts among them. With <paramref name="belowQuay"/>, a cited fact whose best QUAY is below it is listed too.
+    /// </summary>
+    public static List<ListedFact> ListedFacts(
+        GedIndividual person, HonestRange honestRange, Func<GedFamily, bool>? listsMarriageOf = null, int? belowQuay = null)
     {
-        var facts = new List<ListedFact>();
-        AddIfImprovable(facts, "Birth", "BIRT", person.Xref, person.Birth, honestRange);
-        if (!BurialSatisfiesDeath(person))
-            AddIfImprovable(facts, "Death", "DEAT", person.Xref, person.Death, honestRange);
+        var listing = new Listing(honestRange, belowQuay);
+        listing.AddIfImprovable("Birth", "BIRT", person.Xref, person.Birth);
+        if (BurialSatisfiesDeath(person))
+            listing.AddIfBelowQuay("Burial", "DEAT", person.Xref, person.Burial!);
+        else
+            listing.AddIfImprovable("Death", "DEAT", person.Xref, person.Death);
         // A family with no MARR at all is listed too: its date, place and citation are all missing.
         foreach (var family in person.FamSpouse.Where(f => listsMarriageOf?.Invoke(f) ?? true))
-            AddIfImprovable(facts, "Marriage", "MARR", family.Xref, family.Marriage, honestRange);
-        return facts;
+            listing.AddIfImprovable("Marriage", "MARR", family.Xref, family.Marriage);
+        return listing.Facts;
     }
 
     /// <summary>Every gap the card lists for <paramref name="person"/>, across all of the person's marriages.</summary>
@@ -61,13 +72,15 @@ public static class EnrichRule
                 yield return QuayGap("MARR", family.Xref);
     }
 
-    static EnrichGap QuayGap(string tag, string record) => new(tag, record, "quay");
+    static EnrichGap QuayGap(string tag, string record) => new(tag, record, QuayPart);
 
     static bool Raised(GedEvent? was, GedEvent? now) =>
         IsCited(was) && BestQuay(was!) < TopQuay && now is not null && BestQuay(now) > BestQuay(was!);
 
+    const int Ungraded = -1;
+
     static int BestQuay(GedEvent gedEvent) =>
-        gedEvent.Sources.Where(s => !s.NoCitation).Select(s => s.Quay ?? -1).DefaultIfEmpty(-1).Max();
+        gedEvent.Sources.Where(s => !s.NoCitation).Select(s => s.Quay ?? Ungraded).DefaultIfEmpty(Ungraded).Max();
 
     static GedEvent? DeathFact(GedIndividual person) => BurialSatisfiesDeath(person) ? person.Burial : person.Death;
 
@@ -78,23 +91,42 @@ public static class EnrichRule
     static bool BurialSatisfiesDeath(GedIndividual person) =>
         person.Burial is { } burial && ExactnessRules.IsExactDate(burial.Date) && ExactnessRules.IsExactPlace(burial.Place);
 
-    static void AddIfImprovable(List<ListedFact> facts, string fact, string tag, string record, GedEvent? gedEvent, HonestRange honestRange)
+    sealed class Listing(HonestRange honestRange, int? belowQuay)
     {
-        string? date = gedEvent?.Date;
-        string? place = gedEvent?.Place;
-        bool missingDate = !ExactnessRules.IsExactDate(date) && !(gedEvent is not null && honestRange.Closes(gedEvent));
-        bool missingPlace = !ExactnessRules.IsExactPlace(place);
-        bool missingCitation = !IsCited(gedEvent);
-        if (!missingDate && !missingPlace && !missingCitation) return;
+        public List<ListedFact> Facts { get; } = [];
 
-        facts.Add(new ListedFact(tag, record, new EnrichmentEntry
+        public void AddIfImprovable(string fact, string tag, string record, GedEvent? gedEvent)
         {
-            Fact = fact,
-            CurrentDate = string.IsNullOrEmpty(date) ? null : date,
-            CurrentPlace = string.IsNullOrEmpty(place) ? null : place,
-            MissingDate = missingDate,
-            MissingPlace = missingPlace,
-            MissingCitation = missingCitation,
-        }));
+            bool missingDate = !ExactnessRules.IsExactDate(gedEvent?.Date) && !(gedEvent is not null && honestRange.Closes(gedEvent));
+            bool missingPlace = !ExactnessRules.IsExactPlace(gedEvent?.Place);
+            bool missingCitation = !IsCited(gedEvent);
+            if (missingDate || missingPlace || missingCitation || IsBelowQuay(gedEvent))
+                Add(fact, tag, record, gedEvent, missingDate, missingPlace, missingCitation);
+        }
+
+        // An exact burial standing for the death closes the death's date, place and citation gaps; only its grade can be listed.
+        public void AddIfBelowQuay(string fact, string tag, string record, GedEvent gedEvent)
+        {
+            if (IsBelowQuay(gedEvent)) Add(fact, tag, record, gedEvent, false, false, false);
+        }
+
+        bool IsBelowQuay(GedEvent? gedEvent) => belowQuay is int quay && IsCited(gedEvent) && BestQuay(gedEvent!) < quay;
+
+        void Add(string fact, string tag, string record, GedEvent? gedEvent, bool missingDate, bool missingPlace, bool missingCitation)
+        {
+            bool below = IsBelowQuay(gedEvent);
+            int bestQuay = below ? BestQuay(gedEvent!) : Ungraded;
+            Facts.Add(new ListedFact(tag, record, new EnrichmentEntry
+            {
+                Fact = fact,
+                CurrentDate = string.IsNullOrEmpty(gedEvent?.Date) ? null : gedEvent.Date,
+                CurrentPlace = string.IsNullOrEmpty(gedEvent?.Place) ? null : gedEvent.Place,
+                MissingDate = missingDate,
+                MissingPlace = missingPlace,
+                MissingCitation = missingCitation,
+                BelowQuay = below ? belowQuay : null,
+                CurrentQuay = bestQuay == Ungraded ? null : bestQuay,
+            }));
+        }
     }
 }

@@ -25,6 +25,8 @@ public sealed class DraftPackageTool
 {
     public const string ToolName = "draft_package";
 
+    public const string Title = "Draft Package";
+
     public const string Description =
         "Draft the proposal document that presents finished changesets for review. Takes changesetPaths, the " +
         "changeset files draft_changeset produced and that have already been validated (validate_changeset, " +
@@ -148,6 +150,7 @@ public sealed class DraftPackageTool
     readonly ChangesetValidator _validator;
     readonly ToolGate _gate;
     readonly string _documentPath;
+    readonly ToolPaths _paths;
 
     public DraftPackageTool(string absoluteGedcomPath, ToolGate gate, ChangesetPolicy? policy = null)
     {
@@ -155,11 +158,13 @@ public sealed class DraftPackageTool
         _validator = new ChangesetValidator(absoluteGedcomPath, policy);
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
         _documentPath = absoluteGedcomPath;
+        _paths = new ToolPaths(absoluteGedcomPath);
     }
 
+    public static readonly ToolDefinition Definition = new(ToolName, Title, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.CreatesFiles);
+
     public McpServerTool ToMcpServerTool() =>
-        new ToolDefinition(ToolName, Description, InputSchemaJson, OutputSchemaJson, ToolBehavior.CreatesFiles)
-            .CreateTool(InvokeAsync);
+        Definition.CreateTool(InvokeAsync);
 
     // Arguments arrive as raw JsonElements so a wrong shape is reported by field name rather than failing inside the SDK binder.
     Task<CallToolResult> InvokeAsync(
@@ -181,10 +186,10 @@ public sealed class DraftPackageTool
 
     CallToolResult Execute(DraftPackageArguments arguments, CancellationToken cancellationToken)
     {
-        if (!TryReadRequest(arguments, out var request, out string? error))
+        if (!TryReadRequest(arguments, _paths, out var request, out string? error))
             return CallToolResults.Error(error!);
-        if (GedcomOverwriteGuard.Refusal(request!.ProposalPath, "proposal", _documentPath) is { } refusal)
-            return CallToolResults.Error(refusal);
+        if (!_paths.TryWrite(request!.ProposalPath, "proposal", out _, out error, extension: ".md"))
+            return CallToolResults.Error(error!);
 
         var ready = new List<ProposalChangeset>();
         var read = new List<PackageChangeset>();
@@ -274,7 +279,7 @@ public sealed class DraftPackageTool
         public string ProposalPath => Path.Combine(Folder, $"{Proposal}.md");
     }
 
-    static bool TryReadRequest(DraftPackageArguments arguments, out Request? request, out string? error)
+    static bool TryReadRequest(DraftPackageArguments arguments, ToolPaths toolPaths, out Request? request, out string? error)
     {
         request = null;
         if (arguments.ChangesetPaths.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
@@ -289,7 +294,7 @@ public sealed class DraftPackageTool
             return false;
         }
 
-        var paths = names.Select(Path.GetFullPath).ToList();
+        if (!toolPaths.TryReadAll(names, "changesetPaths", out var paths, out error)) return false;
         if (paths.GroupBy(p => p, PathComparer).FirstOrDefault(g => g.Count() > 1) is { } twice)
         {
             error = $"changesetPaths names {twice.Key} more than once.";
@@ -304,7 +309,7 @@ public sealed class DraftPackageTool
             return false;
         }
 
-        string fullFolder = Path.GetFullPath(folder!);
+        if (!toolPaths.TryWriteFolder(folder, "folder", out string fullFolder, out error)) return false;
         if (!Directory.Exists(fullFolder))
         {
             error = $"folder {fullFolder} does not exist.";
@@ -313,20 +318,21 @@ public sealed class DraftPackageTool
 
         if (!ToolArguments.TryReadOptionalBool(arguments.Overwrite, "overwrite", out bool overwrite, out error)) return false;
         if (!TryReadSameNamePeople(arguments.SameNamePeople, out var sameNamePeople, out error)) return false;
-        if (!TryReadReplaces(arguments.Replaces, out var replaces, out error)) return false;
-        if (!TryReadDeadEnds(arguments.DeadEndPaths, out var deadEnds, out error)) return false;
-        if (!PriorChangesets.TryRead(arguments.After, out var after, out error)) return false;
+        if (!TryReadReplaces(arguments.Replaces, toolPaths, out var replaces, out error)) return false;
+        if (!TryReadDeadEnds(arguments.DeadEndPaths, toolPaths, out var deadEnds, out error)) return false;
+        if (!PriorChangesets.TryRead(arguments.After, toolPaths, out var after, out error)) return false;
 
         request = new Request(paths, fullFolder, proposal, overwrite, sameNamePeople) { Replaces = replaces, DeadEnds = deadEnds, After = after };
         return true;
     }
 
     // Only a valid dead end is shown as a search that found nothing; any other finding belongs in a changeset.
-    static bool TryReadDeadEnds(JsonElement element, out IReadOnlyList<DraftFinding> deadEnds, out string? error)
+    static bool TryReadDeadEnds(JsonElement element, ToolPaths paths, out IReadOnlyList<DraftFinding> deadEnds, out string? error)
     {
         deadEnds = [];
         if (!ToolArguments.TryReadOptionalStringList(element, "deadEndPaths", out var names, out error)) return false;
-        var files = names.Select(Path.GetFullPath).Select(FindingFileReader.ReadPath).ToList();
+        if (!paths.TryReadAll(names, "deadEndPaths", out var fullPaths, out error)) return false;
+        var files = fullPaths.Select(FindingFileReader.ReadPath).ToList();
         var faults = files.SelectMany((file, i) =>
             !file.IsValid ? file.Errors.Select(e => $"deadEndPaths[{i}]: {e}")
             : !file.IsDeadEnd ? [$"deadEndPaths[{i}] {file.Name} is not a dead end (draft.purpose \"dead-end\"); a finding that found something is presented through its changeset."]
@@ -341,7 +347,7 @@ public sealed class DraftPackageTool
     }
 
     // The denied proposal and its changesets, read whole, so the fix pass compares with exactly what was reviewed.
-    static bool TryReadReplaces(JsonElement element, out DeniedProposal? denied, out string? error)
+    static bool TryReadReplaces(JsonElement element, ToolPaths paths, out DeniedProposal? denied, out string? error)
     {
         denied = null;
         error = null;
@@ -360,10 +366,11 @@ public sealed class DraftPackageTool
             error = "replaces.changesetPaths must name the denied proposal's changeset files.";
             return false;
         }
+        if (!paths.TryRead(path, "replaces.proposalPath", out string full, out error)) return false;
+        if (!paths.TryReadAll(names, "replaces.changesetPaths", out var fullPaths, out error)) return false;
         try
         {
-            string full = Path.GetFullPath(path!);
-            var changesets = names.Select(Path.GetFullPath).Select(Presented).ToList();
+            var changesets = fullPaths.Select(Presented).ToList();
             denied = new DeniedProposal(Path.GetFileName(full), File.ReadAllText(full), changesets);
             return true;
         }
