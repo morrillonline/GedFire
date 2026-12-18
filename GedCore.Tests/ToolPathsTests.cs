@@ -53,7 +53,10 @@ public sealed class ToolPathsTests : IDisposable
     public void TheGedcom_IsReadButNeverWritten_InAnySpelling()
     {
         Assert.True(_paths.TryRead(_gedcom, "sourcePath", out _, out _));
-        foreach (string spelling in new[] { _gedcom, _gedcom.ToUpperInvariant(), Path.Combine(_root, "research", "..", "master.ged") })
+        var spellings = new List<string> { _gedcom, Path.Combine(_root, "research", "..", "master.ged") };
+        // Only where the file system ignores case is the upper-case path the same file.
+        if (!OperatingSystem.IsLinux()) spellings.Add(_gedcom.ToUpperInvariant());
+        foreach (string spelling in spellings)
         {
             Assert.False(_paths.TryWrite(spelling, "reportPath", out _, out string? error, extension: null));
             Assert.Contains("is the GEDCOM file itself", error);
