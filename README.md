@@ -191,11 +191,14 @@ double-quoted strings require escaped backslashes on Windows.
 | `--read-only` | Refuse every `apply_changeset` call and every `import_gedcom` call but a dry run. Leave all other tools available, including draft and report output. |
 | `--policy <json>` | Enforce editorial rules during changeset validation and apply. See the [example policy](docs/policy.example.json) and [policy reference](docs/mcp-reference.md#changeset-policy-file). |
 
-Restart or reload your client after changing its configuration. If startup
-fails, check:
+Restart or reload your client after changing its configuration. A GEDCOM
+path that does not exist yet starts the server on a new, empty tree written
+there, so a new project can add its first person by changeset; under
+`--read-only` a missing file is an error instead. If startup fails, check:
 
 1. `gedfire --version` works in a new terminal.
-2. The absolute GEDCOM path exists.
+2. The GEDCOM path is absolute, and its folder exists (the file itself must
+   exist under `--read-only`).
 3. The client's MCP log shows no startup error.
 4. `command` names an absolute executable path if the client cannot find
    `gedfire` on its inherited `PATH`.

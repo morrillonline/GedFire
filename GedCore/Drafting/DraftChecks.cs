@@ -22,7 +22,7 @@ internal static class DraftChecks
             FindingErrors(findings, lookup),
             SourceRefErrors(findings, citable, lookup),
             PagelessErrors(findings, notes, citable),
-            NewRecordErrors(findings, complete),
+            NewRecordErrors(findings, complete, lookup),
             RemovalErrors(findings, lookup),
             HeldLinkErrors(findings, lookup),
             NoteRecordErrors(findings, notes, lookup),
@@ -315,7 +315,7 @@ internal static class DraftChecks
         _ => $"link of {relation.Other} as the {relation.Role} of {relation.Person}{(relation.Family is null ? "" : $" in {relation.Family}")}",
     };
 
-    static IEnumerable<string> NewRecordErrors(IReadOnlyList<DraftFinding> findings, bool complete)
+    static IEnumerable<string> NewRecordErrors(IReadOnlyList<DraftFinding> findings, bool complete, IDraftLookup? lookup)
     {
         var declared = new Dictionary<string, DraftPerson>(StringComparer.Ordinal);
         var referenced = new HashSet<string>(StringComparer.Ordinal);
@@ -364,8 +364,10 @@ internal static class DraftChecks
         }
 
         if (!complete) yield break;
-        foreach (string xref in declared.Keys.Where(x => !referenced.Contains(x)))
-            yield return $"{xref} is declared in people but no relation links it to the tree.";
+        string? firstPerson = FirstPerson.Of(findings, lookup);
+        string emptyTree = lookup?.HoldsPeople == false ? "; the tree holds no one, so only its first person may stand unlinked" : "";
+        foreach (string xref in declared.Keys.Where(x => !referenced.Contains(x) && x != firstPerson))
+            yield return $"{xref} is declared in people but no relation links it to the tree{emptyTree}.";
     }
 
     // A link can only be removed from a family that already exists and lists the child; otherwise the removal would silently do nothing.

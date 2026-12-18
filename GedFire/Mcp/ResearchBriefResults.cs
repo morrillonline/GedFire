@@ -49,6 +49,17 @@ public sealed record ResearchBrief
     /// <summary>With household: the points of the person, of the household, and the relatives with a card.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public HouseholdTotals? Totals { get; init; }
+
+    /// <summary>With generations: the ancestors or descendants the walk reached.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BriefGenerations? Generations { get; init; }
+}
+
+/// <summary>The walk research_brief was asked for, and the people it reached, nearest generation first.</summary>
+public sealed record BriefGenerations(string Direction, int Count, IReadOnlyList<string> Surnames, IReadOnlyList<WalkedPerson> People)
+{
+    public BriefGenerations(GenerationWalkRequest walk, IReadOnlyList<WalkedPerson> people)
+        : this(walk.Direction == WalkDirection.Ancestors ? "ancestors" : "descendants", walk.Count, walk.Surnames, people) { }
 }
 
 /// <summary>A one-line person summary: enough to decide whether the full record is worth fetching.</summary>

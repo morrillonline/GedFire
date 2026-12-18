@@ -80,7 +80,7 @@ public sealed class ChangesetDrafter(IDraftLookup lookup, ChangesetPolicy? polic
         var sources = SourcePlan.Build(drafted, citable.CitedOnly, notes.SelectMany(n => n.Cites).Select(c => c.Finding!), lookup, decisions);
         var newPeople = drafted.SelectMany(f => f.People).DistinctBy(p => p.Xref).ToDictionary(p => p.Xref);
         decisions.AddRange(MintedPeople(drafted));
-        var itemDrafter = new ItemDrafter(sources, lookup, citable, newPeople);
+        var itemDrafter = new ItemDrafter(sources, lookup, citable, newPeople) { FirstPerson = FirstPerson.Of(drafted, lookup) };
 
         var items = new List<(DraftTarget Target, JsonObject Item)>();
         var evidence = new JsonArray();

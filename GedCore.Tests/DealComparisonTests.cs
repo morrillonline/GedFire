@@ -130,4 +130,41 @@ public class DealComparisonTests
     [Fact]
     public void WithheldReason_WithNoScope_WithholdsNothing() =>
         Assert.Null(Between(SparseCouple, SparseCouple).WithheldReason(new PointsCard("@I2@", "new-parent", null, null, 10), null));
+
+    static string StatedBirth(string citations) => $"0 @I1@ INDI\n1 NAME Sarah /Ashby/\n1 BIRT\n2 DATE 1802{citations}";
+
+    [Theory]
+    [InlineData("\n2 SOUR @S1@\n3 QUAY 2", "\n2 SOUR @S1@\n3 QUAY 2\n2 SOUR @S2@\n3 QUAY 3", true)]
+    [InlineData("\n2 SOUR @S1@", "\n2 SOUR @S1@\n2 SOUR @S2@\n3 QUAY 1", true)]                        // no QUAY grades below every QUAY
+    [InlineData("\n2 SOUR @S1@\n3 QUAY 2", "\n2 SOUR @S1@\n3 QUAY 2\n2 SOUR @S2@\n3 QUAY 2", false)]   // not raised
+    [InlineData("\n2 SOUR @S1@\n3 QUAY 3", "\n2 SOUR @S1@\n3 QUAY 3\n2 SOUR @S2@\n3 QUAY 3", false)]   // already the top grade
+    [InlineData("", "\n2 SOUR @S2@\n3 QUAY 3", false)]                                                 // a first citation is the citation gap
+    public void ACitationThatRaisesACitedFactsBestQuay_PaysTheCardAgain(string before, string after, bool raised)
+    {
+        string source2 = "\n0 @S2@ SOUR\n1 TITL Birth certificate";
+        var deal = Between(StatedBirth(before) + source2, StatedBirth(after) + source2);
+
+        Assert.Equal(raised, deal.ClosedEnrichGaps("@I1@").Contains(new EnrichGap("BIRT", "@I1@", "quay")));
+    }
+
+    [Fact]
+    public void AMarriagesRaisedQuay_IsAGapOfItsFamily()
+    {
+        string married = SparseCouple + "\n1 MARR\n2 DATE 4 MAY 1874\n2 SOUR @S1@\n3 QUAY 1";
+
+        var deal = Between(married, married.Replace("3 QUAY 1", "3 QUAY 3"));
+
+        Assert.Equal([new EnrichGap("MARR", "@F1@", "quay")], deal.ClosedEnrichGaps("@I1@"));
+    }
+
+    [Fact]
+    public void AnExactBurialsRaisedQuay_IsPaidAsTheDeath()
+    {
+        string buried = SparseCouple.Replace(
+            "1 FAMS @F1@\n0 @I2@", "1 BURI\n2 DATE 12 OCT 1911\n2 PLAC Salem, Oregon\n2 SOUR @S1@\n3 QUAY 2\n1 FAMS @F1@\n0 @I2@");
+
+        var deal = Between(buried, buried.Replace("3 QUAY 2", "3 QUAY 3"));
+
+        Assert.Equal([new EnrichGap("DEAT", "@I1@", "quay")], deal.ClosedEnrichGaps("@I1@"));
+    }
 }

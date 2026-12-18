@@ -113,6 +113,12 @@ public static class ChangesetOpsCatalog
             "Ensure a person's parent family has the given parent in the given role. With one existing FAMC the target " +
             "family is implicit; with several, \"family\" is required. \"familyCitations\" cites the family record.",
             """{ "op": "createOrUpdateParent", "person": "@I7@", "role": "father", "parent": "@I1@" }"""),
+        new("createOrUpdatePerson", "createOrUpdate", "Person",
+            "Add the first person of a tree that holds no one, such as the empty tree `gedfire mcp` writes for a missing file: " +
+            "name a @New<token>@ placeholder declared in the item's people, then write their facts as createOrUpdateVital ops on " +
+            "the placeholder. A new person is refused once the tree holds anyone: every later person joins the tree through a " +
+            "spouse, child or parent op. An existing person, as in this example, is a no-op.",
+            """{ "op": "createOrUpdatePerson", "person": "@I1@" }"""),
         new("createOrUpdateSource", "createOrUpdate", "Source",
             "Create or update a SOUR record. Creating one requires a new \"@New<token>@\" placeholder xref and \"title\"; if " +
             "the file already has a source with the same title and author (and no publication), that source is used and " +

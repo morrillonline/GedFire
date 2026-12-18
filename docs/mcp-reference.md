@@ -20,6 +20,13 @@ command and arguments, not a URL. GedFire does not expose an HTTP, Streamable
 HTTP or SSE transport and does not listen on a network port. The client may
 still use a cloud-hosted AI model; local mode describes the MCP transport.
 
+When the `--input` file does not exist, `gedfire mcp` writes an empty GEDCOM 7
+tree there (a header and a trailer, no person) and serves it, so the server
+starts before the tree's first person is added. A changeset adds that person
+with `createOrUpdatePerson`, and `import_gedcom` can merge a file into the
+empty tree. Under `--read-only` a missing file is still an error, and nothing
+is written.
+
 ## Command-line tool interface
 
 All MCP tools can also run as one-shot CLI calls. The names, input/output
@@ -486,7 +493,19 @@ are exactly what `select_targets` returns for `{xrefs: [xref], studySurnames}`.
 holds the person's `gaps` and every household card to the study's scope, so a
 daughter's husband who bears no study surname gets only his Enrich person card
 and his other cards are listed with a reason starting `out of study scope:`.
+`scopeXrefs`, in place of `studySurnames`, holds them to the people a study
+names, as `select_targets` takes it.
 Without `household` the result has neither field. The call writes nothing.
+
+With `generations` (`{direction: "ancestors" | "descendants", count, surnames?}`,
+`count` 1 to 30) the brief also lists, in `generations.people`, the person's
+ancestors up to `count` generations or descendants down to `count`, each once
+at the nearest generation that reaches them (1 for parents or children), as
+`{xref, name, generation, spouses}`. With `surnames` the walk goes on only from
+people born with one of them, so a line ends at a person born to another name,
+who is still listed. Those people and their spouses are the `scopeXrefs` of an
+ancestor or descendant study; a lineage proof adds the line's spouses and
+children.
 
 ### Target selection
 
@@ -607,6 +626,12 @@ names the people who get no card at all, such as a woman with no gap, and
   to surname-bearers and New child only to a family whose husband is one, both
   unreported, and a drawn husband of another surname still gets his Biography
   card. The CLI takes the same list as `--study-surnames`.
+- `scopeXrefs`, only with `xrefs` and in place of `studySurnames`, holds the
+  result to the people of a study that names them (an ancestor, descendant or
+  lineage study): a listed person gets every card, and every card of anyone
+  else is withheld the same way, with the reason
+  `out of study scope: not one of the study's people`. A descendant study's
+  family is complete when no New child card is dealt for it in that scope.
 - Duplicate hints use the GEN301 plausibility test. Results include up to
   three candidates plus `possibleDuplicateCount`; duplicates do not prevent a draw.
 - An `Unknown` name part needs an agreeing parent or spouse name for duplicate
@@ -946,7 +971,7 @@ a biography note; 2.0
 tightened date, tag, excerpt, grade and sex rules), `finding-file` 5.5 (an optional `consumed`, one `{on, changeset, report}` entry per apply that wrote the finding's claims, written only by `apply_changeset`, request G82; 5.4: embeds `finding` 5.3, request G87; 5.3: a dead end takes no `verdict`, `argument`, `draftGaps` or `record`, request G81; embedded `finding` 5.2; 5.2: an optional `verdict`, `match` with an `argument` or
 `unmatched` without one, request G70; embedded `finding` 5.1 and `record` 1.4; 2.0 refused unknown keys and a mismatched `draft.id`),
 `record` 1.4 (a person takes `placeholder`, the draft's new person who stands for them, request G69; 1.3: a person takes `deceased` and `minAge`, and `deathYear` is scored, request G51; 1.2 documents `match_record`'s `weak` verdict; 1.1 added optional
-`persons[].xref`), `correlation` 1.3 (a match entry takes `extractEdits`, with `reason`, and `relationEdits`; a fact edit of null removes the fact, and a fact or relation edit takes `cites`, each cite's `commentary`, request G78; 1.2: a match entry takes `search`, with `reason`, request G87; 1.1: an entry takes `reason`, `source`, `extract` and `argumentEdits`, a fact edit also its grades and values, and a match may keep the argument the finding holds, request G77; 1.0: requests G69 and G70), `argument` 1.2 (as `finding` 4.6), `changeset` 4.10 (a findings-table entry takes `search`, carried unchanged from its finding, request G87; 4.9: a findings-table entry takes `grades`, each text of its extract the changeset cites with its one QUAY, and a claim takes its `excerpt`, request G71; 4.8: `fact` on `deleteNote`, which names the fact that holds the note, such as a note on the `NAME`, request G64; 4.7: `text` on `deleteCitation`, which selects the one citation of the source that holds that `DATA.TEXT`, request G60; 4.6: `after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
+`persons[].xref`), `correlation` 1.3 (a match entry takes `extractEdits`, with `reason`, and `relationEdits`; a fact edit of null removes the fact, and a fact or relation edit takes `cites`, each cite's `commentary`, request G78; 1.2: a match entry takes `search`, with `reason`, request G87; 1.1: an entry takes `reason`, `source`, `extract` and `argumentEdits`, a fact edit also its grades and values, and a match may keep the argument the finding holds, request G77; 1.0: requests G69 and G70), `argument` 1.2 (as `finding` 4.6), `changeset` 4.11 (the `createOrUpdatePerson` op, which adds the first person of a tree that holds none, request G90; 4.10: a findings-table entry takes `search`, carried unchanged from its finding, request G87; 4.9: a findings-table entry takes `grades`, each text of its extract the changeset cites with its one QUAY, and a claim takes its `excerpt`, request G71; 4.8: `fact` on `deleteNote`, which names the fact that holds the note, such as a note on the `NAME`, request G64; 4.7: `text` on `deleteCitation`, which selects the one citation of the source that holds that `DATA.TEXT`, request G60; 4.6: `after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
 anchors and an exclusion's `contradiction`; 4.1: a citation takes `findings`, the ids
 of the findings-table entries it was drafted from; 4.0, breaking: `note` always names an
 existing note by its exact text and `text` is always new text, so `createOrUpdateNote`
@@ -972,7 +997,7 @@ legacy shape, including the `schemaVersion` key; 1.1 let `createOrUpdateParent` 
 `deleteCitationPagePart` ops, request G59; 2.2: `stripOnly`, `strippedCitations` and `strippedCharacters`
 for a changeset made only of `deleteCitationText` ops, request G57; 2.1: a `closed` or `notClosed` entry of `pointsPreview`
 repeats the card's `family`; 2.0 dropped `warnings`) and
-`draft-report` 4.12 (embeds `changeset` 4.10, request G87; 4.11: the `dead-end` decision kind, request G81; 4.10: `changesets` and `briefs`, requests G74 and G75; 4.9 embedded `changeset` 4.9; 4.8 embedded `changeset` 4.8; 4.7 embedded `changeset` 4.7 and added the `also-prints` decision kind, request G60; 4.6 embedded `changeset` 4.6; 4.5 embedded `changeset` 4.5; 4.4: the `merged-citation` decision kind is no
+`draft-report` 4.13 (embeds `changeset` 4.11, request G90; 4.12 embedded `changeset` 4.10, request G87; 4.11: the `dead-end` decision kind, request G81; 4.10: `changesets` and `briefs`, requests G74 and G75; 4.9 embedded `changeset` 4.9; 4.8 embedded `changeset` 4.8; 4.7 embedded `changeset` 4.7 and added the `also-prints` decision kind, request G60; 4.6 embedded `changeset` 4.6; 4.5 embedded `changeset` 4.5; 4.4: the `merged-citation` decision kind is no
 longer emitted; 3.0 dropped the `verification-note`
 decision kind). A schema
 document states structure only. `validate_finding` is the full check. In its default
@@ -1121,6 +1146,15 @@ Relations cite the finding at their own `quay`:
 `husb` and `wife` seed a new family only. Later relations omit those seeds;
 the compiler reports `dropped-seed` when it removes them. Marriage facts use
 the family placeholder as `record`.
+
+A new person is created by the relation that links them to the tree, so a
+person declared in `people` that no relation links is refused, with one
+exception: the first person of a tree that holds no one. On such a tree, the
+one declared person that no relation creates as a spouse, child or parent is
+drafted as a `createOrUpdatePerson` op, first in the item of the finding that
+declares them; their facts follow on the placeholder, and relations may link
+new parents, spouses or children to them. `apply_changeset` refuses that op
+once the tree holds anyone.
 
 A `spouse` relation between two existing people who already share a family
 compiles onto that family, never a new one. A new family placeholder it names
@@ -1592,7 +1626,13 @@ exactly as `select_targets` would; each gap listed before and not after earns
   gaps as the deal rules), the marriage of a family the changeset creates, a
   correction to a fact that was already exact and cited;
 - a family's marriage gaps are paid once, to the first of the given cards
-  whose subject is a partner in it.
+  whose subject is a partner in it;
+- a cited birth, death or marriage whose best citation is below QUAY 3 pays
+  the card again, as one more gap, when the changeset adds a citation that
+  raises its best QUAY (a citation without QUAY grades below every QUAY; an
+  exact burial standing for the death is the death). It is paid whether or
+  not the deal listed the fact, and `wrote` names it as `BIRT @I1@ (quay)`.
+  A fact's first citation is its citation gap, not a raise.
 
 A card that names a fact (`enrich-death-place`) is not dealt by
 `select_targets`; it closes at its `points` when that fact is written on its
@@ -1694,7 +1734,7 @@ both are generated from the table the validator reads, so they cannot drift.
 `draft_changeset` writes only this form.
 
 - A changeset carries no version. The published schema is versioned instead
-  (`x-schemaVersion`, now 4.5). A `schemaVersion` key left by an earlier
+  (`x-schemaVersion`, now 4.11). A `schemaVersion` key left by an earlier
   release is refused as an unknown field; draft such a changeset again with
   `draft_changeset`.
 - Every object takes only the fields the contract defines: the envelope,
@@ -1713,7 +1753,9 @@ both are generated from the table the validator reads, so they cannot drift.
 - A spouse, child or parent field holds only an xref: an existing person, or a
   `@New…@` placeholder declared once in the item's `people`
   (`{xref, name, sex?, facts?}`). An item that names a new person declares it,
-  even when another item creates it first.
+  even when another item creates it first. So does `createOrUpdatePerson`'s
+  `person`, which adds a declared person linked to no one, and only as the
+  first person of a tree that holds none.
 
 Every changeset tool refuses anything else, identically, as an error naming the
 full path and the fix; nothing is read leniently and results carry no warnings:

@@ -65,6 +65,7 @@ internal sealed record ProposalClaim(int Number, JsonElement Op, string Key, str
             "createOrUpdateSpouse" => $"spouse|{Json.Text(op, "person")}|{Json.Text(op, "spouse")}",
             "createOrUpdateChild" => $"child|{Json.Text(op, "family")}|{Json.Text(op, "child")}",
             "createOrUpdateParent" => $"parent|{Json.Text(op, "person")}|{Json.Text(op, "role")}|{Json.Text(op, "parent")}",
+            "createOrUpdatePerson" => $"person|{Json.Text(op, "person")}",
             _ => $"{Json.Text(op, "op")}|{FingerprintOf(op)}",
         };
     }

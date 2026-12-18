@@ -292,6 +292,131 @@ public class ResearchBriefToolTests : IDisposable
         Assert.Equal(before, File.ReadAllBytes(path));
     }
 
+    // Sarah, her parents and her grandparents, every birth entered from the owner's statement; Eli Pike is no kin of hers.
+    const string OwnerStated = """
+        0 HEAD
+        1 GEDC
+        2 VERS 7.0
+        0 @I1@ INDI
+        1 NAME Sarah /Ashby/
+        1 BIRT
+        2 DATE 1802
+        2 SOUR @S1@
+        3 QUAY 2
+        1 FAMC @F1@
+        0 @I2@ INDI
+        1 NAME John /Ashby/
+        1 SEX M
+        1 BIRT
+        2 DATE 1775
+        2 SOUR @S1@
+        3 QUAY 2
+        1 FAMC @F2@
+        1 FAMS @F1@
+        0 @I3@ INDI
+        1 NAME Mary /Cole/
+        1 SEX F
+        1 BIRT
+        2 DATE 1778
+        2 SOUR @S1@
+        3 QUAY 2
+        1 FAMC @F3@
+        1 FAMS @F1@
+        0 @I4@ INDI
+        1 NAME Thomas /Ashby/
+        1 SEX M
+        1 BIRT
+        2 DATE 1750
+        2 SOUR @S1@
+        3 QUAY 2
+        1 FAMS @F2@
+        0 @I5@ INDI
+        1 NAME Ann /Reed/
+        1 SEX F
+        1 BIRT
+        2 DATE 1752
+        2 SOUR @S1@
+        3 QUAY 2
+        1 FAMS @F2@
+        0 @I6@ INDI
+        1 NAME Henry /Cole/
+        1 SEX M
+        1 BIRT
+        2 DATE 1748
+        2 SOUR @S1@
+        3 QUAY 2
+        1 FAMS @F3@
+        0 @I7@ INDI
+        1 NAME Jane /Pike/
+        1 SEX F
+        1 BIRT
+        2 DATE 1751
+        2 SOUR @S1@
+        3 QUAY 2
+        1 FAMS @F3@
+        0 @I8@ INDI
+        1 NAME Eli /Pike/
+        1 SEX M
+        1 BIRT
+        2 DATE 1770
+        0 @F1@ FAM
+        1 HUSB @I2@
+        1 WIFE @I3@
+        1 CHIL @I1@
+        0 @F2@ FAM
+        1 HUSB @I4@
+        1 WIFE @I5@
+        1 CHIL @I2@
+        0 @F3@ FAM
+        1 HUSB @I6@
+        1 WIFE @I7@
+        1 CHIL @I3@
+        0 @S1@ SOUR
+        1 TITL Statement of the tree's owner
+        0 TRLR
+        """;
+
+    [Fact]
+    public async Task Generations_ListTheAncestors_WhoseScopeDealsEachStatedBirthItsCard_AndNoOneElseACard()
+    {
+        var session = _sessions.Open(OwnerStated, out string path);
+        var brief = await new ResearchBriefTool(session, new ToolGate(), path, Path.GetDirectoryName(path)!).HandleAsync(
+            new ResearchBriefArguments("@I1@") { Generations = JsonSerializer.SerializeToElement(new { direction = "ancestors", count = 2 }) },
+            CancellationToken.None);
+
+        var ancestors = brief.StructuredContent!.Value.GetProperty("generations").GetProperty("people").EnumerateArray()
+            .Select(p => (p.GetProperty("xref").GetString()!, p.GetProperty("generation").GetInt32())).ToList();
+        Assert.Equal([("@I2@", 1), ("@I3@", 1), ("@I4@", 2), ("@I5@", 2), ("@I6@", 2), ("@I7@", 2)], ancestors);
+
+        string[] scope = [.. ancestors.Select(a => a.Item1)];
+        var dealt = (await new SelectTargetsTool(session, new ToolGate()).HandleAsync(new SelectTargetsArguments
+        {
+            Xrefs = JsonSerializer.SerializeToElement(scope.Append("@I8@")),
+            ScopeXrefs = JsonSerializer.SerializeToElement(scope),
+        }, CancellationToken.None)).StructuredContent!.Value;
+
+        var cards = dealt.GetProperty("targets").EnumerateArray()
+            .Select(t => (Xref: t.GetProperty("xref").GetString()!, Type: t.GetProperty("cardType").GetString()!)).ToList();
+        Assert.All(scope, xref => Assert.Contains((xref, "Enrich person"), cards));
+        Assert.DoesNotContain(cards, c => c.Xref == "@I8@");
+        Assert.All(dealt.GetProperty("suppressedCards").EnumerateArray().Where(s => s.GetProperty("xref").GetString() == "@I8@"),
+            s => Assert.StartsWith("out of study scope: ", s.GetProperty("reason").GetString()));
+    }
+
+    [Theory]
+    [InlineData("""{"direction":"sideways","count":2}""", "generations.direction is required")]
+    [InlineData("""{"direction":"ancestors"}""", "generations.count is required")]
+    [InlineData("""{"direction":"ancestors","count":0}""", "generations.count must be an integer between 1 and 30")]
+    [InlineData("""{"direction":"ancestors","count":2,"depth":3}""", "generations.depth is not a field")]
+    public async Task Generations_BadShape_IsRejectedByFieldName(string generations, string expected)
+    {
+        var result = await Tool().HandleAsync(
+            new ResearchBriefArguments("@I1@") { Generations = JsonDocument.Parse(generations).RootElement.Clone() }, CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.Contains(expected, ErrorText(result));
+    }
+
     [Fact]
     public void ToMcpServerTool_IsAdvertisedReadOnlyAndIdempotent()
     {

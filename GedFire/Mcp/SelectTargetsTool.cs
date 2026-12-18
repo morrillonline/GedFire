@@ -58,7 +58,9 @@ public sealed class SelectTargetsTool
         "Pass studySurnames, in either mode, to hold the result to a surname study's scope, on the assumption that a child takes the father's surname: " +
         "a person who bears one of them gets every card; a spouse of such a person who does not bear one gets only Enrich person; anyone else gets none; " +
         "and a family's New child card is dealt, to either spouse, only when its husband bears one. Each card it withholds is listed in suppressedCards with a " +
-        "reason starting \"out of study scope:\" (in a draw, for the people drawn only), and includeSuppressed does not force such a card.";
+        "reason starting \"out of study scope:\" (in a draw, for the people drawn only), and includeSuppressed does not force such a card. " +
+        "Pass scopeXrefs with xrefs, in place of studySurnames, for a study that names its people (an ancestor, descendant or lineage " +
+        "study): a listed person gets every card, and a card of anyone else is withheld the same way.";
 
     public const string InputSchemaJson = """
         {
@@ -107,6 +109,13 @@ public sealed class SelectTargetsTool
               "minItems": 1,
               "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
               "description": "The surnames of a surname study, e.g. [\"Ashworth\", \"Ashwirth\"]. With people or with xrefs, cards outside the study's scope are withheld and listed in suppressedCards: every card of a person who neither bears one of these nor is married to someone who does; New parent, New spouse and Biography of a spouse who does not bear one; and New child of a family whose husband does not bear one. Omit it to deal as before."
+            },
+            "scopeXrefs": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 5000,
+              "items": { "type": "string", "pattern": "^@[^@]+@$", "minLength": 3 },
+              "description": "Only with xrefs, in place of studySurnames: the people of a study that names them, such as an ancestor, descendant or lineage study, typically the people research_brief's generations lists and their spouses. A listed person gets every card; every card of anyone else is withheld and listed in suppressedCards with a reason starting \"out of study scope:\"."
             }
           },
           "oneOf": [
@@ -176,7 +185,7 @@ public sealed class SelectTargetsTool
     Task<CallToolResult> InvokeAsync(
         JsonElement? people = null, JsonElement? surnames = null, JsonElement? xrefs = null,
         JsonElement? maxMotherAgeAtMarriage = null, JsonElement? minMarriageYears = null, JsonElement? includeSuppressed = null,
-        JsonElement? studySurnames = null,
+        JsonElement? studySurnames = null, JsonElement? scopeXrefs = null,
         CancellationToken cancellationToken = default)
         => HandleAsync(new SelectTargetsArguments
         {
@@ -187,6 +196,7 @@ public sealed class SelectTargetsTool
             MinMarriageYears = minMarriageYears ?? default,
             IncludeSuppressed = includeSuppressed ?? default,
             StudySurnames = studySurnames ?? default,
+            ScopeXrefs = scopeXrefs ?? default,
         }, cancellationToken);
 
     public Task<CallToolResult> HandleAsync(
@@ -233,11 +243,16 @@ public sealed class SelectTargetsTool
             !ToolArguments.TryReadOptionalInt(arguments.MinMarriageYears, "minMarriageYears", 0, 100,
                 defaults.MinMarriageYears, out int minYears, out error) ||
             !ToolArguments.TryReadOptionalBool(arguments.IncludeSuppressed, "includeSuppressed", out bool includeSuppressed, out error) ||
-            !StudyScopeArgument.TryRead(arguments.StudySurnames, out var scope, out error))
+            !StudyScopeArgument.TryReadEither(arguments.StudySurnames, arguments.ScopeXrefs, out var scope, out error))
             return false;
         if (includeSuppressed && !hasXrefs)
         {
             error = "includeSuppressed needs xrefs: only a person named explicitly can be forced past a rule.";
+            return false;
+        }
+        if (scope is PeopleScope && !hasXrefs)
+        {
+            error = $"{StudyScopeArgument.PeopleName} needs xrefs: a study that names its people scores them by xrefs, with no draw.";
             return false;
         }
 

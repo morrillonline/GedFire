@@ -691,6 +691,46 @@ public class SelectTargetsToolTests : IDisposable
     }
 
     [Fact]
+    public async Task ScopeXrefs_DealOnlyToTheListedPeople()
+    {
+        var tool = new SelectTargetsTool(_sessions.Open(StudyGed), new ToolGate());
+
+        var result = await tool.HandleAsync(new SelectTargetsArguments
+        {
+            Xrefs = Json("[\"@I1@\",\"@I2@\",\"@I3@\",\"@I4@\"]"), ScopeXrefs = Json("[\"@I1@\",\"@I2@\"]"),
+        }, CancellationToken.None);
+
+        Assert.NotEqual(true, result.IsError);
+        Assert.All(CardList(result, "targets"), card => Assert.Contains(card.Xref, new[] { "@I1@", "@I2@" }));
+        var withheld = result.StructuredContent!.Value.GetProperty("suppressedCards").EnumerateArray()
+            .Where(card => card.GetProperty("xref").GetString() is "@I3@" or "@I4@").ToList();
+        Assert.NotEmpty(withheld);
+        Assert.All(withheld, card => Assert.Equal("out of study scope: not one of the study's people", card.GetProperty("reason").GetString()));
+    }
+
+    [Fact]
+    public async Task ScopeXrefs_NeedXrefs()
+    {
+        var result = await Tool().HandleAsync(
+            new SelectTargetsArguments { People = Json("5"), Surnames = Json("[\"Ashworth\"]"), ScopeXrefs = Json("[\"@I1@\"]") }, CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.Contains("scopeXrefs needs xrefs", ErrorText(result));
+    }
+
+    [Fact]
+    public async Task ScopeXrefs_CannotBeCombinedWithStudySurnames()
+    {
+        var result = await Tool().HandleAsync(new SelectTargetsArguments
+        {
+            Xrefs = Json("[\"@I1@\"]"), StudySurnames = Json("[\"Ashworth\"]"), ScopeXrefs = Json("[\"@I1@\"]"),
+        }, CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.Contains("give studySurnames or scopeXrefs, not both", ErrorText(result));
+    }
+
+    [Fact]
     public void Constructor_RejectsNullDependencies()
     {
         Assert.Throws<ArgumentNullException>(() => new SelectTargetsTool(null!, new ToolGate()));

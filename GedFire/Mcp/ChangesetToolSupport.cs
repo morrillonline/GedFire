@@ -46,7 +46,7 @@ static class ChangesetToolSupport
         string absoluteGedcomPath, string changesetPath, string items, bool dryRun,
         CancellationToken cancellationToken = default, ChangesetPolicy? policy = null,
         IReadOnlyList<PointsCard>? cards = null, ReportRequest? report = null, PriorChangesets? after = null,
-        StudyScope? scope = null, Func<ChangesetResult, ChangesetResult>? applied = null)
+        ICardScope? scope = null, Func<ChangesetResult, ChangesetResult>? applied = null)
     {
         if (!ChangesetFile.TryRead(changesetPath, out var file, out string? fileError))
             return CallToolResults.Error(fileError!);
@@ -81,14 +81,14 @@ static class ChangesetToolSupport
 
     /// <summary>A run as the changeset tools report it: its violations ahead of its own errors, and the cards it closes when cards are given.</summary>
     internal static ChangesetResult Describe(
-        ApplyResult result, IReadOnlyList<string> violations, IReadOnlyList<PointsCard>? cards, StudyScope? scope)
+        ApplyResult result, IReadOnlyList<string> violations, IReadOnlyList<PointsCard>? cards, ICardScope? scope)
     {
         var mapped = Map(result, violations);
         return cards is null ? mapped : mapped with { PointsPreview = CardScorer.Preview(cards, result.Changes, Deal(result, scope)) };
     }
 
     // A run that changed nothing has no before and after to compare, and closes no card.
-    static ICardDeal? Deal(ApplyResult result, StudyScope? scope) =>
+    static ICardDeal? Deal(ApplyResult result, ICardScope? scope) =>
         result is { Before: { } before, After: { } after } ? new DealComparison(before, after, scope) : null;
 
     // The document as the policy reads it, read only when a rule asks.

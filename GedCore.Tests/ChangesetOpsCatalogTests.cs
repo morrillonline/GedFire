@@ -19,7 +19,7 @@ public class ChangesetOpsCatalogTests
     // below only catches the two drifting apart, not which one is wrong.
     static readonly string[] ExpectedOpKinds =
     [
-        "createOrUpdateVital", "createOrUpdateSpouse", "createOrUpdateChild", "createOrUpdateParent",
+        "createOrUpdateVital", "createOrUpdateSpouse", "createOrUpdateChild", "createOrUpdateParent", "createOrUpdatePerson",
         "createOrUpdateSource", "createOrUpdateCitation", "createOrUpdateNote", "createOrUpdateMedia",
         "deleteVital", "deleteSpouse", "deleteChild", "deleteParent", "deletePerson", "deleteFamily",
         "deleteSource", "deleteCitation", "deleteCitationText", "deleteCitationPagePart", "deleteNote", "deleteMedia", "deleteMediaLink",

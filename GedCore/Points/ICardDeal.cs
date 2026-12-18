@@ -2,7 +2,7 @@ namespace GedCore.Points;
 
 /// <summary>
 /// One part of a fact the deal lists as missing on an Enrich person card: the "date", "place" or "citation"
-/// of a person's BIRT or DEAT, or of a family's MARR.
+/// of a person's BIRT or DEAT, or of a family's MARR; or "quay" when a changeset raised the fact's best citation grade.
 /// </summary>
 public sealed record EnrichGap(string Tag, string Record, string Part);
 
@@ -12,7 +12,7 @@ public sealed record EnrichGap(string Tag, string Record, string Part);
 /// </summary>
 public interface ICardDeal
 {
-    /// <summary>The Enrich person gaps the deal listed for the person before the changeset and no longer lists after it.</summary>
+    /// <summary>The Enrich person gaps the deal listed for the person before the changeset and no longer lists after it, and each cited fact whose best QUAY it raised.</summary>
     IReadOnlyList<EnrichGap> ClosedEnrichGaps(string xref);
 
     /// <summary>Whether the changeset recorded a proven never-married answer the person did not have before.</summary>

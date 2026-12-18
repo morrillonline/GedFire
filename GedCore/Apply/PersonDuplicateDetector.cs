@@ -225,6 +225,10 @@ internal static class PersonDuplicateDetector
                     }
                     break;
 
+                case CreateOrUpdatePersonOp personOp:
+                    ObservePersonRef(personOp.Person);
+                    break;
+
                 // A later op in the same changeset can also assert the new
                 // person's birth fact, not only the creating PersonRef's own.
                 case CreateOrUpdateVitalOp { Fact: "BIRT" } vitalOp when vitalOp.Record == token:

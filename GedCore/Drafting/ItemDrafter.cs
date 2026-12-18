@@ -27,9 +27,15 @@ internal sealed class ItemDrafter
         _withdrawals = new WithdrawalOpDrafter(history);
     }
 
+    /// <summary>The first person of an empty tree, created on their own by the item of the finding that declares them.</summary>
+    public string? FirstPerson { get; init; }
+
     public JsonObject Draft(int number, IReadOnlyList<DraftFinding> group, List<DraftDecision> decisions, List<string> errors)
     {
         _relations.BeginItem();
+        var ops = new JsonArray();
+        var declaringFirst = group.Where(f => f.People.Any(p => p.Xref == FirstPerson)).Select(f => f.Id).ToList();
+        if (declaringFirst.Count > 0) ops.Add(_relations.FirstPersonOp(FirstPerson!, declaringFirst));
         var withdrawals = group.SelectMany(f => f.Facts.Where(x => x.Withdraw is not null).Select(x => (Finding: f, Fact: x))).ToList();
         var asserted = group.SelectMany(f => f.Facts.Where(x => x.CitesFinding).SelectMany(x => _assertions.Assert(f, x))).ToList();
         errors.AddRange(_assertions.PagelessCitationErrors(asserted));
@@ -39,7 +45,6 @@ internal sealed class ItemDrafter
             .ToList();
         var citations = CitationBuilder.Build(claims);
 
-        var ops = new JsonArray();
         var vitals = _vitals.VitalOps([.. asserted.Where(a => !a.Fact.CiteOnly)], citations, decisions).ToList();
         var sexCorrections = vitals.Where(op => (string?)op["fact"] == "SEX"
             && !Placeholder.IsPlaceholder((string)op["record"]!)).ToHashSet();
