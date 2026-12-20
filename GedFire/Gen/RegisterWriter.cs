@@ -18,7 +18,18 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
     // it. The punctuation opening the next part closes this one, so it stands before this part's note.
     sealed record Part(string Lead, Action<string> Write);
 
-    public void Write(GedIndividual subject, GedFamily fam, WebPage document)
+    /// <summary>
+    /// The family's Register sketch with its notes, in the block a family page hides until Print Document, as the page at
+    /// <paramref name="pageUrl"/> prints it. The sketch numbers its notes apart from the page's, under ids of its own.
+    /// </summary>
+    public string Sketch(GedIndividual subject, GedFamily fam, string pageUrl)
+    {
+        var document = new WebPage { Url = pageUrl, NoteIdPrefix = "d", NotesHeading = "Notes" };
+        Write(subject, fam, document);
+        return PrintControls.Document(document.FinalizeBody());
+    }
+
+    void Write(GedIndividual subject, GedFamily fam, WebPage document)
     {
         int? generation = RegisterLineage.Generation(subject);
         document.Write("<h2 class=\"rg-title\">" + Escape(fam.Description()) + "</h2>\r\n");

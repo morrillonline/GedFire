@@ -765,4 +765,118 @@ public class GetRecordToolTests : IDisposable
 
         CheckRefs(doc.RootElement);
     }
+
+    // -------------------------------------------------------------------
+    // The Register document
+    // -------------------------------------------------------------------
+
+    const string Family = "@F3@";
+
+    static readonly string RegisterGed = "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n" + RegisterWriterTests.Ged.ReplaceLineEndings("\n").Trim() + "\n0 TRLR\n";
+
+    (GetRecordTool Tool, string GedcomPath) RegisterTool()
+    {
+        var tool = ToolOver(RegisterGed);
+        return (tool, Directory.GetFiles(_dir, "*.ged").Single());
+    }
+
+    static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
+
+    static GetRecordArguments Register(string xref, string? path = null, string? subject = null, bool? overwrite = null) => new(xref)
+    {
+        Register = Json("true"),
+        RegisterPath = path is null ? default : Json(JsonSerializer.Serialize(path)),
+        RegisterSubject = subject is null ? default : Json(JsonSerializer.Serialize(subject)),
+        Overwrite = overwrite is null ? default : Json(overwrite.Value ? "true" : "false"),
+    };
+
+    [Fact]
+    public async Task Register_WritesTheFamilysSketchToTheTempFolder_AndReturnsTheRecordWithItsPath()
+    {
+        var (tool, gedcom) = RegisterTool();
+        byte[] before = File.ReadAllBytes(gedcom);
+        string expected = Path.Combine(Path.GetTempPath(), "gedfire", "register", Path.GetFileNameWithoutExtension(gedcom) + "-F3.html");
+        try
+        {
+            var result = await tool.HandleAsync(Register(Family), CancellationToken.None);
+
+            var record = StructuredContent(result);
+            Assert.Equal("family", record.GetProperty("recordType").GetString());
+            Assert.Equal(expected, record.GetProperty("registerWrittenTo").GetString());
+            Assert.Contains("<p class=\"rg-sketch\"><span class=\"rg-name\">Nathaniel", File.ReadAllText(expected));
+            Assert.Equal(before, File.ReadAllBytes(gedcom));
+        }
+        finally { File.Delete(expected); }
+    }
+
+    [Fact]
+    public async Task WithoutRegister_TheResultIsUnchanged()
+    {
+        var (tool, _) = RegisterTool();
+
+        var plain = await tool.HandleAsync(Family, CancellationToken.None);
+        var argued = await tool.HandleAsync(new GetRecordArguments(Family), CancellationToken.None);
+
+        Assert.Equal(TextOf(plain), TextOf(argued));
+        Assert.False(StructuredContent(argued).TryGetProperty("registerWrittenTo", out _));
+    }
+
+    [Fact]
+    public async Task RegisterSubject_NamesWhoseSketchItIs_AndMustBeASpouseInTheFamily()
+    {
+        var (tool, _) = RegisterTool();
+        string path = Path.Combine(_dir, "mercy.html");
+
+        await tool.HandleAsync(Register(Family, path, subject: "@I5@"), CancellationToken.None);
+        var child = await tool.HandleAsync(Register(Family, Path.Combine(_dir, "levi.html"), subject: "@I7@"), CancellationToken.None);
+
+        Assert.Contains("<p class=\"rg-sketch\"><span class=\"rg-name\">Mercy", File.ReadAllText(path));
+        Assert.True(child.IsError);
+        Assert.Contains("registerSubject @I7@ is not a spouse in @F3@; give @I4@ or @I5@", TextOf(child));
+    }
+
+    [Theory]
+    [InlineData("@I4@", "register: true needs a family xref, and @I4@ is a person")]
+    [InlineData("@S1@", "register: true needs a family xref, and @S1@ is a source")]
+    public async Task Register_WithAPersonOrSourceXref_IsRefused(string xref, string expected)
+    {
+        var (tool, _) = RegisterTool();
+
+        var result = await tool.HandleAsync(Register(xref, Path.Combine(_dir, "x.html")), CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.Contains(expected, TextOf(result));
+    }
+
+    [Fact]
+    public async Task RegisterPath_IsAnHtmlFileInsideTheTreesFolder_NotReplacedUnlessOverwrite()
+    {
+        var (tool, _) = RegisterTool();
+        string inside = Path.Combine(_dir, "sketch.html");
+        string outside = Path.Combine(Path.GetTempPath(), "outside-" + Guid.NewGuid() + ".html");
+
+        var written = await tool.HandleAsync(Register(Family, inside), CancellationToken.None);
+        var again = await tool.HandleAsync(Register(Family, inside), CancellationToken.None);
+        var replaced = await tool.HandleAsync(Register(Family, inside, overwrite: true), CancellationToken.None);
+        var away = await tool.HandleAsync(Register(Family, outside), CancellationToken.None);
+        var json = await tool.HandleAsync(Register(Family, Path.Combine(_dir, "sketch.json")), CancellationToken.None);
+
+        Assert.Equal(inside, StructuredContent(written).GetProperty("registerWrittenTo").GetString());
+        Assert.Contains("already exists; pass overwrite: true", TextOf(again));
+        Assert.Equal(inside, StructuredContent(replaced).GetProperty("registerWrittenTo").GetString());
+        Assert.Contains("registerPath", TextOf(away));
+        Assert.Contains("is outside", TextOf(away));
+        Assert.False(File.Exists(outside));
+        Assert.Contains("must be a .html file", TextOf(json));
+    }
+
+    [Fact]
+    public async Task RegisterPathWithoutRegister_IsRefused()
+    {
+        var (tool, _) = RegisterTool();
+
+        var result = await tool.HandleAsync(new GetRecordArguments(Family) { RegisterPath = Json("\"sketch.html\"") }, CancellationToken.None);
+
+        Assert.Contains("registerPath needs register: true", TextOf(result));
+    }
 }

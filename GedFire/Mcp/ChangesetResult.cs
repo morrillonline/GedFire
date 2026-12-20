@@ -10,7 +10,8 @@ namespace GedFire.Mcp;
 // computed) and for an apply_changeset run whose ops were all no-ops.
 // copiedSources names the source used in place of each shared source an item
 // updated (a fresh copy, or an existing source that is exactly the updated one).
-// pointsPreview is set only by validate_changeset when the caller supplied cards.
+// pointsPreview is set only by validate_changeset when the caller supplied cards;
+// earned and earnedTotal only when the caller asked with earned: true.
 // ---------------------------------------------------------------------------
 
 public sealed record ChangesetResult(
@@ -45,6 +46,18 @@ public sealed record ChangesetResult(
     /// <summary>The finding files apply_changeset marked consumed; absent when it was given none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? FindingsMarked { get; init; }
+
+    /// <summary>Every card the run earns, drawn or not; absent unless earned: true was given.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<GedFire.TargetSelection.EarnedCard>? Earned { get; init; }
+
+    /// <summary>The sum of <see cref="Earned"/>'s points; absent unless earned: true was given.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? EarnedTotal { get; init; }
+
+    /// <summary>This result listing <paramref name="earned"/> and their total.</summary>
+    public ChangesetResult WithEarned(IReadOnlyList<GedFire.TargetSelection.EarnedCard> earned) =>
+        this with { Earned = earned, EarnedTotal = earned.Sum(c => c.Points) };
 
     /// <summary>This result reporting <paramref name="strip"/> and <paramref name="pages"/>, when there are any.</summary>
     public ChangesetResult WithStrip(GedCore.Apply.QuotationStrip? strip, GedCore.Apply.PageStrip? pages = null)
@@ -87,6 +100,10 @@ public sealed record ChangesetRunDigest(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? FindingsMarked { get; init; }
 
+    /// <summary>The run's earned total; absent unless earned: true was given.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? EarnedTotal { get; init; }
+
     /// <summary>The digest of <paramref name="result"/> after it was written to its report file.</summary>
     public static ChangesetRunDigest Of(ChangesetResult result, IReadOnlyList<int> items) =>
         new(result.Success, items, result.Errors.Count, result.Log.Count, result.Deltas,
@@ -98,5 +115,6 @@ public sealed record ChangesetRunDigest(
             PageOnly = result.PageOnly,
             PagesChanged = result.PagesChanged,
             FindingsMarked = result.FindingsMarked,
+            EarnedTotal = result.EarnedTotal,
         };
 }

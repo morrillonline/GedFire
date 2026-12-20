@@ -23,20 +23,16 @@ public sealed class GetRecordTool
     public const string Title = "Get Record";
 
     public const string Description =
-        "Return everything this document records about one person, family, or source, identified by its local " +
-        "xref — the identity, every event with its citations and attached media, notes, and every related " +
-        "record's xref for a follow-up call. Call this once a specific person or family is no longer ambiguous " +
-        "(after find_person returns a single match, or a candidate the user picked) or when the user's question " +
-        "needs detail find_person deliberately omits: children, notes, media, or citations. Each citation gives " +
-        "its source xref, page, quoted text (dataText), and quality (quay); set includeSources to also receive " +
-        "the full text of every source the record cites. Looking up a source xref directly also lists every " +
-        "structure that cites it (citedBy). Pass any xref this " +
-        "server has returned — from find_person's person or family fields, or from an earlier get_record's own " +
-        "references — never one the user typed from memory. Every media file's \"resolved\" flag tells you " +
-        "whether its \"path\" is ready to use as-is: true means open or display it directly (a local absolute " +
-        "path, or an external URL to render as a link or image — never fetch or search for it, this server " +
-        "does not make network requests); false means the file could not be located, so do not guess at where " +
-        "it might be.";
+        "Return everything this document records about one person, family, or source, identified by its local xref: the " +
+        "identity, every event with its citations and media, notes, and every related record's xref for a follow-up call. " +
+        "Call it once a person or family is no longer ambiguous (find_person returned a single match, or the user picked a " +
+        "candidate), or when the question needs detail find_person omits: children, notes, media, or citations. Pass only an " +
+        "xref this server has returned, never one the user typed from memory. A source lookup also lists every structure that " +
+        "cites it. A media file's resolved flag says whether its path is ready to use as-is: true means open or display it " +
+        "directly (a local path, or an external URL to show as a link or image; this server makes no network requests), false " +
+        "means it could not be located. For a family, register: true also writes the family's Register-style sketch, as the " +
+        "family page prints it, to a self-contained HTML file whose path the result gives in registerWrittenTo; the GEDCOM is " +
+        "never changed.";
 
     public const string InputSchemaJson = """
         {
@@ -53,6 +49,26 @@ public sealed class GetRecordTool
               "type": "boolean",
               "default": false,
               "description": "When true and the xref is a person or family, add a sources array with the full SourceRecord (author, title, publication, note) of every source cited on that record, each once. Citations on related records are not followed."
+            },
+            "register": {
+              "type": "boolean",
+              "default": false,
+              "description": "Only for a family xref: also write the family's Register sketch, the document a family page prints with Print Document, as one self-contained HTML file (styles shown on screen; no script, and nothing loaded from outside the file), and return its path in registerWrittenTo. By default it is written to <system temp folder>/gedfire/register/<GEDCOM file name>-<family xref without @>.html, replacing an earlier one. A person or source xref is refused."
+            },
+            "registerPath": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S",
+              "description": "Only with register: write the document to this .html file instead. Its folder must exist and be inside the GEDCOM's folder; an existing file is refused unless overwrite is true."
+            },
+            "registerSubject": {
+              "type": "string",
+              "pattern": "^@[^@]+@$",
+              "description": "Only with register: the xref of the family's husband or wife whose sketch it is. Default: the person the family's page is about, the husband, else the wife."
+            },
+            "overwrite": {
+              "type": "boolean",
+              "description": "Only with registerPath: replace an existing file there. Default false."
             }
           },
           "required": ["xref"]
@@ -243,7 +259,8 @@ public sealed class GetRecordTool
                 },
                 "children": { "type": "array", "items": { "$ref": "#/$defs/ChildIdentity" } },
                 "media": { "type": "array", "items": { "$ref": "#/$defs/MediaDetail" } },
-                "sources": { "type": "array", "items": { "$ref": "#/$defs/SourceRecord" }, "description": "Only with includeSources." }
+                "sources": { "type": "array", "items": { "$ref": "#/$defs/SourceRecord" }, "description": "Only with includeSources." },
+                "registerWrittenTo": { "type": "string", "description": "Only with register: the full path of the Register document written." }
               },
               "required": ["recordType", "xref", "husband", "wife", "marriage", "citations", "children", "media"]
             },
@@ -290,12 +307,14 @@ public sealed class GetRecordTool
     readonly DocumentSession _session;
     readonly ToolGate _gate;
     readonly RecordMapper _mapper;
+    readonly ToolPaths _paths;
 
     public GetRecordTool(DocumentSession session, ToolGate gate, string mediaDir)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
         _mapper = new RecordMapper(mediaDir);
+        _paths = new ToolPaths(session.DocumentPath);
     }
 
     /// <summary>
@@ -310,15 +329,18 @@ public sealed class GetRecordTool
         Definition.CreateTool(InvokeAsync);
 
     // The delegate McpServerTool.Create binds arguments to and invokes.
-    // includeSources arrives as a raw JsonElement so a wrong type is reported
+    // Optional arguments arrive as raw JsonElements so a wrong type is reported
     // by name instead of failing inside the SDK binder.
     Task<CallToolResult> InvokeAsync(
-        string xref, JsonElement? includeSources = null, CancellationToken cancellationToken = default)
-    {
-        if (!ToolArguments.TryReadOptionalBool(includeSources ?? default, "includeSources", out bool include, out string? error))
-            return Task.FromResult(CallToolResults.Error(error!));
-        return HandleAsync(xref, cancellationToken, include);
-    }
+        string xref, JsonElement? includeSources = null, JsonElement? register = null, JsonElement? registerPath = null,
+        JsonElement? registerSubject = null, JsonElement? overwrite = null, CancellationToken cancellationToken = default) =>
+        HandleAsync(
+            new GetRecordArguments(xref)
+            {
+                IncludeSources = includeSources ?? default, Register = register ?? default, RegisterPath = registerPath ?? default,
+                RegisterSubject = registerSubject ?? default, Overwrite = overwrite ?? default,
+            },
+            cancellationToken);
 
     /// <summary>
     /// The tool's actual behavior, reachable directly without any MCP
@@ -327,9 +349,18 @@ public sealed class GetRecordTool
     /// same last-chance-handler pattern as FindPersonTool.HandleAsync.
     /// </summary>
     public Task<CallToolResult> HandleAsync(string xref, CancellationToken cancellationToken, bool includeSources = false) =>
-        GatedToolRunner.RunAsync(_gate, ct => ExecuteAsync(xref, includeSources, ct), cancellationToken);
+        GatedToolRunner.RunAsync(_gate, ct => ExecuteAsync(xref, includeSources, null, ct), cancellationToken);
 
-    async Task<CallToolResult> ExecuteAsync(string xref, bool includeSources, CancellationToken cancellationToken)
+    public Task<CallToolResult> HandleAsync(GetRecordArguments arguments, CancellationToken cancellationToken)
+    {
+        if (!ToolArguments.TryReadOptionalBool(arguments.IncludeSources, "includeSources", out bool include, out string? error)
+            || !RegisterArgument.TryRead(arguments.Register, arguments.RegisterPath, arguments.RegisterSubject, arguments.Overwrite, _paths,
+                out var register, out error))
+            return Task.FromResult(CallToolResults.Error(error!));
+        return GatedToolRunner.RunAsync(_gate, ct => ExecuteAsync(arguments.Xref, include, register, ct), cancellationToken);
+    }
+
+    async Task<CallToolResult> ExecuteAsync(string xref, bool includeSources, RegisterRequest? register, CancellationToken cancellationToken)
     {
         string trimmed = (xref ?? "").Trim();
         if (trimmed.Length == 0)
@@ -337,7 +368,48 @@ public sealed class GetRecordTool
 
         var snapshot = await _session.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
         object result = _mapper.Map(snapshot.Model, trimmed, includeSources);
+        if (register is null) return CallToolResults.Success(result, CallToolResults.JsonOptions);
 
-        return CallToolResults.Success(result, CallToolResults.JsonOptions);
+        if (!TryFindSketch(snapshot.Model, trimmed, register.Subject, out var family, out var subject, out string? error)
+            || RegisterArgument.TryWrite(register, _session.DocumentPath, family!, subject!, out error) is not { } written)
+            return CallToolResults.Error(error!);
+        var record = JsonSerializer.SerializeToNode(result, result.GetType(), CallToolResults.JsonOptions)!.AsObject();
+        record["registerWrittenTo"] = written;
+        return CallToolResults.Success(record, CallToolResults.JsonOptions);
     }
+
+    // The family a Register document is written for, and the spouse whose sketch it is.
+    static bool TryFindSketch(
+        GedModel model, string xref, string? subjectXref, out GedFamily? family, out GedIndividual? subject, out string? error)
+    {
+        subject = null;
+        error = null;
+        if (!model.Families.TryGetValue(xref, out family))
+        {
+            error = model.Individuals.ContainsKey(xref)
+                ? $"{RegisterArgument.Name}: true needs a family xref, and {xref} is a person; pass one of the families this tool lists in its familiesAsSpouse."
+                : model.Sources.ContainsKey(xref)
+                    ? $"{RegisterArgument.Name}: true needs a family xref, and {xref} is a source."
+                    : $"{RegisterArgument.Name}: true needs a family xref, and {xref} is not a record in this document.";
+            return false;
+        }
+
+        var spouses = new[] { family.Husband, family.Wife }.OfType<GedIndividual>().ToList();
+        subject = subjectXref is null ? RegisterDocument.Anchor(family) : spouses.FirstOrDefault(s => s.Xref == subjectXref);
+        if (subject is null)
+            error = spouses.Count == 0
+                ? $"{xref} records no husband or wife, so it has no Register sketch."
+                : $"{RegisterArgument.SubjectName} {subjectXref} is not a spouse in {xref}; give {string.Join(" or ", spouses.Select(s => s.Xref))}.";
+        return error is null;
+    }
+}
+
+/// <summary>get_record's arguments.</summary>
+public sealed record GetRecordArguments(string Xref)
+{
+    public JsonElement IncludeSources { get; init; }
+    public JsonElement Register { get; init; }
+    public JsonElement RegisterPath { get; init; }
+    public JsonElement RegisterSubject { get; init; }
+    public JsonElement Overwrite { get; init; }
 }

@@ -42,9 +42,11 @@ public sealed class ApplyChangesetTool
         "document as the ones before it leave it, the GEDCOM is written once, only when every entry applied, and the " +
         "first entry that fails stops the plan, named in errors, with nothing written (no GEDCOM, report or mark). " +
         "On success each entry's report is written in the shape a single apply writes, and plan lists each entry's " +
-        "result (its digest when its report was written, unless verbose).";
+        "result (its digest when its report was written, unless verbose). Pass earned: true (with studySurnames or " +
+        "scopeXrefs) to add earned and earnedTotal, every card the apply earns, as validate_changeset reports them; with " +
+        "plan, each entry's result carries its own.";
 
-    public static readonly string InputSchemaJson = SchemaComposer.Compose(ChangesetToolSchemas.InputSchemaWithReportJson, schema =>
+    public static readonly string InputSchemaJson = SchemaComposer.Compose(ChangesetToolSchemas.InputSchemaWithEarnedJson, schema =>
     {
         schema.AsObject().Remove("required");
         schema["description"] = "Give changesetPath and items, or plan.";
@@ -96,12 +98,14 @@ public sealed class ApplyChangesetTool
     // The delegate McpServerTool.Create binds arguments to and invokes.
     Task<CallToolResult> InvokeAsync(
         string? changesetPath = null, string? items = null, JsonElement? reportPath = null, JsonElement? overwrite = null,
-        JsonElement? verbose = null, JsonElement? findingPaths = null, JsonElement? plan = null, CancellationToken cancellationToken = default)
+        JsonElement? verbose = null, JsonElement? findingPaths = null, JsonElement? plan = null, JsonElement? earned = null,
+        JsonElement? studySurnames = null, JsonElement? scopeXrefs = null, CancellationToken cancellationToken = default)
         => HandleAsync(
             new ApplyChangesetArguments(changesetPath, items)
             {
                 ReportPath = reportPath ?? default, Overwrite = overwrite ?? default, Verbose = verbose ?? default,
                 FindingPaths = findingPaths ?? default, Plan = plan ?? default,
+                Earned = earned ?? default, StudySurnames = studySurnames ?? default, ScopeXrefs = scopeXrefs ?? default,
             },
             cancellationToken);
 
@@ -140,20 +144,22 @@ public sealed class ApplyChangesetTool
         bool planned = arguments.Plan.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null);
         if (single == planned)
             return CallToolResults.Error("give changesetPath and items, or plan, not both.");
-        return planned ? ApplyPlan(arguments, cancellationToken) : ApplyOne(arguments, cancellationToken);
+        if (!EarnedArgument.TryRead(arguments.Earned, arguments.StudySurnames, arguments.ScopeXrefs, cardsGiven: null, out var earned, out _, out string? error))
+            return CallToolResults.Error(error!);
+        return planned ? ApplyPlan(arguments, earned, cancellationToken) : ApplyOne(arguments, earned, cancellationToken);
     }
 
-    CallToolResult ApplyPlan(ApplyChangesetArguments arguments, CancellationToken cancellationToken)
+    CallToolResult ApplyPlan(ApplyChangesetArguments arguments, EarnedRequest? earned, CancellationToken cancellationToken)
     {
         if (arguments.FindingPaths.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null)
             || arguments.ReportPath.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
             return CallToolResults.Error("with plan, give each entry its own reportPath and findingPaths.");
         if (!ChangesetPlan.TryRead(arguments.Plan, arguments.Overwrite, arguments.Verbose, _paths, out var plan, out string? error))
             return CallToolResults.Error(error!);
-        return plan!.Apply(_absoluteGedcomPath, _policy, Today(), cancellationToken);
+        return plan!.Apply(_absoluteGedcomPath, _policy, Today(), cancellationToken, earned);
     }
 
-    CallToolResult ApplyOne(ApplyChangesetArguments arguments, CancellationToken cancellationToken)
+    CallToolResult ApplyOne(ApplyChangesetArguments arguments, EarnedRequest? earned, CancellationToken cancellationToken)
     {
         if (arguments.ChangesetPath is not { } changesetPath || arguments.Items is not { } items)
             return CallToolResults.Error("changesetPath and items are both required, unless plan is given.");
@@ -166,7 +172,7 @@ public sealed class ApplyChangesetTool
 
         return ChangesetToolSupport.Execute(
             _absoluteGedcomPath, fullChangeset, items, dryRun: false, cancellationToken, _policy, report: report,
-            applied: findings is null ? null : result => findings.MarkAfter(result, Today()));
+            applied: findings is null ? null : result => findings.MarkAfter(result, Today()), earned: earned);
     }
 
     // The finding files are checked against the changeset's findings table before anything is applied.
@@ -192,4 +198,7 @@ public sealed record ApplyChangesetArguments(string? ChangesetPath, string? Item
     public JsonElement Verbose { get; init; }
     public JsonElement FindingPaths { get; init; }
     public JsonElement Plan { get; init; }
+    public JsonElement Earned { get; init; }
+    public JsonElement StudySurnames { get; init; }
+    public JsonElement ScopeXrefs { get; init; }
 }

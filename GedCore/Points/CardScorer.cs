@@ -137,8 +137,7 @@ public static class CardScorer
 
     static Closure CloseEnrich(PointsCard card, TreeChanges changes, ICardDeal deal, Dictionary<EnrichGap, string> paidGaps)
     {
-        string gap = CardText.Normalize(card.Gap ?? "");
-        if (IsGenericGap(gap)) return CloseListedGaps(card, changes, deal, paidGaps);
+        if (card.NamesNoSingleFact) return CloseListedGaps(card, changes, deal, paidGaps);
 
         // An Enrich person card pays for a birth, death or marriage only; any other gap names nothing it pays for.
         if (!TryReadGap(card.Gap, out string tag, out string? part))
@@ -153,9 +152,6 @@ public static class CardScorer
             ? $"no {tag}{PartSuffix(part)} written on the subject"
             : $"no {tag}{PartSuffix(part)} written on the subject (wrote {others})");
     }
-
-    // A gapless card, or the queue gap "enrich-fact", names no single fact: it is the deal's Enrich person card.
-    static bool IsGenericGap(string gap) => gap is "" or "enrich" or "enrich-fact" or "enrich-facts" or "fact" or "facts";
 
     // Pays the card's points for each gap the deal listed for the subject that the changeset closed, plus its difficulty
     // bonus once. A marriage's gaps sit on one spouse's card, so a gap an earlier card was paid for is not paid again.

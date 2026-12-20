@@ -40,6 +40,7 @@ static class ChangesetToolSupport
     /// the document's own errors beside the violations so the author sees every problem at once.
     /// A dry run is made against the document as it stands after <paramref name="after"/>.
     /// <paramref name="cards"/> are priced as select_targets dealt them, within <paramref name="scope"/> when given.
+    /// <paramref name="earned"/> asks for every card the run earns.
     /// A successful apply's result passes through <paramref name="applied"/>, which may mark what it consumed.
     /// <paramref name="changesetFullPath"/> is already resolved by <see cref="ToolPaths"/>.
     /// </summary>
@@ -47,7 +48,7 @@ static class ChangesetToolSupport
         string absoluteGedcomPath, string changesetFullPath, string items, bool dryRun,
         CancellationToken cancellationToken = default, ChangesetPolicy? policy = null,
         IReadOnlyList<PointsCard>? cards = null, ReportRequest? report = null, PriorChangesets? after = null,
-        ICardScope? scope = null, Func<ChangesetResult, ChangesetResult>? applied = null)
+        ICardScope? scope = null, Func<ChangesetResult, ChangesetResult>? applied = null, EarnedRequest? earned = null)
     {
         if (!ChangesetFile.TryRead(changesetFullPath, out var file, out string? fileError))
             return CallToolResults.Error(fileError!);
@@ -72,7 +73,7 @@ static class ChangesetToolSupport
             return CallToolResults.Error($"Could not open '{absoluteGedcomPath}': {ex.Message}");
         }
 
-        var described = Describe(result, violations, cards, scope);
+        var described = Describe(result, violations, cards, scope, earned);
         return Respond(!dryRun && applied is not null ? applied(described) : described, request.ItemNumbers, report);
     }
 
@@ -80,12 +81,27 @@ static class ChangesetToolSupport
     internal static IReadOnlyList<string> Violations(ChangesetPolicy? policy, ChangesetRequest request, Func<GedDocument?> document) =>
         policy?.Check(request.Json, request.ItemNumbers.ToHashSet(), PolicyDocument(document)) ?? [];
 
-    /// <summary>A run as the changeset tools report it: its violations ahead of its own errors, and the cards it closes when cards are given.</summary>
+    /// <summary>
+    /// A run as the changeset tools report it: its violations ahead of its own errors, the cards it closes when cards are
+    /// given, and the cards it earns when <paramref name="earned"/> asks.
+    /// </summary>
     internal static ChangesetResult Describe(
-        ApplyResult result, IReadOnlyList<string> violations, IReadOnlyList<PointsCard>? cards, ICardScope? scope)
+        ApplyResult result, IReadOnlyList<string> violations, IReadOnlyList<PointsCard>? cards, ICardScope? scope,
+        EarnedRequest? earned = null)
     {
         var mapped = Map(result, violations);
-        return cards is null ? mapped : mapped with { PointsPreview = CardScorer.Preview(cards, result.Changes, Deal(result, scope)) };
+        var preview = cards is null ? null : CardScorer.Preview(cards, result.Changes, Deal(result, scope));
+        if (preview is not null) mapped = mapped with { PointsPreview = preview };
+        return earned is null ? mapped : mapped.WithEarned(mapped.Success ? Earned(result, earned, cards, preview) : []);
+    }
+
+    // A person the run has not written yet is named by the placeholder token the changeset gives them.
+    static IReadOnlyList<EarnedCard> Earned(ApplyResult result, EarnedRequest earned, IReadOnlyList<PointsCard>? cards, PointsPreview? preview)
+    {
+        var found = EarnedCards.Find(result, earned.Scope, cards, preview);
+        if (result.OutputBytes is not null) return found;
+        var tokens = result.MintedInMemory.GroupBy(m => m.Value, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Key, StringComparer.Ordinal);
+        return [.. found.Select(c => c.Renamed(tokens))];
     }
 
     // A run that changed nothing has no before and after to compare, and closes no card.

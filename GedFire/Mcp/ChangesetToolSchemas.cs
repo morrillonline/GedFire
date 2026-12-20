@@ -95,7 +95,26 @@ static class ChangesetToolSchemas
               "type": "array",
               "items": { "type": "string" },
               "description": "apply_changeset with findingPaths only: the finding files that gained a consumed entry. Empty when the GEDCOM was written but the files could not be marked; log says why."
-            }
+            },
+            "earned": {
+              "type": "array",
+              "description": "Only with earned: true: every card the changeset earns by what it writes, drawn or not, in xref order; empty for a run that fails or writes nothing new. Absent from the digest; the report file holds it.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "cardKey": { "type": "string", "description": "The card's key in select_targets' format, xref|class, or the key of the drawn card in cards that it matches. Two children or parents earn two cards of one key; wrote tells them apart." },
+                  "class": { "type": "string", "enum": ["new-parent", "new-spouse", "new-child", "enrich-person", "biography"] },
+                  "xref": { "type": "string", "description": "The card's subject: for validate_changeset, the placeholder token of a person the changeset creates; for apply_changeset, the minted xref." },
+                  "points": { "type": "integer", "description": "The card's price: select_targets' points plus its difficulty bonus (an Enrich person card: its points for each gap closed, plus the bonus once), or a matching drawn card's price." },
+                  "wrote": { "type": "string", "description": "The fact, note or link that earns the card." },
+                  "family": { "type": "string", "description": "For new-child, the family the child joined; for a drawn card, its family when it gave one." },
+                  "gap": { "type": "string", "description": "A drawn card's gap, when it gave one." }
+                },
+                "required": ["cardKey", "class", "xref", "points", "wrote"]
+              }
+            },
+            "earnedTotal": { "type": "integer", "description": "Only with earned: true: the sum of earned[].points. Also in the digest." }
           },
           "required": ["success", "reportWrittenTo"]
         }
@@ -133,6 +152,46 @@ static class ChangesetToolSchemas
 
     static void AddAfterProperty(JsonNode schema) =>
         schema["properties"]!["after"] = JsonNode.Parse(PriorChangesets.SchemaJson);
+
+    const string EarnedJson = """
+        {
+          "type": "boolean",
+          "description": "Add earned and earnedTotal: every card the changeset earns by what it writes to the tree, whether or not a draw dealt it, priced as select_targets prices that card with only the study's scope withholding it. A new father or mother is a New parent card of the child; a family a person becomes a spouse in, with a spouse, a New spouse card; each child linked to a family a New child card of its husband when he is in scope, else its wife; each Enrich person gap select_targets would list on a person before (belowQuay 3) that the changeset closes, a point of their Enrich person card plus its bonus once, a family's marriage gap going to its husband when in scope, else its wife; a cited fact beyond identity, birth, death and marriage the person did not hold, or a cited note whose text none of their notes held (case, whitespace and punctuation folded), their Biography card, priced alike for a woman and a man. A person the changeset creates earns their own cards too, and is priced as they stand after it. A drawn card in cards that matches an earned card lends it its price; one the points preview closes that no earned card covers is listed too. Default false."
+        }
+        """;
+
+    const string ScopeXrefsJson = """
+        {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5000,
+          "items": { "type": "string", "pattern": "^@[^@]+@$", "minLength": 3 },
+          "description": "Only with earned: true, in place of studySurnames: the people of a study that names them, as select_targets takes them. Only a listed person earns cards, and a person the changeset creates who is linked as child, parent or spouse to a listed person."
+        }
+        """;
+
+    /// <summary>Adds earned and the study scope that limits it; <paramref name="studySurnames"/> describes studySurnames for the tool.</summary>
+    static void AddEarnedProperties(JsonNode schema, string studySurnames)
+    {
+        schema["properties"]![EarnedArgument.Name] = JsonNode.Parse(EarnedJson);
+        schema["properties"]![StudyScopeArgument.Name] = JsonNode.Parse($$"""
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
+              "description": {{System.Text.Json.JsonSerializer.Serialize(studySurnames)}}
+            }
+            """);
+        schema["properties"]![StudyScopeArgument.PeopleName] = JsonNode.Parse(ScopeXrefsJson);
+    }
+
+    /// <summary>apply_changeset's input schema: the report arguments, and earned with its study scope.</summary>
+    public static readonly string InputSchemaWithEarnedJson = SchemaComposer.Compose(InputSchemaJson, schema =>
+    {
+        AddReportProperties(schema);
+        AddEarnedProperties(schema,
+            "Only with earned: true: the surnames of a surname study, as select_targets takes them. Only a card select_targets would not withhold as outside the study's scope, judged on the document after the changeset, is earned.");
+    });
 
     /// <summary>One research card, in validate_changeset's cards and in a cards file.</summary>
     public const string CardJson = """
@@ -172,14 +231,8 @@ static class ChangesetToolSchemas
             }
             """);
         schema["properties"]!["cards"]!["items"] = JsonNode.Parse(CardJson);
-        schema["properties"]![StudyScopeArgument.Name] = JsonNode.Parse("""
-            {
-              "type": "array",
-              "minItems": 1,
-              "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
-              "description": "Only with cards: the surnames of a surname study, as select_targets takes them. A card select_targets would withhold as outside the study's scope is never closed; it is listed in notClosed with a reason starting \"out of study scope:\". Omit it to price every card."
-            }
-            """);
+        AddEarnedProperties(schema,
+            "With cards or earned: true: the surnames of a surname study, as select_targets takes them. A drawn card select_targets would withhold as outside the study's scope is never closed; it is listed in notClosed with a reason starting \"out of study scope:\". An earned card is earned only inside the scope, judged on the document after the changeset. Omit it to price every card.");
     });
 
     /// <summary>The <c>pointsPreview</c> schema, shared by every tool that prices a changeset against cards.</summary>

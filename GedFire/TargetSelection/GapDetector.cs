@@ -141,11 +141,7 @@ public static class GapDetector
     // Biography card for anyone. A drawn man gets it
     // only beside another of his cards; a man the owner names gets it alone,
     // whenever he was born.
-    // Priced like enrichment: era and region of the person's own birth, no
-    // anchor-strength adjustment.
     // -------------------------------------------------------------------
-
-    public const int BiographyPoints = 3;
 
     /// <summary>One Biography card for each man among <paramref name="people"/> outside the privacy floor, in order.</summary>
     public static List<SelectionTarget> BiographyCards(IEnumerable<GedIndividual> people) =>
@@ -189,14 +185,7 @@ public static class GapDetector
             .Where(person => person.IsMale
                 && !(privacyFloorYear is { } floor && BornSince(person, floor))
                 && !withholding.OutOfScope(person, CardType.Biography))
-            .Select(person => BuildTarget(person, CardType.Biography, BiographyPoints, DifficultyScore.Compute(
-                EraWeightForDate(BiographyEraDate(person)), ExactnessRules.GeographyWeight(person.Birth?.Place), contextAdjustment: 0)))];
-
-    // The person's birth, else the first of death and marriage that is dated, as enrichment falls back.
-    static string? BiographyEraDate(GedIndividual person) =>
-        new[] { person.Birth?.Date, person.Death?.Date }
-            .Concat(person.FamSpouse.Select(f => f.Marriage?.Date))
-            .FirstOrDefault(d => !string.IsNullOrEmpty(d));
+            .Select(person => BuildTarget(person, CardType.Biography, CardPrices.BiographyPoints, CardPrices.Biography(person)))];
 
     static bool HasAnchor(GedEvent? gedEvent) =>
         gedEvent is not null && (ExactnessRules.IsExactDate(gedEvent.Date) || !string.IsNullOrWhiteSpace(gedEvent.Place));
@@ -252,11 +241,6 @@ public static class GapDetector
         if (withholding.OutOfScope(person, CardType.NewParent)) return;
         if (SuppressBareSubject(person, CardType.NewParent, withholding)) return;
 
-        var difficulty = DifficultyScore.Compute(
-            EraWeightForDate(person.Birth?.Date),
-            ExactnessRules.GeographyWeight(person.Birth?.Place),
-            BirthIsExact(person) ? 0 : 1);
-
         KnownParentEntry? known = null;
         if (parentCount == 1)
         {
@@ -264,7 +248,7 @@ public static class GapDetector
             known = new KnownParentEntry { Xref = knownParent.Xref, Name = DisplayName(knownParent) };
         }
 
-        targets.Add(BuildTarget(person, CardType.NewParent, nominalPoints: 10, difficulty, knownParent: known));
+        targets.Add(BuildTarget(person, CardType.NewParent, CardPrices.NewParentPoints, CardPrices.NewRelative(person), knownParent: known));
     }
 
     // -------------------------------------------------------------------
@@ -280,12 +264,7 @@ public static class GapDetector
         if (NeverMarriedAnswer.IsRecorded(person) && withholding.Withhold(person, CardType.NewSpouse, NeverMarriedAnswer.Reason)) return;
         if (SuppressBareSubject(person, CardType.NewSpouse, withholding)) return;
 
-        var difficulty = DifficultyScore.Compute(
-            EraWeightForDate(person.Birth?.Date),
-            ExactnessRules.GeographyWeight(person.Birth?.Place),
-            BirthIsExact(person) ? 0 : 1);
-
-        targets.Add(BuildTarget(person, CardType.NewSpouse, nominalPoints: 5, difficulty));
+        targets.Add(BuildTarget(person, CardType.NewSpouse, CardPrices.NewSpousePoints, CardPrices.NewRelative(person)));
     }
 
     // Age at death from year subtraction only (day/month ignored) — coarse,
@@ -320,22 +299,8 @@ public static class GapDetector
             if (withholding.OutOfScope(person, CardType.NewChild, fam)) continue;
             if (NewChildWithheldReason(fam, limits) is { } reason && withholding.Withhold(person, CardType.NewChild, reason)) continue;
 
-            // Era/geography key off the marriage when one is recorded (this
-            // is a descendancy target), else fall back to the subject's own
-            // birth, keeping both signals tied to the descendancy event.
-            bool hasMarriageYear = fam.Marriage != null && GedDate.ParseYear(fam.Marriage.Date) > 0;
-            int era = hasMarriageYear
-                ? ExactnessRules.EraWeight(GedDate.ParseYear(fam.Marriage!.Date))
-                : EraWeightForDate(person.Birth?.Date);
-            string? geoPlace = fam.Marriage is { Place.Length: > 0 } m ? m.Place : person.Birth?.Place;
-
-            var difficulty = DifficultyScore.Compute(
-                era,
-                ExactnessRules.GeographyWeight(geoPlace),
-                BirthIsExact(person) ? 0 : 1);
-
             var spouse = fam.SpouseOf(person);
-            targets.Add(BuildTarget(person, CardType.NewChild, nominalPoints: 5, difficulty,
+            targets.Add(BuildTarget(person, CardType.NewChild, CardPrices.NewChildPoints, CardPrices.NewChild(person, fam),
                 spouseFamily: new SpouseFamilyEntry
                 {
                     FamilyXref = fam.Xref,
@@ -375,31 +340,13 @@ public static class GapDetector
         if (listed.Count == 0) return;
 
         var facts = listed.Select(f => f.Entry).ToList();
-        int nominal = listed.Sum(f => f.Gaps.Count());
-        var difficulty = DifficultyScore.Compute(
-            EraWeightForDate(EarliestDate(person, facts)),
-            ExactnessRules.GeographyWeight(person.Birth?.Place),
-            contextAdjustment: 0); // anchor strength does not apply to Enrich person
-
-        targets.Add(BuildTarget(person, CardType.EnrichPerson, nominal, difficulty, enrichments: facts));
+        int nominal = listed.Sum(f => f.Gaps.Count()) * CardPrices.EnrichPointsPerGap;
+        targets.Add(BuildTarget(person, CardType.EnrichPerson, nominal, CardPrices.Enrich(person, facts), enrichments: facts));
     }
-
-    // The era of the person's own birth, else of the first listed fact that has a date.
-    static string? EarliestDate(GedIndividual person, List<EnrichmentEntry> facts) =>
-        NullIfEmpty(person.Birth?.Date) ?? facts.Select(f => f.CurrentDate).FirstOrDefault(d => d is not null);
 
     // -------------------------------------------------------------------
     // Shared helpers
     // -------------------------------------------------------------------
-
-    static bool BirthIsExact(GedIndividual person) =>
-        ExactnessRules.IsExactDate(person.Birth?.Date) && ExactnessRules.IsExactPlace(person.Birth?.Place);
-
-    static int EraWeightForDate(string? date)
-    {
-        int year = GedDate.ParseYear(date);
-        return ExactnessRules.EraWeight(year > 0 ? year : null);
-    }
 
     static SelectionTarget BuildTarget(
         GedIndividual person, CardType cardType, int nominalPoints, DifficultyScore difficulty,
@@ -438,6 +385,4 @@ public static class GapDetector
         if (place.Length == 0) return date;
         return $"{date}, {place}";
     }
-
-    static string? NullIfEmpty(string? s) => string.IsNullOrEmpty(s) ? null : s;
 }

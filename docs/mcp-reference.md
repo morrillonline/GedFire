@@ -155,6 +155,24 @@ means not only male or only female. A recorded `U` (cannot be determined) is
 reported as null. Matching against a record that says male or female treats
 both `X` and `U` as no evidence.
 
+For a family, `register: true` also writes the family's *Register*-style
+sketch, the document its page prints with **Print Document**, without
+generating the site. The same writer makes it, so the two never differ. It is
+one self-contained HTML5 file: the sketch with its endnotes and styles shown on
+screen, titled with the family's description, with no script, print buttons, or
+outside style sheet, font or image; a link to another family's page keeps only
+its text. It goes to
+`<system temp folder>/gedfire/register/<GEDCOM name>-<family xref without @>.html`,
+replacing an earlier one, and the result adds `registerWrittenTo`, its full
+path; the record itself is returned as without `register`. `registerPath`
+writes it instead to an `.html` file inside the tree's folder whose folder
+exists, refusing an existing file unless `overwrite` is true.
+`registerSubject`, the husband's or wife's xref, names whose sketch it is; by
+default it is the person the family's page is about, the husband, else the wife.
+A person or source xref is refused, as is a `registerSubject` who is not a
+spouse in the family. The GEDCOM is never changed, so it works on a
+`--read-only` server.
+
 `get_records` accepts up to 500 xrefs and preserves request order. With
 `includeSources`, it returns one top-level `sources` array. `fields` selects
 fields while retaining `recordType` and `xref`. An unknown field is an error;
@@ -1012,7 +1030,7 @@ written over a held page; 3.1 let a citation take
 `deleteVital`; 2.0 refused every
 legacy shape, including the `schemaVersion` key; 1.1 let `createOrUpdateParent` take
 `notDuplicateOf`), `cards` 1.1 (a new-child card takes `family`),
-`changeset-report` 2.4 (`findingsMarked`, the finding files `apply_changeset` marked consumed, request G82; 2.3: `pageOnly` and `pagesChanged` for a changeset made only of
+`changeset-report` 2.5 (`earned` and `earnedTotal`, every card the changeset earns, drawn or not, with `earned: true`, request G88; 2.4: `findingsMarked`, the finding files `apply_changeset` marked consumed, request G82; 2.3: `pageOnly` and `pagesChanged` for a changeset made only of
 `deleteCitationPagePart` ops, request G59; 2.2: `stripOnly`, `strippedCitations` and `strippedCharacters`
 for a changeset made only of `deleteCitationText` ops, request G57; 2.1: a `closed` or `notClosed` entry of `pointsPreview`
 repeats the card's `family`; 2.0 dropped `warnings`) and
@@ -1706,7 +1724,7 @@ changeset records on its subject: `createOrUpdateVital` with fact `NMR`, value
 `"0"`, and its citations. `select_targets` withholds the card from then on. A
 note saying the same closes nothing.
 
-`studySurnames` (only with cards) is the list `select_targets` takes. A card
+`studySurnames` (with cards, or with `earned`) is the list `select_targets` takes. A card
 `select_targets` would withhold as outside the study's scope is never closed:
 it is listed in `notClosed` with a reason starting `out of study scope:`. The
 scope is judged on the tree before the changeset.
@@ -1754,6 +1772,53 @@ new information earns another. A note a biography op writes never receives
 citations moved off a replaced fact in the same changeset.
 
 Points measure changes, not evidentiary reliability.
+
+## Earned cards
+
+Pass `earned: true` to `validate_changeset` or `apply_changeset` to price
+every card the changeset earns by what it writes to the tree, whether or not a
+draw dealt it. Scope it with `studySurnames` or `scopeXrefs` (the lists
+`select_targets` takes), or with neither to price every card. Only the study's
+scope withholds an earned card; the rules that keep `select_targets` from
+dealing a card (a bare-bones subject, a childless couple, the 100-year draw
+floor, the 40-year New child floor, a never-married answer, a person who died
+young) predict which research will pay and do not apply to information already
+written. Scope is judged on the tree after the changeset; with `scopeXrefs`, a
+person the changeset creates is in scope when it links them as child, parent
+or spouse to a listed person.
+
+| Class | Earned when the changeset | Subject |
+|---|---|---|
+| `new-parent` | gives a person a father, or a mother, they had none of before (one card each) | the child |
+| `new-spouse` | makes a person a spouse, with a spouse, in a family they were not a spouse in before | that person |
+| `new-child` | links a child to a family it was not a child of before (one card per child) | the family's husband when in scope, else its wife |
+| `enrich-person` | closes a gap `select_targets` (xrefs mode, `belowQuay: 3`) would list on the person before, by the points-preview rule above; a family's marriage gap goes to its husband when in scope, else its wife | that person |
+| `biography` | writes a cited fact beyond NAME, SEX, birth, death and marriage that the person did not hold, or adds a cited note whose text matches none of their notes before (case, whitespace and punctuation folded) | that person |
+
+A person the changeset creates earns their own cards too, as a person who had
+nothing before, beside the card their link earns for their relative: a new
+son added to a family earns his father's New child card and his own two New
+parent cards, and an Enrich person card for a cited birth. A removed link
+earns nothing.
+
+Each card is priced as `select_targets` prices that class for its subject:
+New parent 10, New spouse 5, New child 5 and Biography 3 points, an Enrich
+person card 1 point for each gap it closes, plus the difficulty bonus, from the
+tree before the changeset (after it, for a person it creates). A Biography card
+is priced alike for a woman and a man. A card given in `cards` with the same
+class and subject (and family, where it gives one; an Enrich person card that
+names no single fact) lends the earned card its `points`, `bonus` and key, so
+a drawn card and an earned card agree; a given card the points preview closes
+that no earned card covers is listed as the preview paid it.
+
+The result adds `earned`, each card's `cardKey`, `class`, `xref`, `points`,
+`wrote` and, where it has one, `family` and `gap`, in xref order, and
+`earnedTotal`, their sum, which the digest also carries. `validate_changeset`
+names a person the changeset creates by its placeholder token;
+`apply_changeset` by the minted xref. With `plan`, each entry's result carries
+its own `earned`, against the document as the entries before it leave it. A
+run that fails earns nothing. Without `earned` the result is unchanged, and
+`pointsPreview` is the same either way.
 
 ## The changeset contract
 
@@ -1856,7 +1921,8 @@ GEDCOM, no report and no consumed mark. On success each entry's report is
 written at its `reportPath` in the shape a single apply writes (its
 `mintedXrefs` among them), and `plan` lists each entry's `{changesetPath,
 result}`, the result's digest when its report was written unless `verbose` is
-true; `overwrite` and `verbose` apply to every entry. `--read-only` refuses a
+true; `overwrite` and `verbose` apply to every entry, and `earned` asks each
+entry's result for its own [earned cards](#earned-cards). `--read-only` refuses a
 plan as it refuses one changeset.
 
 ```json
@@ -2193,7 +2259,7 @@ media links, media objects and sources added; and files copied and missing.
 each item's number, target, and op count plus its errors and decisions counted
 by kind; a validation or apply reports the selected items, pass/fail, error,
 warning and log counts, deltas, the minted-xref count, `stripOnly` or `pageOnly` with its counts for a changeset that only strips quoted text or page paths, and — with cards — the points
-preview total; a correlation reports its counts, errors and checks without the per-finding list. Scripts read the file for the full result; `verbose: true`
+preview total, and with `earned` the `earnedTotal`; a correlation reports its counts, errors and checks without the per-finding list. Scripts read the file for the full result; `verbose: true`
 returns it inline as well. The saved files follow the `changeset-report` and
 `draft-report` schemas.
 

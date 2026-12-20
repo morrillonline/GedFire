@@ -104,7 +104,8 @@ sealed class ChangesetPlan
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     /// <summary>Applies every entry, in order, and writes the GEDCOM once; nothing is written when one fails.</summary>
-    public CallToolResult Apply(string gedcomPath, ChangesetPolicy? policy, DateOnly on, CancellationToken cancellationToken)
+    /// <param name="earned">Asks each entry's result for the cards it earns, against the document as the entries before it leave it.</param>
+    public CallToolResult Apply(string gedcomPath, ChangesetPolicy? policy, DateOnly on, CancellationToken cancellationToken, EarnedRequest? earned = null)
     {
         var log = new List<string>();
         var applied = new List<(Entry Entry, ApplyResult Result)>();
@@ -139,7 +140,7 @@ sealed class ChangesetPlan
         }
 
         var marked = Mark(applied.Select(a => a.Entry).ToList(), on, log);
-        var results = applied.Select(a => Report(a.Entry, a.Result, marked)).ToList();
+        var results = applied.Select(a => Report(a.Entry, a.Result, marked, earned)).ToList();
         var deltas = applied.SelectMany(a => a.Result.Deltas).GroupBy(d => d.Key)
             .ToDictionary(g => g.Key, g => g.Sum(d => d.Value));
         return CallToolResults.Success(new PlanResult(true, log, [], deltas, results), CallToolResults.JsonOptions);
@@ -155,9 +156,9 @@ sealed class ChangesetPlan
         return false;
     }
 
-    static PlanEntryResult Report(Entry entry, ApplyResult result, bool marked)
+    static PlanEntryResult Report(Entry entry, ApplyResult result, bool marked, EarnedRequest? earned)
     {
-        var described = ChangesetToolSupport.Describe(result, [], null, null);
+        var described = ChangesetToolSupport.Describe(result, [], null, null, earned);
         if (entry.Findings is { } findings) described = described with { FindingsMarked = marked ? findings.Paths : [] };
         return new PlanEntryResult(entry.Path, ChangesetToolSupport.Reported(described, entry.Request.ItemNumbers, entry.Report));
     }

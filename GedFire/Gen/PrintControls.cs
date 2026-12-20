@@ -7,16 +7,10 @@ namespace GedFire.Gen;
 /// </summary>
 internal static class PrintControls
 {
-    public const string Html = """
-        <style>
-        .print-controls{display:flex;gap:8px;justify-content:flex-end;margin:0 0 12px}
-        .print-controls button{font:inherit;font-size:13px;padding:4px 12px;cursor:pointer}
-        .register{display:none}
-        @media print{
-        .print-controls{display:none}
-        html.print-document body *:not(.register):not(.register *):not(:has(.register)){display:none!important}
-        html.print-document body{background:#fff}
-        html.print-document .register{display:block;font-family:Georgia,"Times New Roman",serif;font-size:11pt;line-height:1.45;color:#000}
+    // The Register sketch's typeface, for Print Document and for a Register document shown on screen.
+    const string RegisterLook = """font-family:Georgia,"Times New Roman",serif;font-size:11pt;line-height:1.45;color:#000""";
+
+    const string RegisterRules = """
         .register h2.rg-title{font-size:14pt;font-weight:normal;margin:0 0 1em}
         .register p{margin:0 0 .5em}
         .register p+p{text-indent:1.5em}
@@ -31,6 +25,25 @@ internal static class PrintControls
         .register section.sources h3{font-size:11pt;font-weight:bold;margin:1.5em 0 .5em;border:0;padding:0;color:#000}
         .register ol.src{font-size:10pt}
         .register ol.src li::marker{color:#000;font-weight:normal}
+        """;
+
+    /// <summary>The Register sketch's styles with the sketch shown, for a document that is the sketch alone.</summary>
+    public const string RegisterStyles = $$"""
+        .register{display:block;{{RegisterLook}}}
+        {{RegisterRules}}
+        """;
+
+    public const string Html = $$"""
+        <style>
+        .print-controls{display:flex;gap:8px;justify-content:flex-end;margin:0 0 12px}
+        .print-controls button{font:inherit;font-size:13px;padding:4px 12px;cursor:pointer}
+        .register{display:none}
+        @media print{
+        .print-controls{display:none}
+        html.print-document body *:not(.register):not(.register *):not(:has(.register)){display:none!important}
+        html.print-document body{background:#fff}
+        html.print-document .register{display:block;{{RegisterLook}}}
+        {{RegisterRules}}
         }
         </style>
         <div class="print-controls">
