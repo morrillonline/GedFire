@@ -67,6 +67,10 @@ internal sealed class EvidenceContext
     public CitedText TextOf(IEnumerable<Citation> citations) =>
         new(citations.Where(IsEvidence).SelectMany(c => new[] { c.Page, c.DataText }.Concat(SourceFindings(c).Select(f => f.Extract))));
 
+    /// <summary>The titles of the sources the evidence citations cite, as the document holds them after the items.</summary>
+    public CitedText TitlesOf(IEnumerable<Citation> citations) =>
+        new(citations.Where(IsEvidence).Select(c => Record(Resolve(c.Source))?.FirstChild("TITL")?.FullValue()));
+
     public static bool IsEvidence(Citation citation) => !citation.IsCommentaryOnly;
 
     /// <summary>Every citation the selected items' ops carry.</summary>

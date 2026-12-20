@@ -228,7 +228,19 @@ public class DraftFindingReaderTests
     {
         var (_, errors) = Read($"[{Valid.Replace("\"date\": \"1 Jan 1900\", ", "")}]");
 
-        Assert.Contains("findings[0].facts[0] needs a date, a place or a value", Assert.Single(errors));
+        Assert.Contains("findings[0].facts[0] needs a date or a place, or value \"Y\"", Assert.Single(errors));
+    }
+
+    [Theory]
+    [InlineData("\"value\": \"Y\"", null)]
+    [InlineData("\"value\": \"Y\", \"date\": \"1 Jan 1900\"", "DEAT is an event")]
+    [InlineData("\"value\": \"at home\"", "DEAT is an event")]
+    public void AnEventTakesValueYOnlyAlone(string payload, string? expected)
+    {
+        var (findings, errors) = Read($"[{Valid.Replace("\"date\": \"1 Jan 1900\"", payload)}]");
+
+        if (expected is null) Assert.Equal("Y", Assert.Single(findings).Facts[0].Value);
+        else Assert.Contains(expected, Assert.Single(errors));
     }
 
     [Fact]
@@ -416,7 +428,7 @@ public class DraftFindingReaderTests
     [Fact]
     public void ATextFactValue_IsReadAndCannotBeCombinedWithADate()
     {
-        var valued = Valid.Replace("\"date\": \"1 Jan 1900\"", "\"value\": \"Ralph /Morrill/\"");
+        var valued = Valid.Replace("\"fact\": \"deat\", \"date\": \"1 Jan 1900\"", "\"fact\": \"name\", \"value\": \"Ralph /Morrill/\"");
         var (findings, errors) = Read($"[{valued}]");
         Assert.Empty(errors);
         Assert.Equal("Ralph /Morrill/", findings[0].Facts[0].Value);

@@ -29,6 +29,8 @@ internal sealed class NoteSequence(string record, IEnumerable<string> held)
 
     public string TextAt(int index) => _slots[index].Text;
 
+    public bool IsHeld(int index) => _slots[index].Held;
+
     public void Remove(int index) => _slots.RemoveAt(index);
 
     public void Rewrite(int index, string text)

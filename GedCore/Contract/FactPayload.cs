@@ -5,7 +5,7 @@ namespace GedCore.Contract;
 /// <summary>What a fact tag carries in the changeset dialect, fixed by its GEDCOM 7 payload.</summary>
 public enum FactPayload
 {
-    /// <summary>An event whose payload is only Y or empty (BIRT, DEAT, CENS…): it takes date and place.</summary>
+    /// <summary>An event whose payload is only Y or empty (BIRT, DEAT, CENS…): it takes date and place, or Y alone.</summary>
     Event,
 
     /// <summary>A text payload with no date or place (NAME, SEX): it takes value.</summary>
@@ -17,6 +17,9 @@ public enum FactPayload
 
 public static class FactPayloads
 {
+    /// <summary>An event's payload when it is known to have happened and nothing dates or places it.</summary>
+    public const string Occurred = "Y";
+
     static readonly HashSet<string> Text = ["NAME", "SEX"];
 
     static readonly HashSet<string> Described =
@@ -29,6 +32,9 @@ public static class FactPayloads
         if (Text.Contains(tag)) return FactPayload.Text;
         return Described.Contains(tag) ? FactPayload.Described : FactPayload.Event;
     }
+
+    /// <summary>Whether <paramref name="value"/> is an event's <see cref="Occurred"/> payload.</summary>
+    public static bool IsOccurrence(string? tag, string? value) => value == Occurred && Of(tag) == FactPayload.Event;
 
     /// <summary>Whether a text value is really a date put in the wrong field. A bare number is a count or an identifier (NCHI, SSN, IDNO), never a date.</summary>
     public static bool LooksLikeMisplacedDate(string tag, string? value) =>

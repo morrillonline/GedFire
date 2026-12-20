@@ -264,8 +264,8 @@ public static class ChangesetContract
         {
             switch (FactPayloads.Of(tag))
             {
-                case FactPayload.Event when given.Value is not null:
-                    Errors.Add($"{Join(path, "value")}: {tag} is an event; give its date and place, not value");
+                case FactPayload.Event when given.Value is not null && !(given.Value == FactPayloads.Occurred && !given.HasDate && !given.HasPlace):
+                    Errors.Add($"{Join(path, "value")}: {tag} is an event; give its date and place, or value \"{FactPayloads.Occurred}\" alone when nothing dates or places it");
                     break;
                 case FactPayload.Text when given.HasDate || given.HasPlace:
                     Errors.Add($"{Join(path, given.HasDate ? "date" : "place")}: {tag} takes a text value, not a date or place");

@@ -16,6 +16,9 @@ public class PageCorrectionTests
     const string FamilyCached = "Family (cached: lake/raw/f.txt) (https://example.org/3)";
     const string FamilyClean = "Family (https://example.org/3)";
     const string Held = "John born 1800.";
+    const string LetterCached = "Letter of 1850 (cached: lake/raw/n.txt)";
+    const string LetterClean = "Letter of 1850";
+    const string Biography = "John farmed in Testville.";
 
     const string Document = """
         0 HEAD
@@ -32,6 +35,11 @@ public class PageCorrectionTests
         4 TEXT John born 1800.
         3 QUAY 2
         3 NOTE The clerk wrote the year only.
+        1 NOTE John farmed in Testville.
+        2 SOUR @S1@
+        3 PAGE Letter of 1850 (cached: lake/raw/n.txt)
+        3 QUAY 2
+        3 NOTE His son wrote it.
         1 FAMS @F1@
         0 @I2@ INDI
         1 NAME Mary /Test/
@@ -60,7 +68,7 @@ public class PageCorrectionTests
     sealed class DocumentLookup : IDraftLookup
     {
         public IReadOnlyList<ExistingFact> FactsOn(string record, string tag) => [];
-        public IReadOnlyList<string> NotesOn(string record) => [];
+        public IReadOnlyList<string> NotesOn(string record) => record == "@I1@" ? [Biography] : [];
         public string? FindSource(string title, string? author) => title == "Find a Grave" ? "@S1@" : null;
         public string? PersonName(string xref) => xref switch { "@I1@" => "John /Test/", "@I2@" => "Mary /Test/", _ => null };
     }
@@ -76,6 +84,12 @@ public class PageCorrectionTests
         new(record, tag, date, null, quay, null, null, null) { CiteOnly = true, ReplacesPage = replaces };
 
     static DraftResult Draft(params DraftFinding[] findings) => new ChangesetDrafter(new DocumentLookup()).Draft(findings);
+
+    static DraftResult DraftNote(string text, DraftCite cite, string? locator = LetterClean) =>
+        new ChangesetDrafter(new DocumentLookup()).Draft([], cited: [Finding("F-9", locator, "My father farmed.")],
+            notes: [new DraftNote("@I1@", text) { Cites = [cite] }]);
+
+    static DraftCite NoteCorrection(string replaces) => new("F-9", 2, null) { ReplacesPage = replaces };
 
     static JsonElement[] Ops(DraftResult result) =>
         [.. JsonDocument.Parse(result.Changeset!.ToJsonString()).RootElement
@@ -210,6 +224,56 @@ public class PageCorrectionTests
 
         Assert.Contains("needs source.locator", Assert.Single(Draft(Finding("F-1", null, Held, [fact])).Errors));
         Assert.Contains("source.locator must be the corrected page", Assert.Single(Draft(Finding("F-1", Cached, Held, [fact])).Errors));
+    }
+
+    // ---- notes ----
+
+    [Fact]
+    public void ANoteCiteWithReplacesPage_CorrectsTheHeldNotesPage_AndKeepsItsGradeAndCommentary()
+    {
+        var result = DraftNote(Biography, NoteCorrection(LetterCached));
+
+        var op = Assert.Single(Ops(result));
+        Assert.Equal("createOrUpdateNote", op.GetProperty("op").GetString());
+        Assert.Equal(LetterCached, Citation(op).GetProperty("replacesPage").GetString());
+        var applied = Run(result, dryRun: false);
+        Assert.Contains(applied.Log, l => l.Contains($"PAGE '{LetterCached}' → '{LetterClean}'"));
+        var note = Reparse(applied).ByXref["@I1@"].ChildrenByTag("NOTE").Single();
+        Assert.Equal(Biography, note.FullValue());
+        Assert.Equal((LetterClean, null, "2", "His son wrote it."), Fields(note.ChildrenByTag("SOUR").Single()));
+    }
+
+    [Fact]
+    public void ANoteCiteWithReplacesPage_OnANoteTheRecordDoesNotHold_IsRefused()
+    {
+        var result = DraftNote("John moved west.", NoteCorrection(LetterCached));
+
+        Assert.Contains("notes[0].cites[0].replacesPage corrects a citation of a held note", Assert.Single(result.Errors));
+    }
+
+    [Fact]
+    public void ANoteCiteReplacingTheCitedFindingsOwnLocator_IsRefused()
+    {
+        var result = DraftNote(Biography, NoteCorrection(LetterCached), locator: LetterCached);
+
+        Assert.Contains("notes[0].cites[0].replacesPage", Assert.Single(result.Errors));
+        Assert.Contains("source.locator must be the corrected page", Assert.Single(result.Errors));
+    }
+
+    [Fact]
+    public void TheReader_ReadsReplacesPageOnANoteCite_AndRefusesItWithReplace()
+    {
+        string Entry(string extra) => $$"""
+            [{ "record": "@I1@", "text": "{{Biography}}", {{extra}}
+               "cites": [{ "finding": "F-9", "quay": 2, "replacesPage": "{{LetterCached}}" }] }]
+            """;
+
+        var (notes, errors) = DraftFindingReader.ReadNotes(JsonDocument.Parse(Entry("")).RootElement);
+        Assert.Empty(errors);
+        Assert.Equal(LetterCached, notes.Single().Cites.Single().ReplacesPage);
+
+        var (_, refused) = DraftFindingReader.ReadNotes(JsonDocument.Parse(Entry("\"replace\": \"John farmed\",")).RootElement);
+        Assert.Contains("notes[0].replace drops the note's citations", Assert.Single(refused));
     }
 
     // ---- applying ----

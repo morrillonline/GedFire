@@ -35,7 +35,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "4.11";
+    public const string SchemaVersion = "4.12";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -68,7 +68,7 @@ public static class ChangesetDialect
         Strs("findings", "The ids of the findings-table entries this op rests on, written by draft_changeset.");
 
     static readonly DialectField Value = Str("value",
-        "The fact's text payload, a string: the name for NAME, the sex for SEX, the description for OCCU, RESI, EVEN and the other attributes. An event such as BIRT takes date and place instead.");
+        "The fact's text payload, a string: the name for NAME, the sex for SEX, the description for OCCU, RESI, EVEN and the other attributes. An event such as BIRT takes date and place instead, or \"Y\" alone when it is known to have happened and nothing dates or places it.");
 
     static readonly DialectField Date = Str("date",
         "A GEDCOM 7 date in upper case, such as \"5 MAR 1806\", \"ABT 1806\" or \"BET 1806 AND 1810\", for an event or a dated attribute; any other form is refused. A text fact such as NAME takes no date.") with { GedcomDate = true };
@@ -276,7 +276,7 @@ public static class ChangesetDialect
         ]),
         new("factMatch", "A fact selector: the instance whose fields equal every field given.",
         [
-            Str("value", "The instance's text payload, for a text fact or an attribute."),
+            Str("value", "The instance's text payload, for a text fact or an attribute; \"Y\" for an event held undated and unplaced."),
             Str("date", "The instance's date, for an event or a dated attribute."),
             Str("place", "The instance's place, for an event or a placed attribute."),
         ]),

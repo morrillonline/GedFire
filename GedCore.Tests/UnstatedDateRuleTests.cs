@@ -39,4 +39,24 @@ public class UnstatedDateRuleTests
     public void Commentary_LowersItToInfo() =>
         Assert.Equal(GedDiagnosticSeverity.Info,
             Single(Dated("BURI", "1955", "Buried in the family plot, 1950", "The stone reads 1955; the register's 1950 is a misreading."), "GEN531").Severity);
+
+    static IReadOnlyList<GedDiagnostic> Residence(string date, string title)
+    {
+        const string extract = "Abraham Test, 1 free white male over 16";
+        string cite = $$"""{ "source": "@S2@", "page": "Kittery, York", "dataText": "{{extract}}", "quay": 2, "findings": ["F-1"] }""";
+        return Check(Document(records: $"0 @S2@ SOUR\n1 TITL {title}"),
+            Changeset(Vital("RESI", $"\"value\": \"Kittery\", \"date\": \"{date}\"", cite)), [Finding("F-1", extract)]);
+    }
+
+    [Fact]
+    public void AYearTheCitedSourcesTitleStates_IsNotWarned() =>
+        None(Residence("1790", "United States, Census, 1790"), "GEN531");
+
+    [Fact]
+    public void AYearNoTitleOrCitedTextStates_IsStillWarned() =>
+        Assert.Contains("the year", Single(Residence("1790", "Essex County deeds"), "GEN531").Message);
+
+    [Fact]
+    public void ASourcesTitle_NeverStatesTheMonth() =>
+        Assert.Contains("the month", Single(Residence("AUG 1790", "United States, Census, 1790"), "GEN531").Message);
 }
