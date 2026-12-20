@@ -142,8 +142,8 @@ public static class ChangesetOpsCatalog
             "updates that citation, whatever text it quotes (text the entry omits is left alone); failing that, an entry whose " +
             "page the fact cites updates that citation, its grade among its fields; an entry on any other page is added beside the " +
             "others. A page is never changed unless the entry names the page it corrects in \"replacesPage\" (an error when " +
-            "the fact cites no such page of the source; a finding asks for it with a citeOnly fact's \"replacesPage\", " +
-            "the corrected page being its source.locator, and repeating the correction is a no-op). Name exactly one of " +
+            "the fact cites no such page of the source; a finding asks for it with a citeOnly fact's \"replacesPage\", or a " +
+            "draft_changeset note cite's, the corrected page being its source.locator, and repeating the correction is a no-op). Name exactly one of " +
             "\"fact\", \"note\" and \"recordLevel\": \"note\" (its exact text) addresses the " +
             "citations under one of the record's notes instead of a fact, and \"recordLevel\": true addresses a " +
             "family record's own citations (the relationship provenance written by createOrUpdateSpouse/Child/Parent); " +

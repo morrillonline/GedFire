@@ -973,7 +973,7 @@ that hold these shapes are built from the same definitions.
   the major version and with it the `$id`.
 - Release notes name every schema version change.
 
-Current versions: `finding` 5.3 (any finding may carry `search`, the search that found its record, with `hits` at least 1, request G87; 5.2: `purpose` takes `dead-end`, a search that found nothing, with its `search`, request G81; 5.1: an optional `purpose`, whose one value `biography` declares that a biography note entry cites
+Current versions: `finding` 5.4 (an event fact may take `value` `"Y"` alone, with no date or place, for a record that says only that the event happened, request G85; 5.3: any finding may carry `search`, the search that found its record, with `hits` at least 1, request G87; 5.2: `purpose` takes `dead-end`, a search that found nothing, with its `search`, request G81; 5.1: an optional `purpose`, whose one value `biography` declares that a biography note entry cites
 the finding, request G61; 5.0, breaking: a finding holds no `notes`; a biography is given as `draft_changeset` note entries
 that cite the findings, request G55; 4.6: an exclusion's `contradiction.field` may also be `recordPerson`, `recordDeathYear`, `aliveAfter`, `minAge` or `estimatedBirth`, request G51; 4.5: an argument's anchor may be a classed object, an
 exclusion takes `contradiction`, and an argument must give an anchor, a survey, and for
@@ -987,10 +987,10 @@ let a fact take `cites` and a cite name a
 finding of any target; 3.2 let a parent relation take `notDuplicateOf`;
 3.1 let a note `withdraw` the note its `match` names; 3.0 required `cites` on
 a biography note; 2.0
-tightened date, tag, excerpt, grade and sex rules), `finding-file` 5.5 (an optional `consumed`, one `{on, changeset, report}` entry per apply that wrote the finding's claims, written only by `apply_changeset`, request G82; 5.4: embeds `finding` 5.3, request G87; 5.3: a dead end takes no `verdict`, `argument`, `draftGaps` or `record`, request G81; embedded `finding` 5.2; 5.2: an optional `verdict`, `match` with an `argument` or
+tightened date, tag, excerpt, grade and sex rules), `finding-file` 5.6 (embeds `finding` 5.4, request G85; 5.5: an optional `consumed`, one `{on, changeset, report}` entry per apply that wrote the finding's claims, written only by `apply_changeset`, request G82; 5.4: embeds `finding` 5.3, request G87; 5.3: a dead end takes no `verdict`, `argument`, `draftGaps` or `record`, request G81; embedded `finding` 5.2; 5.2: an optional `verdict`, `match` with an `argument` or
 `unmatched` without one, request G70; embedded `finding` 5.1 and `record` 1.4; 2.0 refused unknown keys and a mismatched `draft.id`),
 `record` 1.4 (a person takes `placeholder`, the draft's new person who stands for them, request G69; 1.3: a person takes `deceased` and `minAge`, and `deathYear` is scored, request G51; 1.2 documents `match_record`'s `weak` verdict; 1.1 added optional
-`persons[].xref`), `correlation` 1.3 (a match entry takes `extractEdits`, with `reason`, and `relationEdits`; a fact edit of null removes the fact, and a fact or relation edit takes `cites`, each cite's `commentary`, request G78; 1.2: a match entry takes `search`, with `reason`, request G87; 1.1: an entry takes `reason`, `source`, `extract` and `argumentEdits`, a fact edit also its grades and values, and a match may keep the argument the finding holds, request G77; 1.0: requests G69 and G70), `argument` 1.2 (as `finding` 4.6), `changeset` 4.11 (the `createOrUpdatePerson` op, which adds the first person of a tree that holds none, request G90; 4.10: a findings-table entry takes `search`, carried unchanged from its finding, request G87; 4.9: a findings-table entry takes `grades`, each text of its extract the changeset cites with its one QUAY, and a claim takes its `excerpt`, request G71; 4.8: `fact` on `deleteNote`, which names the fact that holds the note, such as a note on the `NAME`, request G64; 4.7: `text` on `deleteCitation`, which selects the one citation of the source that holds that `DATA.TEXT`, request G60; 4.6: `after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
+`persons[].xref`), `correlation` 1.3 (a match entry takes `extractEdits`, with `reason`, and `relationEdits`; a fact edit of null removes the fact, and a fact or relation edit takes `cites`, each cite's `commentary`, request G78; 1.2: a match entry takes `search`, with `reason`, request G87; 1.1: an entry takes `reason`, `source`, `extract` and `argumentEdits`, a fact edit also its grades and values, and a match may keep the argument the finding holds, request G77; 1.0: requests G69 and G70), `argument` 1.2 (as `finding` 4.6), `changeset` 4.12 (`createOrUpdateVital` and a fact selector take `value: "Y"` on an event with no date or place, written as `1 MARR Y`, request G85; 4.11: the `createOrUpdatePerson` op, which adds the first person of a tree that holds none, request G90; 4.10: a findings-table entry takes `search`, carried unchanged from its finding, request G87; 4.9: a findings-table entry takes `grades`, each text of its extract the changeset cites with its one QUAY, and a claim takes its `excerpt`, request G71; 4.8: `fact` on `deleteNote`, which names the fact that holds the note, such as a note on the `NAME`, request G64; 4.7: `text` on `deleteCitation`, which selects the one citation of the source that holds that `DATA.TEXT`, request G60; 4.6: `after` and `deleteUncitedSources` on `createOrUpdateNote`, and `deleteUncitedSources` on `deleteNote`, request G55; 4.5: the `deleteCitationPagePart` op, which removes one part of one held citation's page, request G59; 4.4: the `deleteCitationText` op, which removes one held citation's quoted text, and `quay` on `deleteCitation`, which selects among citations of one page at several grades, requests G56 and G57; 4.3: an exclusion's contradiction takes the `finding` 4.6 fields; 4.2: a findings-table argument may carry classed
 anchors and an exclusion's `contradiction`; 4.1: a citation takes `findings`, the ids
 of the findings-table entries it was drafted from; 4.0, breaking: `note` always names an
 existing note by its exact text and `text` is always new text, so `createOrUpdateNote`
@@ -1016,7 +1016,7 @@ legacy shape, including the `schemaVersion` key; 1.1 let `createOrUpdateParent` 
 `deleteCitationPagePart` ops, request G59; 2.2: `stripOnly`, `strippedCitations` and `strippedCharacters`
 for a changeset made only of `deleteCitationText` ops, request G57; 2.1: a `closed` or `notClosed` entry of `pointsPreview`
 repeats the card's `family`; 2.0 dropped `warnings`) and
-`draft-report` 4.13 (embeds `changeset` 4.11, request G90; 4.12 embedded `changeset` 4.10, request G87; 4.11: the `dead-end` decision kind, request G81; 4.10: `changesets` and `briefs`, requests G74 and G75; 4.9 embedded `changeset` 4.9; 4.8 embedded `changeset` 4.8; 4.7 embedded `changeset` 4.7 and added the `also-prints` decision kind, request G60; 4.6 embedded `changeset` 4.6; 4.5 embedded `changeset` 4.5; 4.4: the `merged-citation` decision kind is no
+`draft-report` 4.14 (embeds `changeset` 4.12, request G85; 4.13 embedded `changeset` 4.11, request G90; 4.12 embedded `changeset` 4.10, request G87; 4.11: the `dead-end` decision kind, request G81; 4.10: `changesets` and `briefs`, requests G74 and G75; 4.9 embedded `changeset` 4.9; 4.8 embedded `changeset` 4.8; 4.7 embedded `changeset` 4.7 and added the `also-prints` decision kind, request G60; 4.6 embedded `changeset` 4.6; 4.5 embedded `changeset` 4.5; 4.4: the `merged-citation` decision kind is no
 longer emitted; 3.0 dropped the `verification-note`
 decision kind). A schema
 document states structure only. `validate_finding` is the full check. In its default
@@ -1032,7 +1032,7 @@ It may also carry `people`, `relations`, and an identity `argument`.
 |---|---|
 | `source` | `name`, `locator`, `class`, `information`; optional `ref`, `author`, `url`, `accessed`. `locator` may be omitted only as described under "Naming a source by xref". |
 | `target` | `xref`; optional `card` and `name`. |
-| Each fact | `record`, `fact`, per-fact `quay`; date/place, a text `value` (NAME, SEX), or an attribute's `value` with date/place (an `OCCU` date names no day); optional `excerpt`, `class`, `information`, `commentary`. A `commentaryOnly` fact takes only `commentary` and date/place. A `citeOnly` fact may take `replacesPage`, the held page its `source.locator` corrects. |
+| Each fact | `record`, `fact`, per-fact `quay`; date/place, a text `value` (NAME, SEX), an attribute's `value` with date/place (an `OCCU` date names no day), or an event's `value` `"Y"` alone; optional `excerpt`, `class`, `information`, `commentary`. A `commentaryOnly` fact takes only `commentary` and date/place. A `citeOnly` fact may take `replacesPage`, the held page its `source.locator` corrects. |
 | Each relation | `kind` and the link's people and family; `quay` unless a removal or `commentaryOnly`; optional `excerpt`, `cites`, `commentary`, `replacesPage` (the held family-citation page `source.locator` corrects). A `commentaryOnly` relation takes only the link and `commentary`. |
 
 Use the tool schema for the full contract. The compiler returns the changeset,
@@ -1242,6 +1242,11 @@ The warning requests source review, is not an error, and does not block applicat
   record, in a note or elsewhere. NAME corrections refuse `keep`, so old
   citations cannot attest the new name.
 - `citeOnly: true` cites an existing fact; date/place select its instance.
+- `value: "Y"` alone on an event, such as a `MARR`, asserts that it happened
+  when the record gives no date or place, as a county history that says only
+  that two people married. It is written as `1 MARR Y` with the citation. When
+  the tree already dates or places the event, or another finding does, the
+  citation goes on that event instead and no `Y` is written.
 - `replacesPage: "<held page>"` on a `citeOnly` fact, or on a relation that
   cites, corrects the page of a held citation of the finding's source: the
   compiler writes `replacesPage` and the new page (the finding's `source.locator`)
@@ -1319,6 +1324,11 @@ never inside one, so one note can rest on several findings:
   with the same text on one person make one note.
 - `cites` needs at least one entry, each `{"finding", "quay"}` with optional
   `excerpt` and `commentary`. The record must be a person.
+- A cite's `replacesPage: "<held page>"` corrects the page of the note's held
+  citation of the cited finding's source, as for a fact: the new page is that
+  finding's `source.locator`, and the citation keeps its quoted text and
+  commentary. Give the held note's full `text` and no `replace` (which drops
+  the note's citations); the note's other citations stay.
 - A held note is named by the start of its text: enough of it to name exactly
   one note on the record, compared with runs of spaces and line breaks as one
   space and with case and punctuation exact, so a start copied from the page
@@ -2062,7 +2072,7 @@ run of letters or digits.
 |---|---|---|
 | GEN511 | A BIRT cites, at QUAY 2 or 3, a record whose own event is more than a year after the birth. | |
 | GEN521 | A written value, or a new partner or child link, has no citation graded QUAY 1 or better. | |
-| GEN531 | A plain date's year, month or day is stated in no cited text, as a word or in a numeric date such as `6/26-'45`. | yes |
+| GEN531 | A plain date's year, month or day is stated in no cited text, as a word or in a numeric date such as `6/26-'45`. A cited source's title also states the year (a census collection such as "United States, Census, 1790"), never the month or day. | yes |
 | GEN532 | A word of three or more letters in a place's first level (a trailing County, Co., Parish, Township or Twp. aside) is in no cited text. | yes |
 | GEN533 | A surname word, a given name (or its abbreviation, Wm for William) or an initial of a NAME or new person is in no cited text. | yes |
 | GEN541 | A write replaces a value and removes the citations it held. | yes |

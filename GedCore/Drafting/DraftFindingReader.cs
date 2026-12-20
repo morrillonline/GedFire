@@ -192,10 +192,14 @@ public sealed partial class DraftFindingReader
             if (value is not null || substructures.Count > 0 || replaced is not null || replaceHeld is not null)
                 _errors.Add($"{path}.citeOnly adds a citation to an existing fact; value, substructures, replacedCitations and replaceHeld do not apply.");
         }
+        else if (FactPayloads.Of(tag) == FactPayload.Event && value is not null && (!FactPayloads.IsOccurrence(tag, value) || date is not null || place is not null))
+            _errors.Add($"{path}.value: {tag} is an event; give its date and place, or value \"{FactPayloads.Occurred}\" alone for a record that says only that it happened.");
         else if (value is not null && (date is not null || place is not null) && FactPayloads.Of(tag) != FactPayload.Described)
             _errors.Add($"{path}.value is the payload of {tag}, which takes no date or place; only an attribute such as OCCU or RESI takes value, date and place.");
         else if (value is null && date is null && place is null)
-            _errors.Add($"{path} needs a date, a place or a value.");
+            _errors.Add(FactPayloads.Of(tag) == FactPayload.Event
+                ? $"{path} needs a date or a place, or value \"{FactPayloads.Occurred}\" for a record that says only that the {tag} happened."
+                : $"{path} needs a date, a place or a value.");
         if (tag == "OCCU" && date is not null && !citeOnly && withdraw is null && Specificity.NamesADay(date))
             _errors.Add($"{path}.date \"{date}\" names a day, but an occupation is held over years, not on a day; give the year (\"1783\"), ABT, BEF, AFT, a range, or no date.");
 
@@ -348,12 +352,14 @@ public sealed partial class DraftFindingReader
         var cites = ReadList(el, "cites", path, ReadNoteCite);
         string? replace = Text(el, "replace", path);
         string? after = Text(el, "after", path);
+        if (replace is not null && cites.Any(c => c.ReplacesPage is not null))
+            _errors.Add($"{path}.replace drops the note's citations, so a cite's replacesPage has no page to correct; give the held note's full text as text, without replace.");
         if (_errors.Count > before || record is null || text is null) return null;
         return new DraftNote(record, text) { Cites = cites, Replace = replace, After = after };
     }
 
-    // A note belongs to no finding, so each of its cites names the finding it rests on.
-    DraftCite? ReadNoteCite(JsonElement el, string path) => ReadCite(el, path, findingRequired: true, "this note citation");
+    // A note belongs to no finding, so each of its cites names the finding it rests on, and may correct that source's page.
+    DraftCite? ReadNoteCite(JsonElement el, string path) => ReadCite(el, path, findingRequired: true, "this note citation", correctsPage: true);
 
     // A fact already cites its own finding at its quay, so each of its cites names another finding.
     DraftCite? ReadFactCite(JsonElement el, string path) => ReadCite(el, path, findingRequired: true, "this fact citation");
@@ -361,15 +367,17 @@ public sealed partial class DraftFindingReader
     // Likewise a relation already cites its own finding, so each of its cites names another finding.
     DraftCite? ReadRelationCite(JsonElement el, string path) => ReadCite(el, path, findingRequired: true, "this relation citation");
 
-    DraftCite? ReadCite(JsonElement el, string path, bool findingRequired, string graded)
+    DraftCite? ReadCite(JsonElement el, string path, bool findingRequired, string graded, bool correctsPage = false)
     {
-        if (!IsObject(el, path, "finding", "quay", "excerpt", "commentary")) return null;
+        string[] fields = correctsPage ? ["finding", "quay", "excerpt", "commentary", "replacesPage"] : ["finding", "quay", "excerpt", "commentary"];
+        if (!IsObject(el, path, fields)) return null;
         int before = _errors.Count;
         string? finding = Text(el, "finding", path, required: findingRequired);
         string? excerpt = Text(el, "excerpt", path);
         string? commentary = Commentary(el, path);
+        string? replacesPage = correctsPage ? Text(el, "replacesPage", path) : null;
         int quay = ReadQuay(el, path, graded);
-        return _errors.Count > before ? null : new DraftCite(finding, quay, excerpt, commentary);
+        return _errors.Count > before ? null : new DraftCite(finding, quay, excerpt, commentary) { ReplacesPage = replacesPage };
     }
 
     // Commentary prints in a footnote: one paragraph, no record ids.

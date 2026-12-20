@@ -148,9 +148,18 @@ public class ChangesetContractTests
     [Fact]
     public void R3_AValueOnAnEvent_IsRefusedNamingTheTag()
     {
-        var report = CheckOps("""{ "op": "createOrUpdateVital", "record": "@I1@", "fact": "BIRT", "value": "Y" }""");
+        var report = CheckOps("""{ "op": "createOrUpdateVital", "record": "@I1@", "fact": "BIRT", "value": "Born at home" }""");
 
-        Assert.Equal(["items[0].ops[0].value: BIRT is an event; give its date and place, not value"], report.Errors);
+        Assert.Equal(["items[0].ops[0].value: BIRT is an event; give its date and place, or value \"Y\" alone when nothing dates or places it"], report.Errors);
+    }
+
+    [Fact]
+    public void R3_AnEventsYAlone_IsAccepted_ButNotBesideADate()
+    {
+        Assert.Empty(CheckOps("""{ "op": "createOrUpdateVital", "record": "@F1@", "fact": "MARR", "value": "Y" }""").Errors);
+
+        var dated = CheckOps("""{ "op": "createOrUpdateVital", "record": "@F1@", "fact": "MARR", "value": "Y", "date": "1825" }""");
+        Assert.Contains("items[0].ops[0].value: MARR is an event", Assert.Single(dated.Errors));
     }
 
     [Fact]

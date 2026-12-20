@@ -4,7 +4,8 @@ namespace GedCore.Validate.Evidence;
 
 /// <summary>
 /// GEN531: a plain date (YYYY, MON YYYY or D MON YYYY) whose year, month or day no cited text states, as a word or in a
-/// numeric date such as 6/26/1945. Qualified dates are DerivedDateRule's. Cleared by commentary.
+/// numeric date such as 6/26/1945. A cited source's title states the year too, as a census's collection title is the
+/// only place its year appears; it never states the month or day. Qualified dates are DerivedDateRule's. Cleared by commentary.
 /// </summary>
 internal sealed partial class UnstatedDateRule : IEvidenceRule
 {
@@ -21,7 +22,7 @@ internal sealed partial class UnstatedDateRule : IEvidenceRule
             int year = int.Parse(date.Groups["year"].Value);
             int month = date.Groups["month"].Success ? Array.IndexOf(Months, date.Groups["month"].Value) + 1 : 0;
             string? missing =
-                !text.HasYear(year) ? "year"
+                !text.HasYear(year) && !context.TitlesOf(write.Citations).HasYear(year) ? "year"
                 : month > 0 && !text.HasMonth(month, year) ? "month"
                 : date.Groups["day"].Success && !text.HasDay(int.Parse(date.Groups["day"].Value), year) ? "day"
                 : null;

@@ -141,7 +141,7 @@ public static class FindingSchemas
                   "fact": { "type": "string", "description": "The GEDCOM tag, e.g. BIRT, DEAT, BURI, MARR; describe_changeset_ops lists every tag createOrUpdateVital takes from a draft. A family event (MARR, DIV, ENGA, …) goes on the couple's family, never a person; on a person it may only be withdrawn." },
                   "date": { "type": "string", "description": "A GEDCOM 7 date, e.g. \"1 JUN 1840\", \"ABT 1840\", \"BET 1840 AND 1845\" or \"FROM 1840 TO 1845\"; case is ignored." },
                   "place": { "type": "string" },
-                  "value": { "type": "string", "description": "The fact's text payload: a NAME change (\"Ralph /Morrill/\"), or an attribute's description such as OCCU \"husbandman\". NAME and SEX take no date or place; an attribute may also take them. An OCCU date names no day: a year, ABT, BEF, AFT or a range." },
+                  "value": { "type": "string", "description": "The fact's text payload: a NAME change (\"Ralph /Morrill/\"), or an attribute's description such as OCCU \"husbandman\". NAME and SEX take no date or place; an attribute may also take them. An OCCU date names no day: a year, ABT, BEF, AFT or a range. An event such as MARR takes only \"Y\", and then no date or place: the record says it happened and nothing more (written as 1 MARR Y; a date or place the tree holds is cited instead)." },
                   "allowSurnameChange": { "type": "boolean", "description": "Explicit permission for this NAME value to change the existing person's surname; default false. Only applies to NAME assertions with a value." },
                   "quay": { "type": "integer", "minimum": 0, "maximum": 3 },
                   "class": { "type": "string", "enum": ["original", "image copy", "derivative", "authored", "user-contributed"], "description": "Overrides the source's class for this fact." },
@@ -285,7 +285,8 @@ public static class FindingSchemas
                   "finding": { "type": "string", "minLength": 1, "description": "The id of the finding cited." },
                   "quay": { "type": "integer", "minimum": 0, "maximum": 3 },
                   "excerpt": { "type": "string", "description": "The words of the cited finding's extract that support this note, quoted word for word from it. It is not copied into the tree." },
-                  "commentary": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*$", "description": "A sentence or two on what this cited record shows, printed after its source in the note's footnote. No record ids." }
+                  "commentary": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*$", "description": "A sentence or two on what this cited record shows, printed after its source in the note's footnote. No record ids." },
+                  "replacesPage": { "type": "string", "minLength": 1, "description": "The exact page of a held citation of the cited finding's source on this note, which that finding's source.locator corrects (the page is rewritten; its quoted text and commentary stay unless this cite gives its own commentary). text must be the held note's full text; not with replace. Needs the finding's source.locator, which must differ from it; an error when the note holds no such page." }
                 },
                 "required": ["finding", "quay"]
               }

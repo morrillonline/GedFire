@@ -329,6 +329,79 @@ public class VitalOpDrafterTests
         Assert.Equal(1, citation.TryGetProperty("citations", out var many) ? many.GetArrayLength() : 1);
     }
 
+    // ---- an event no record dates or places ----
+
+    const string FamilyDocument = """
+        0 HEAD
+        1 GEDC
+        2 VERS 7.0
+        0 @I1@ INDI
+        1 NAME Hiram /Test/
+        1 SEX M
+        1 FAMS @F1@
+        0 @I2@ INDI
+        1 NAME Ruth /Test/
+        1 SEX F
+        1 FAMS @F1@
+        0 @F1@ FAM
+        1 HUSB @I1@
+        1 WIFE @I2@
+        0 TRLR
+        """;
+
+    static DraftFinding Married(string id, string? date = null) =>
+        Finding(id, date, null) with { Facts = [new DraftFact("@F1@", "MARR", date, null, 2, null, null, null, date is null ? "Y" : null)] };
+
+    static FakeLookup HoldingMarriage(string? date) =>
+        new(new() { ["@F1@|MARR"] = [new ExistingFact(date, null, [], "")] });
+
+    [Fact]
+    public void AMarriageNoRecordDatesOrPlaces_IsWrittenAsMarrY_WithItsCitation()
+    {
+        var result = Draft(Married("F-1"));
+
+        var vital = Assert.Single(Vitals(result));
+        Assert.Equal("Y", vital.GetProperty("value").GetString());
+        Assert.False(vital.TryGetProperty("date", out _));
+        Assert.Equal(1, Citations(vital));
+        var applied = ChangesetApplier.Run(Encoding.UTF8.GetBytes(FamilyDocument), Changeset.Parse(result.Changeset!.ToJsonString()), [1], dryRun: false);
+        Assert.True(applied.Success, string.Join("; ", applied.Errors));
+        var marriage = Assert.Single(GedCore.Ged70.Ged70Parser.Read(new MemoryStream(applied.OutputBytes!)).ByXref["@F1@"].ChildrenByTag("MARR"));
+        Assert.Equal("Y", marriage.Value);
+        Assert.Single(marriage.ChildrenByTag("SOUR"));
+    }
+
+    [Fact]
+    public void AMarriageTheTreeAlreadyDates_OnlyGainsTheCitation()
+    {
+        var result = new ChangesetDrafter(HoldingMarriage("1825")).Draft([Married("F-1")]);
+
+        Assert.Empty(Vitals(result));
+        var op = Assert.Single(Ops(result));
+        Assert.Equal("createOrUpdateCitation", op.GetProperty("op").GetString());
+        Assert.Equal("1825", op.GetProperty("match").GetProperty("date").GetString());
+    }
+
+    [Fact]
+    public void AHeldMarriageWithNeitherDateNorPlace_IsMarkedY()
+    {
+        var result = new ChangesetDrafter(HoldingMarriage(null)).Draft([Married("F-1")]);
+
+        Assert.Equal("Y", Assert.Single(Vitals(result)).GetProperty("value").GetString());
+    }
+
+    [Fact]
+    public void AnUndatedMarriageBesideADatedOne_IsOneDatedMarriageWithBothCitations()
+    {
+        var result = Draft(Married("F-1"), Married("F-2", "1825"));
+
+        var vital = Assert.Single(Vitals(result));
+        Assert.Equal("1825", vital.GetProperty("date").GetString());
+        Assert.False(vital.TryGetProperty("value", out _));
+        Assert.Equal(2, Citations(vital));
+        Assert.DoesNotContain(result.Decisions, d => d.Kind == "open");
+    }
+
     // ---- names ----
 
     static DraftFinding Named(string id, string name, int quay = 2) =>

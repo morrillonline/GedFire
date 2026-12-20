@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using GedCore.Contract;
 using static GedCore.Drafting.ItemDrafting.DraftOps;
 
 namespace GedCore.Drafting.ItemDrafting;
@@ -66,8 +67,8 @@ internal sealed class VitalOpDrafter(IRecordHistory history)
         CitationSet citations, List<DraftDecision> decisions)
     {
         var findingIds = facts.Select(a => a.Finding.Id).Distinct().ToList();
-        var keys = facts.Select(a => FactKeyOf(a.Fact)).Distinct().ToList();
-        bool reconcilable = (facts.All(a => a.Fact.Value is null) || facts.All(a => a.Fact.Value is not null))
+        var keys = facts.Select(a => FactKeyOf(a.Fact) with { Value = Stated(a.Fact) }).Distinct().ToList();
+        bool reconcilable = (facts.All(a => Stated(a.Fact) is null) || facts.All(a => Stated(a.Fact) is not null))
             && keys.Select(k => (k.Substructures, k.ReplacedCitations)).Distinct().Count() == 1;
         if (!reconcilable)
         {
@@ -82,7 +83,7 @@ internal sealed class VitalOpDrafter(IRecordHistory history)
 
         var claims = facts.Select(a => new FactClaim(
             a.Finding.Id, a.Fact.Date, a.Fact.Place, a.Fact.Quay,
-            DraftChecks.Ceiling(a.Fact.Class ?? a.Finding.Source.Class, a.Fact.Information ?? a.Finding.Source.Information), a.Fact.Value)).ToList();
+            DraftChecks.Ceiling(a.Fact.Class ?? a.Finding.Source.Class, a.Fact.Information ?? a.Finding.Source.Information), Stated(a.Fact))).ToList();
         var resolution = SingleValuedFactResolver.Resolve(claims);
         if (resolution.Conflict)
         {
@@ -129,7 +130,10 @@ internal sealed class VitalOpDrafter(IRecordHistory history)
             decisions.Add(new DraftDecision(DraftDecisionKinds.Resolved,
                 ResolvedDetail(record, tag, claims, resolution, date, place, name, writesDate, writesPlace, attached), attachedIds));
 
-        if (!writesDate && !writesPlace && name is null) return CitationOnlyOp(record, tag, held, attached, citations, decisions);
+        if (!writesDate && !writesPlace && name is null)
+            return date is null && place is null && held is not ({ Date: not null } or { Place: not null })
+                ? VitalOp(firstKey with { Value = FactPayloads.Occurred }, attached, new Placement(null, false, held), citations, decisions)
+                : CitationOnlyOp(record, tag, held, attached, citations, decisions);
 
         var key = firstKey with
         {
@@ -199,6 +203,9 @@ internal sealed class VitalOpDrafter(IRecordHistory history)
 
     static string? Source(string what, int? index, List<FactClaim> claims) =>
         index is { } i ? $"{claims[i].FindingId} for the {what} (QUAY {claims[i].Quay})" : null;
+
+    // An event's Y says only that it happened, which any date or place the findings give says too.
+    static string? Stated(DraftFact fact) => FactPayloads.IsOccurrence(fact.Tag, fact.Value) ? null : fact.Value;
 
     static FactKey FactKeyOf(DraftFact fact) =>
         new(fact.Record, fact.Tag, fact.Date?.ToUpperInvariant(), fact.Place, fact.Value,

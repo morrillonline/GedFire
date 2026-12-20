@@ -156,6 +156,14 @@ internal sealed class NoteOpDrafter(CitationBuilder citations, IRecordHistory hi
         }
         else index = sequence.Write(text);
 
+        int correcting = note.Cites.ToList().FindIndex(c => c.ReplacesPage is not null);
+        if (correcting >= 0 && !sequence.IsHeld(index))
+        {
+            errors.Add($"{path}.cites[{correcting}].replacesPage corrects a citation of a held note, but {note.Record} holds no note " +
+                       $"with this text, \"{NoteSequence.Opening(text)}\"; give the held note's full text as text.");
+            return null;
+        }
+
         if (note.After is not null && !Place(note, sequence, index, op, $"{path}.after", errors)) return null;
 
         op["purpose"] = CreateOrUpdateNoteOp.BiographyPurpose;

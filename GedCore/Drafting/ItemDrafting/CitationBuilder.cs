@@ -27,6 +27,6 @@ internal sealed class CitationBuilder(SourcePlan sources, CitableFindings citabl
     public Claim NoteClaim(DraftCite cite)
     {
         var cited = citable.Find(cite.Finding!)!;
-        return new Claim(cited, new CiteKey(sources.RefFor(cited), cited.Source.Locator, cite.Quay));
+        return new Claim(cited, new CiteKey(sources.RefFor(cited), cited.Source.Locator, cite.Quay, cite.ReplacesPage));
     }
 }

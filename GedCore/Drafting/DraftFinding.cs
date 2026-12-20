@@ -85,7 +85,11 @@ public sealed record DraftNote(string Record, string Text)
 /// optionally with a narrower extract. The cited finding lends only its source, locator and extract; it is not drafted.
 /// <see cref="Commentary"/> is the author's comment printed after that source in the footnote.
 /// </summary>
-public sealed record DraftCite(string? Finding, int Quay, string? Excerpt, string? Commentary = null);
+public sealed record DraftCite(string? Finding, int Quay, string? Excerpt, string? Commentary = null)
+{
+    /// <summary>On a note's cite: the held page of the cited finding's source on the note that the finding's locator corrects.</summary>
+    public string? ReplacesPage { get; init; }
+}
 
 public sealed record DraftTarget(string Xref, string? Card, string? Name);
 
