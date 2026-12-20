@@ -22,30 +22,15 @@ public sealed class ValidateChangesetTool
     public const string Title = "Validate Changeset";
 
     public const string Description =
-        "Dry-run a proposal changeset against this server's bound GEDCOM document without writing anything: " +
-        "validates every selected op -- target xrefs resolve, fact selectors are unambiguous, cited sources " +
-        "resolve, provenance requirements hold, new-person duplicate detection -- and reports the same " +
-        "success/log/errors shape apply_changeset would, but the file is never touched. Call this to check a " +
-        "changeset, or re-check it after edits, before calling apply_changeset with the same arguments. Always " +
-        "available, even on a server started with --read-only. When the server was started with a policy file, " +
-        "every violation of it (banned phrases, a death place " +
-        "with no death evidence) is reported as an error here, so it surfaces at the dry run. Pass \"cards\" to " +
-        "get pointsPreview: which research cards the changeset closes by what it writes to the tree (cards may be " +
-        "given inline or by cardsPath, a file holding {\"cards\": [...]}); an Enrich person card is paid by the rule select_targets " +
-        "priced it by, a New child card belongs to one family, and with studySurnames no card outside a surname study's scope is closed. " +
-        "Pass reportPath to write the full result " +
-        "JSON to a file a script can read; the response is then only a digest of its counts, unless verbose is true. " +
-        "When every selected op is a deleteCitationText, the result carries stripOnly: true with strippedCitations and " +
-        "strippedCharacters, so the run is seen to change no genealogical content; when every selected op is a " +
-        "deleteCitationPagePart, it carries pageOnly: true with pagesChanged. " +
-        "Pass after, a list of {changesetPath, items}, to check this changeset against the document as it will stand once " +
-        "those earlier changesets are applied, in order, in memory; nothing is written, and an earlier changeset that does " +
-        "not apply fails the run with its own errors. The changeset is first held to the changeset contract, version " +
-        $"{GedCore.Contract.ChangesetDialect.SchemaVersion} (describe_schemas, changeset): an unknown " +
-        "field, a singular citation, an object value, a payload the fact's tag does not take, an inline person, an undeclared " +
-        "or unnamed new person, a date that is not a GEDCOM 7 date, or a value outside its field's allowed values or range " +
-        "fails the run with errors naming each path and its fix, exactly as apply_changeset refuses it. " +
-        "A changeset written by an earlier release is drafted again with draft_changeset.";
+        "Dry-run a changeset against this server's bound GEDCOM document without writing anything: the same changeset-contract " +
+        $"check (version {GedCore.Contract.ChangesetDialect.SchemaVersion}, describe_schemas changeset), op validation, policy check " +
+        "and post-apply verification apply_changeset performs, reported in the same success/log/errors shape. Call it to check a " +
+        "changeset, or re-check it after edits, before calling apply_changeset with the same arguments. Always available, even " +
+        "with --read-only. Options: cards or cardsPath adds pointsPreview, the drawn cards the changeset closes; earned: true adds " +
+        "earned and earnedTotal, every card the changeset earns, drawn or not; after checks it against the document as earlier " +
+        "changesets will leave it; reportPath writes the full result to a file and returns a digest. A run that only strips " +
+        "citation text or page parts says so (stripOnly, pageOnly). A changeset written by an earlier release is drafted again " +
+        "with draft_changeset.";
 
     public static readonly string InputSchemaJson = ChangesetToolSchemas.InputSchemaWithCardsJson;
     public static readonly string OutputSchemaJson = ChangesetToolSchemas.OutputSchemaWithPreviewJson;
@@ -73,11 +58,15 @@ public sealed class ValidateChangesetTool
     Task<CallToolResult> InvokeAsync(
         string changesetPath, string items, JsonElement? cards = null, JsonElement? cardsPath = null,
         JsonElement? reportPath = null, JsonElement? overwrite = null, JsonElement? verbose = null,
-        JsonElement? after = null, JsonElement? studySurnames = null, CancellationToken cancellationToken = default)
+        JsonElement? after = null, JsonElement? studySurnames = null, JsonElement? earned = null, JsonElement? scopeXrefs = null,
+        CancellationToken cancellationToken = default)
         => HandleAsync(
             new ValidateChangesetArguments(
                 changesetPath, items, cards ?? default, cardsPath ?? default, reportPath ?? default, overwrite ?? default,
-                verbose ?? default, after ?? default) { StudySurnames = studySurnames ?? default },
+                verbose ?? default, after ?? default)
+            {
+                StudySurnames = studySurnames ?? default, Earned = earned ?? default, ScopeXrefs = scopeXrefs ?? default,
+            },
             cancellationToken);
 
     /// <summary>
@@ -106,10 +95,9 @@ public sealed class ValidateChangesetTool
             return CallToolResults.Error(error!);
         if (!PointsCardReader.TryRead(cards, out var cardList, out error))
             return CallToolResults.Error(error!);
-        if (!StudyScopeArgument.TryRead(arguments.StudySurnames, out var scope, out error))
+        if (!EarnedArgument.TryRead(arguments.Earned, arguments.StudySurnames, arguments.ScopeXrefs, cardsGiven: cardList is not null,
+                out var earned, out var scope, out error))
             return CallToolResults.Error(error!);
-        if (scope is not null && cardList is null)
-            return CallToolResults.Error($"{StudyScopeArgument.Name} needs cards or cardsPath: it scopes the points preview.");
         if (!ReportFile.TryRead(arguments.ReportPath, arguments.Overwrite, arguments.Verbose, _paths, out var report, out error))
             return CallToolResults.Error(error!);
         if (!PriorChangesets.TryRead(arguments.After, _paths, out var after, out error))
@@ -119,7 +107,7 @@ public sealed class ValidateChangesetTool
 
         return ChangesetToolSupport.Execute(
             _absoluteGedcomPath, fullChangeset, arguments.Items, dryRun: true, cancellationToken, _policy, cardList,
-            report, after, scope);
+            report, after, scope, earned: earned);
     }
 }
 
@@ -128,4 +116,8 @@ public sealed record ValidateChangesetArguments(
     JsonElement ReportPath = default, JsonElement Overwrite = default, JsonElement Verbose = default, JsonElement After = default)
 {
     public JsonElement StudySurnames { get; init; }
+
+    public JsonElement Earned { get; init; }
+
+    public JsonElement ScopeXrefs { get; init; }
 }

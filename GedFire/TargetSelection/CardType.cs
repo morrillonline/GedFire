@@ -27,6 +27,9 @@ public static class CardTypeExtensions
         _ => type.ToString(),
     };
 
+    /// <summary>The card class a points card names this type by: "new-parent", "new-spouse", "new-child", "enrich-person" or "biography".</summary>
+    public static string ClassName(this CardType type) => Fold(type.Display());
+
     /// <summary>The card type a card class names ("new-child", "New child", "new_child"); null for any other text.</summary>
     public static CardType? Parse(string cardClass)
     {

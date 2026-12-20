@@ -32,9 +32,6 @@ internal sealed class FamilyPageWriter(
         biographies.WriteSection(fam, page);
         children.WriteSection(fam, page);
 
-        // The sketch numbers its notes apart from the page's, under ids of its own.
-        var document = new WebPage { Url = page.Url, NoteIdPrefix = "d", NotesHeading = "Notes" };
-        register.Write(anchor, fam, document);
-        page.WriteAfterNotes(PrintControls.Document(document.FinalizeBody()));
+        page.WriteAfterNotes(register.Sketch(anchor, fam, page.Url));
     }
 }

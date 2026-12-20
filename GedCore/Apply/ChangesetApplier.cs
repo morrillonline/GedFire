@@ -447,6 +447,12 @@ public sealed class ApplyResult
     /// <summary>The document as the run left it in memory, written or not; null when <see cref="Changes"/> is <see cref="TreeChanges.None"/>.</summary>
     public GedDocument? After { get; internal set; }
 
+    /// <summary>
+    /// Placeholder token → the xref this run minted for it in memory, on a dry run as on a write. Unlike
+    /// <see cref="MintedXrefs"/>, it is filled whenever the in-memory apply ran.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> MintedInMemory => Journal?.Minted ?? new Dictionary<string, string>();
+
     /// <summary>What the selected ops remove when every one of them only strips a citation's quoted text; otherwise null.</summary>
     public QuotationStrip? QuotationStrip { get; internal set; }
 

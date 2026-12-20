@@ -13,6 +13,13 @@ public sealed record PointsCard(string Xref, string Class, string? Gap, string? 
     public string? Family { get; init; }
 
     public string Key => Gap is null ? $"{Xref}|{Class}" : $"{Xref}|{Class}|{Gap}";
+
+    /// <summary>
+    /// Whether the card is the deal's Enrich person card, which names no single fact: no gap, or the queue gap "enrich-fact".
+    /// It is paid its points for each listed gap closed, plus its bonus once.
+    /// </summary>
+    [JsonIgnore]
+    public bool NamesNoSingleFact => CardText.Normalize(Gap ?? "") is "" or "enrich" or "enrich-fact" or "enrich-facts" or "fact" or "facts";
 }
 
 /// <summary><see cref="Family"/> repeats the card's own, so two New child cards of one person can be told apart.</summary>

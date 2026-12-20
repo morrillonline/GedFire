@@ -60,7 +60,7 @@ public sealed class SiteGenerator
         {
             if (fam.Children.Count == 0) continue;
             // A family recorded with only a mother is anchored on her.
-            if ((fam.Husband ?? fam.Wife) is not { } anchor) continue;
+            if (RegisterDocument.Anchor(fam) is not { } anchor) continue;
 
             string url = GetFamilyUrl(fam);
             var page = new WebPage { Url = url };

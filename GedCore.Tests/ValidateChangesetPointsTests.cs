@@ -491,14 +491,14 @@ public class ValidateChangesetPointsTests : IDisposable
     }
 
     [Fact]
-    public async Task StudySurnamesWithoutCards_IsRefused()
+    public async Task StudySurnamesWithoutCardsOrEarned_IsRefused()
     {
         var arguments = new ValidateChangesetArguments(WriteChangeset(DeathChangeset), "all") { StudySurnames = Cards("""["Ashworth"]""") };
 
         var result = await new ValidateChangesetTool(WriteGed(), new ToolGate()).HandleAsync(arguments, CancellationToken.None);
 
         Assert.True(result.IsError);
-        Assert.Contains("studySurnames needs cards or cardsPath", Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text);
+        Assert.Contains("studySurnames needs cards, cardsPath or earned: true", Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text);
     }
 
     // ---- policy ----
