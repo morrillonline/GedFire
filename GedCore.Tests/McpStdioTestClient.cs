@@ -33,35 +33,30 @@ internal sealed class McpStdioTestClient : IAsyncDisposable
         return path;
     }
 
-    public static McpStdioTestClient Start(string gedPath, params string[] extraArgs)
+    public static McpStdioTestClient Start(string gedPath, params string[] extraArgs) =>
+        StartWith(new Dictionary<string, string?>(), ["--input", gedPath, .. extraArgs]);
+
+    /// <summary>Start `gedfire mcp &lt;args&gt;` with <paramref name="environment"/> applied; a null value removes the variable.</summary>
+    public static McpStdioTestClient StartWith(IReadOnlyDictionary<string, string?> environment, params string[] args)
     {
-        var psi = new ProcessStartInfo(ResolveGedFireExePath())
-        {
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
+        var psi = CreateStartInfo(environment, workingDirectory: null);
         psi.ArgumentList.Add("mcp");
-        psi.ArgumentList.Add("--input");
-        psi.ArgumentList.Add(gedPath);
-        foreach (var arg in extraArgs) psi.ArgumentList.Add(arg);
+        foreach (var arg in args) psi.ArgumentList.Add(arg);
 
         var process = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start gedfire.");
         return new McpStdioTestClient(process);
     }
 
     /// <summary>Run `gedfire &lt;args&gt;` to completion (no protocol interaction) and capture everything.</summary>
+    public static Task<(int ExitCode, string Stdout, string Stderr)> RunToCompletionAsync(
+        TimeSpan timeout, params string[] args) =>
+        RunToCompletionAsync(timeout, new Dictionary<string, string?>(), workingDirectory: null, args);
+
+    /// <summary>As above, with <paramref name="environment"/> applied (a null value removes the variable).</summary>
     public static async Task<(int ExitCode, string Stdout, string Stderr)> RunToCompletionAsync(
-        TimeSpan timeout, params string[] args)
+        TimeSpan timeout, IReadOnlyDictionary<string, string?> environment, string? workingDirectory, params string[] args)
     {
-        var psi = new ProcessStartInfo(ResolveGedFireExePath())
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = true,
-            UseShellExecute = false,
-        };
+        var psi = CreateStartInfo(environment, workingDirectory);
         foreach (var arg in args) psi.ArgumentList.Add(arg);
 
         using var process = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start gedfire.");
@@ -72,6 +67,24 @@ internal sealed class McpStdioTestClient : IAsyncDisposable
         using var cts = new CancellationTokenSource(timeout);
         await process.WaitForExitAsync(cts.Token).ConfigureAwait(false);
         return (process.ExitCode, await stdoutTask.ConfigureAwait(false), await stderrTask.ConfigureAwait(false));
+    }
+
+    static ProcessStartInfo CreateStartInfo(IReadOnlyDictionary<string, string?> environment, string? workingDirectory)
+    {
+        var psi = new ProcessStartInfo(ResolveGedFireExePath())
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        if (workingDirectory is not null) psi.WorkingDirectory = workingDirectory;
+        foreach (var (name, value) in environment)
+        {
+            if (value is null) psi.Environment.Remove(name);
+            else psi.Environment[name] = value;
+        }
+        return psi;
     }
 
     async Task PumpStderrAsync()

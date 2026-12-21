@@ -40,15 +40,93 @@ public class McpServerIntegrationTests : IDisposable
     // Startup errors
     // -------------------------------------------------------------------
 
-    [Fact]
-    public async Task MissingInputArgument_Exits1WithEmptyStdout()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task MissingInputArgument_WithoutProjectDir_Exits1WithUsageAndEmptyStdout(string? projectDir)
     {
-        var (exitCode, stdout, stderr) = await McpStdioTestClient.RunToCompletionAsync(ShortTimeout, "mcp");
+        var (exitCode, stdout, stderr) = await McpStdioTestClient.RunToCompletionAsync(
+            ShortTimeout, ProjectDir(projectDir), workingDirectory: null, "mcp");
 
         Assert.Equal(1, exitCode);
         Assert.Equal("", stdout);
-        Assert.NotEmpty(stderr);
+        Assert.Contains("Usage: gedfire mcp", stderr);
+        Assert.Contains("--input was not given and CLAUDE_PROJECT_DIR is not set.", stderr);
     }
+
+    [Fact]
+    public async Task MissingInputArgument_NeverServesTheWorkingFoldersTree()
+    {
+        string tree = Path.Combine(_dir, "master.ged");
+        File.Copy(WriteGed(), tree);
+        byte[] before = File.ReadAllBytes(tree);
+
+        var (exitCode, stdout, stderr) = await McpStdioTestClient.RunToCompletionAsync(
+            ShortTimeout, ProjectDir(null), workingDirectory: _dir, "mcp");
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal("", stdout);
+        Assert.Contains("CLAUDE_PROJECT_DIR is not set", stderr);
+        Assert.Equal(before, File.ReadAllBytes(tree));
+    }
+
+    [Fact]
+    public async Task MissingInputArgument_ServesMasterGedInTheProjectDir()
+    {
+        File.Copy(WriteGed(), Path.Combine(_dir, "master.ged"));
+        await using var client = McpStdioTestClient.StartWith(ProjectDir(_dir));
+        await client.InitializeAsync(ShortTimeout);
+
+        var stats = await CallTool(client, "get_document_stats", "{}");
+        Assert.Equal(1, stats.GetProperty("personCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task MissingInputArgument_WithAnEmptyProjectDir_StartsOnANewMasterGed()
+    {
+        await using var client = McpStdioTestClient.StartWith(ProjectDir(_dir));
+        await client.InitializeAsync(ShortTimeout);
+
+        var stats = await CallTool(client, "get_document_stats", "{}");
+        Assert.Equal(0, stats.GetProperty("personCount").GetInt32());
+        Assert.True(File.Exists(Path.Combine(_dir, "master.ged")));
+    }
+
+    [Fact]
+    public async Task InputArgument_WinsOverTheProjectDir()
+    {
+        string projectDir = Directory.CreateDirectory(Path.Combine(_dir, "a")).FullName;
+        await using var client = McpStdioTestClient.StartWith(ProjectDir(projectDir), "--input", WriteGed());
+        await client.InitializeAsync(ShortTimeout);
+
+        var stats = await CallTool(client, "get_document_stats", "{}");
+        Assert.Equal(1, stats.GetProperty("personCount").GetInt32());
+        Assert.Empty(Directory.EnumerateFileSystemEntries(projectDir));
+    }
+
+    [Fact]
+    public async Task ProjectDirServer_UnderReadOnly_RefusesApplyChangeset()
+    {
+        string tree = Path.Combine(_dir, "master.ged");
+        File.Copy(WriteGed(), tree);
+        byte[] before = File.ReadAllBytes(tree);
+        string changesetPath = WriteChangeset(AddNoteToI1Changeset);
+        await using var client = McpStdioTestClient.StartWith(ProjectDir(_dir), "--read-only");
+        await client.InitializeAsync(ShortTimeout);
+
+        var response = await client.SendRequestAsync("tools/call", new
+        {
+            name = "apply_changeset",
+            arguments = new { changesetPath, items = "all" },
+        }, ShortTimeout);
+
+        var result = response.GetProperty("result");
+        Assert.True(result.GetProperty("isError").GetBoolean());
+        Assert.Contains("--read-only", result.GetProperty("content")[0].GetProperty("text").GetString());
+        Assert.Equal(before, File.ReadAllBytes(tree));
+    }
+
+    static Dictionary<string, string?> ProjectDir(string? value) => new() { ["CLAUDE_PROJECT_DIR"] = value };
 
     [Fact]
     public async Task MissingInputFile_UnderReadOnly_Exits1WithEmptyStdout()
