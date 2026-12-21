@@ -61,6 +61,8 @@ gedfire mcp --input "C:\Genealogy\family.ged" --read-only
 Replace the input path with your file's absolute path. Let the client launch
 the local stdio server rather than running a second copy in a terminal; it
 communicates through the process streams, not a network connection.
+Under Claude Code, `gedfire mcp` without `--input` serves `master.ged` in the
+project folder named by `CLAUDE_PROJECT_DIR`.
 
 GedFire's tools read and write files only inside the folder that holds the
 GEDCOM and its subfolders. Place the GEDCOM at the root of your project

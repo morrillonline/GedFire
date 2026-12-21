@@ -88,9 +88,11 @@ public static class HelpText
                         Extract a GEDZIP archive's gedcom.ged and media files
                         into a directory.
 
-          mcp       --input <ged> [--policy <json>] [--read-only]
+          mcp       [--input <ged>] [--policy <json>] [--read-only]
                         Start a local-only stdio Model Context Protocol server
                         exposing this GEDCOM to MCP-compatible agent clients.
+                        Without --input, serves master.ged in the folder named
+                        by the CLAUDE_PROJECT_DIR environment variable.
                         The client launches GedFire as a local child process.
                         No HTTP, Streamable HTTP or SSE transport is supported;
                         there is no server URL or listening network port. Resident

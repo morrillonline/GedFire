@@ -8,21 +8,28 @@ using ModelContextProtocol.Server;
 namespace GedFire.Cli;
 
 // A resident stdio server: it stays running until stdin closes.
-public sealed class McpCommand : OptionCommand
+public sealed class McpCommand(Func<string, string?>? environment = null) : OptionCommand
 {
+    readonly Func<string, string?> _environment = environment ?? Environment.GetEnvironmentVariable;
+
     public override string Name => "mcp";
 
-    protected override string Usage => "Usage: gedfire mcp --input <ged> [--policy <json>] [--read-only]";
+    protected override string Usage => "Usage: gedfire mcp [--input <ged>] [--policy <json>] [--read-only]";
 
     protected override IReadOnlyCollection<string> ValueOptions => ["--input", "--policy"];
-
-    protected override IReadOnlyCollection<string> RequiredOptions => ["--input"];
 
     protected override IReadOnlyCollection<string> Switches => ["--read-only"];
 
     protected override async Task<int> ExecuteAsync(CommandLine commandLine, CommandContext context)
     {
-        string input = commandLine.Require("--input");
+        var resolved = McpInput.Resolve(commandLine.Value("--input"), _environment);
+        if (resolved.Path is null)
+        {
+            if (resolved.NeedsUsage) context.Error.WriteLine(Usage);
+            return context.Fail(resolved.Error!);
+        }
+
+        string input = resolved.Path;
         bool readOnly = commandLine.Has("--read-only");
         if (readOnly && context.FileMissing(input)) return 1;
         string? policyPath = commandLine.Value("--policy");

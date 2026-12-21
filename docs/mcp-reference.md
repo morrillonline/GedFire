@@ -34,6 +34,13 @@ with `createOrUpdatePerson`, and `import_gedcom` can merge a file into the
 empty tree. Under `--read-only` a missing file is still an error, and nothing
 is written.
 
+Without `--input`, `gedfire mcp` serves `master.ged` in the folder that the
+`CLAUDE_PROJECT_DIR` environment variable names, as if started with
+`--input <CLAUDE_PROJECT_DIR>/master.ged`; Claude Code sets that variable for
+the servers it launches. The variable must be an absolute path to an existing
+folder. When it is not set, the server exits with its usage; the working folder
+is never a default. `--input`, when given, wins over the variable.
+
 ## Command-line tool interface
 
 All MCP tools can also run as one-shot CLI calls. The names, input/output
