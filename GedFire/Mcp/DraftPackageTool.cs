@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using GedCore;
+using GedCore.Apply;
 using GedCore.Drafting;
 using GedCore.Packages;
 using GedCore.Policy;
@@ -28,35 +29,17 @@ public sealed class DraftPackageTool
     public const string Title = "Draft Package";
 
     public const string Description =
-        "Draft the proposal document that presents finished changesets for review. Takes changesetPaths, the " +
-        "changeset files draft_changeset produced and that have already been validated (validate_changeset, " +
-        "check_plausibility) and corrected, in the order they should be numbered, plus the proposal name and an " +
-        "existing folder. Writes one markdown file, <folder>/<proposal>.md, the document the reviewer reads, from the exact " +
-        "bytes it hashes: for each changeset, numbered so the reviewer can approve or deny it on its own, its Entry (each " +
-        "person it writes on as a compiled genealogy prints them: what the tree holds and, in bold, what the changeset " +
-        "writes, marked with the records behind it and a letter for each commentary), As the family page prints it (each " +
-        "note, footnote commentary and withdrawn note), Claims (one row per fact, link or note it writes, with its records " +
-        "and their grades), Identity (anchors, rivals, survey, cautions and difficulty, each stated once per changeset) and " +
-        "Records (the records it cites, by number); then Records, every record the proposal cites listed once as R1, R2, ... " +
-        "with its source, the search that found it (query, filters, hits, coverage and spellings, when its finding gave one), classes, grades and verbatim extract; with deadEndPaths, Searches that found nothing, one entry per dead end " +
-        "(its id, source, query, filters, hits, coverage, spellings, accessed date and the results page's words), which no changeset " +
-        "holds; and an empty Adjudication for the reviewer. With replaces, " +
-        "the denied proposal and its changeset files, it is a fix pass: each changeset that shares findings with a denied " +
-        "one opens with that changeset's ruling (read from the denied proposal's Adjudication, one line per changeset such " +
-        "as \"- **deny 2** why\") and each claim changed, added and removed; claims, identity and records the fix did not " +
-        "touch are named by number only. It compiles nothing: a changeset that does not validate " +
-        "against this server's document, or that carries no findings, fails the call with its errors named, and " +
-        "nothing is written; fix the findings and draft the changeset again. The changesets are also checked together, " +
-        "and the call fails naming both items when two items grade one source, page and extract at different QUAYs (a drafted " +
-        "citation's text is the excerpt its finding grades at that QUAY, else the whole extract), " +
-        "when two new people share a first given name and surname (declare a truly distinct pair in sameNamePeople). Two items that write " +
-        "contradicting dates or places on one birth, christening, death, burial, cremation or marriage are listed in warnings (GEN543), " +
-        "which never refuse the package. With after, a list of {changesetPath, items}, each changeset is checked and " +
-        "presented against the document as it will stand once those earlier changesets are applied, in order, in memory, " +
-        "so a package that depends on an earlier one is checked before review; an earlier changeset that does not apply " +
-        "fails every changeset with its errors. The result reports the proposal's " +
-        "path and each changeset it presents, with the sha256 of the exact bytes presented. An existing proposal " +
-        "file is replaced only when overwrite is true. Reads the document, writes nothing to it.";
+        "Write the proposal a reviewer reads, <folder>/<proposal>.md, from finished changesets made by draft_changeset. " +
+        "Each is numbered to be approved or denied on its own, with its Entry (held facts plain, written ones bold), " +
+        "As the family page prints it (the sentences and card rows it adds or rewords, and its notes and commentary), " +
+        "Claims, Identity and Records; then every record once with its source, search, grades and verbatim extract, " +
+        "the dead ends from deadEndPaths under Searches that found nothing, and an empty Adjudication. With replaces, " +
+        "it is a fix pass that shows each denial and only what the fix changed. A changeset that does not validate " +
+        "against this server's document (as after leaves it), or carries no findings, fails the call, and nothing is " +
+        "written. So do two items that grade one source, page and extract at different QUAYs, or two new people with " +
+        "one first given name and surname not paired in sameNamePeople. Contradicting dates or places on one vital " +
+        "event are only listed in warnings (GEN543). The result gives the proposal's path and each changeset's sha256. " +
+        "Reads the GEDCOM, never writes it.";
 
     public const string InputSchemaJson = $$"""
         {
@@ -210,7 +193,8 @@ public sealed class DraftPackageTool
         if (changesets.All(c => c.Success) && errors.Count == 0)
         {
             var tree = new ModelProposalTree(ModelBuilder.Build(Tree()));
-            var document = ProposalWriter.Write(request.Proposal, ready, tree, request.Replaces, request.DeadEnds);
+            var printed = WithPrintedPages(ready, request.After.BytesAfter(_documentPath, cancellationToken), cancellationToken);
+            var document = ProposalWriter.Write(request.Proposal, printed, tree, request.Replaces, request.DeadEnds);
             errors.AddRange(document.Errors);
             if (document.Success) (proposalPath, proposalSha) = WriteProposal(request, document.Markdown!, errors);
         }
@@ -218,6 +202,21 @@ public sealed class DraftPackageTool
         return CallToolResults.Success(
             new DraftPackageResult(proposalPath is not null && errors.Count == 0, proposalPath, proposalSha, changesets, errors) { Warnings = warnings },
             CallToolResults.JsonOptions);
+    }
+
+    // Each changeset is applied in memory to the document it was checked against, and the family pages compared.
+    static List<ProposalChangeset> WithPrintedPages(
+        IReadOnlyList<ProposalChangeset> changesets, byte[] document, CancellationToken cancellationToken)
+    {
+        var before = ModelBuilder.Build(GedReader.Read(document));
+        return [.. changesets.Select(changeset =>
+        {
+            var parsed = Changeset.Read(changeset.Json).Changeset!;
+            var applied = ChangesetApplier.Run(
+                document, parsed, [.. parsed.Items.Select(i => i.Number)], dryRun: false, cancellationToken: cancellationToken);
+            var after = ModelBuilder.Build(GedReader.Read(applied.OutputBytes ?? document));
+            return changeset with { Printed = FamilyPageText.Changes(before, after) };
+        })];
     }
 
     PackageChangesetResult Check(

@@ -263,6 +263,24 @@ public class DraftPackageToolTests : IDisposable
     }
 
     [Fact]
+    public async Task TheProposal_ShowsEachNewFactAsTheFamilyPagePrintsIt()
+    {
+        var session = _sessions.Open(Ged.ReplaceLineEndings("\n").Replace("0 TRLR", "0 @F1@ FAM\n1 HUSB @I2@\n1 CHIL @I3@\n0 TRLR"), out string path);
+        string probate = Path.Combine(_dir, "p.changes.json");
+        await new DraftChangesetTool(session, new ToolGate()).HandleAsync(
+            JsonDocument.Parse(Finding("F-9", "@I2@", "PROB", "2 Jan 1900")).RootElement.Clone(), Json(probate), default, CancellationToken.None);
+        File.Copy(path, Path.Combine(_dir, "before.ged"));
+
+        var result = Structured(await new DraftPackageTool(path, new ToolGate()).HandleAsync(
+            new DraftPackageArguments(Json(new[] { probate }), Json(_out), Json("W68"), default), CancellationToken.None));
+
+        Assert.True(result.GetProperty("success").GetBoolean(), result.GetRawText());
+        string markdown = File.ReadAllText(result.GetProperty("proposalPath").GetString()!).ReplaceLineEndings("\n");
+        Assert.Contains("Register sketch, Hiram Giedd (@F1@):\n  His estate was probated in Rugby, 2 January 1900.\n", markdown);
+        Assert.Equal(File.ReadAllBytes(Path.Combine(_dir, "before.ged")), File.ReadAllBytes(path));
+    }
+
+    [Fact]
     public async Task WithReplaces_AChangesetWhoseOneFactChanged_ShowsOnlyThatClaimInFull()
     {
         string twoFacts = Finding("F-1", "@I1@", "DEAT", "26 Mar 2013").Replace("\"quay\": 2 } ]", "\"quay\": 2 }, { \"record\": \"@I1@\", \"fact\": \"RESI\", \"date\": \"1990\", \"place\": \"Rugby\", \"quay\": 2 } ]");

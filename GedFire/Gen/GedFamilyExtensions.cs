@@ -2,6 +2,9 @@ namespace GedFire.Gen;
 
 public static class GedFamilyExtensions
 {
+    /// <summary>Whether the site writes a page for the family: it has children, and a parent for the page to be about.</summary>
+    public static bool HasPage(this GedFamily fam) => fam.Children.Count > 0 && RegisterDocument.Anchor(fam) is not null;
+
     public static string Description(this GedFamily fam)
     {
         string h = fam.Husband?.Fullname ?? "";

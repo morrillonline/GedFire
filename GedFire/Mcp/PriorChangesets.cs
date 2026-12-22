@@ -112,6 +112,10 @@ sealed class PriorChangesets
         return failed is null ? Ged70Parser.Read(new MemoryStream(document)) : null;
     }
 
+    /// <summary>The bytes of the document as <see cref="DocumentAfter"/> reads it, once every changeset here applies.</summary>
+    public byte[] BytesAfter(string gedcomPath, CancellationToken cancellationToken) =>
+        _changesets.Count == 0 ? GedReader.ReadAllBytes(gedcomPath) : Applied(gedcomPath, cancellationToken).Document;
+
     // Applied once per call, whether the policy or the dry run asks first.
     (byte[] Document, List<string> Log, ApplyResult? Failed)? _applied;
 

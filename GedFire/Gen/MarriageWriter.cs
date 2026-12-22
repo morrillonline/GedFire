@@ -151,7 +151,7 @@ internal sealed class MarriageWriter(
                 facts.WritePhrase(spouse.Probate, page, "proved");
             }
         }
-        else FactClause(spouse.Probate, "leaving a will proved");
+        else FactClause(spouse.Probate, "leaving an estate probated");
 
         WriteOtherMarriages(partner, spouse, page, Clause);
         if (wrote) page.Write(".</span>");
