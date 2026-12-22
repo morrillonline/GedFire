@@ -126,12 +126,13 @@ public class RegisterWriterTests
         Sketch(Generate55(Ged.ReplaceLineEndings("\n").Replace("1 OCCU Millwright", facts)), "Nathaniel Ash");
 
     [Fact]
-    public void PropertyAndTitles_AreToldAfterTheOpeningParagraph()
+    public void PropertyAndTitles_AreLeftOut()
     {
         string sketch = WithFacts("1 OCCU Millwright\n1 PROP dwelling house\n2 DATE 1779\n1 TITL Deacon\n2 DATE 1800\n1 TITL Col.");
 
         Assert.Contains(" Occupation Millwright.</p>", sketch);
-        Assert.Contains("<p class=\"rg-sketch\">Property dwelling house 1779; title Deacon.</p>", sketch);
+        Assert.DoesNotContain("dwelling house", sketch);
+        Assert.DoesNotContain("Deacon", sketch);
     }
 
     [Fact]
@@ -147,7 +148,7 @@ public class RegisterWriterTests
 
     [Theory]
     [InlineData("1 OCCU Agent for John Ash Jr.", "Occupation Agent for John Ash Jr.</p>")]
-    [InlineData("1 PROP land of John Ash Jr.", "Property land of John Ash Jr.</p>")]
+    [InlineData("1 RELI Church of John Ash Jr.", "Religion Church of John Ash Jr.</p>")]
     public void ASentenceEndingInAnAbbreviation_HasOnePeriod(string fact, string sentence)
     {
         string sketch = WithFacts(fact);

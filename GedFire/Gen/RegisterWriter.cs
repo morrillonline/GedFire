@@ -41,21 +41,20 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
         notes.WriteBiography(fam.NarrativeNotes, document);
         foreach (var parent in fam.Parents())
             notes.WriteBiography(parent, document);
-        WriteHoldings(subject, document);
 
         WriteChildren(subject, fam, generation, document);
     }
 
     /// <summary>
-    /// The HTML of each sentence of the sketch's first paragraph, of its property and titles, then of each child's
-    /// entry, without the notes their footnote marks point to.
+    /// The HTML of each sentence of the sketch's first paragraph, then of each child's entry, without the notes their
+    /// footnote marks point to.
     /// </summary>
     public IEnumerable<string> SentenceHtml(GedIndividual subject, GedFamily fam, string pageUrl)
     {
         int? generation = RegisterLineage.Generation(subject);
         var children = fam.Children.Select((child, i) =>
             (Action<WebPage>)(page => WriteChild(child, i, (generation ?? 0) + 1, page)));
-        foreach (var sentence in Sentences(subject, generation).Append(page => WriteHoldingsSentence(subject, page)).Concat(children))
+        foreach (var sentence in Sentences(subject, generation).Concat(children))
         {
             var page = new WebPage { Url = pageUrl };
             sentence(page);
@@ -140,41 +139,15 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
     }
 
     // The subject's other facts, told as the cards tell them.
-    void WriteLife(GedIndividual subject, WebPage document) =>
-        WriteFacts(SketchFacts(subject).Where(f => !IsHolding(f)), " ", document);
-
-    // Property and titles stay out of the opening paragraph, in one of their own after the biography.
-    void WriteHoldings(GedIndividual subject, WebPage document)
+    void WriteLife(GedIndividual subject, WebPage document)
     {
-        if (!SketchFacts(subject).Any(IsHolding)) return;
-        document.Write("<p class=\"rg-sketch\">");
-        WriteHoldingsSentence(subject, document);
-        document.Write("</p>\r\n");
-    }
-
-    void WriteHoldingsSentence(GedIndividual subject, WebPage document) =>
-        WriteFacts(SketchFacts(subject).Where(IsHolding), "", document);
-
-    void WriteFacts(IEnumerable<GedEvent> facts, string lead, WebPage document)
-    {
-        var parts = facts.Select((fact, i) => Phrase(i == 0 ? lead : "; ", fact, i == 0 ? Capitalized(FactText.Word(fact)) : null, ProseForm.Text, document)).ToList();
+        var parts = SketchFacts(subject).Select((fact, i) => Phrase(i == 0 ? " " : "; ", fact, i == 0 ? Capitalized(FactText.Word(fact)) : null, ProseForm.Text, document)).ToList();
         if (parts.Count > 0) WriteParts(parts, ".", document);
     }
 
+    // A sketch leaves out property and titles; a title shows only with the name.
     static IEnumerable<GedEvent> SketchFacts(GedIndividual person) =>
-        FactSequence.Chronological(FactSequence.Life(person)).Where(f => !FactSequence.IsToldByName(person, f)).Select(Undated);
-
-    // A sketch gives a title without its date.
-    static GedEvent Undated(GedEvent fact)
-    {
-        if (fact.Tag != "TITL") return fact;
-        var title = new GedEvent { Tag = fact.Tag, Value = fact.Value, Place = fact.Place };
-        title.Details.AddRange(fact.Details);
-        title.Sources.AddRange(fact.Sources);
-        return title;
-    }
-
-    static bool IsHolding(GedEvent fact) => fact.Tag is "PROP" or "TITL";
+        FactSequence.Chronological(FactSequence.Life(person)).Where(f => f.Tag is not ("PROP" or "TITL"));
 
     // The name's citations, with those of a title that only the name tells.
     void WriteNameCitations(GedIndividual person, WebPage document)
