@@ -12,6 +12,7 @@ internal sealed class ParsedChangeset
     public required string Name { get; init; }
     public required string Sha256 { get; init; }
     public required int ItemCount { get; init; }
+    public required IReadOnlyList<PrintedBlock>? Printed { get; init; }
     public required IReadOnlyList<ProposalClaim> Claims { get; init; }
 
     /// <summary>The findings table's rows by id, the first of each.</summary>
@@ -71,6 +72,7 @@ internal sealed class ParsedChangeset
             Name = changeset.Name,
             Sha256 = changeset.Sha256,
             ItemCount = items.GetArrayLength(),
+            Printed = changeset.Printed,
             Claims = claims,
             Findings = findings,
             Drafted = [.. rows.Where(f => Json.Number(f, "item") is not null).DistinctBy(f => Json.Text(f, "id"))],

@@ -153,6 +153,25 @@ public class ProposalWriterTests
     }
 
     [Fact]
+    public void TheFamilyPageLines_ArePrintedUnderTheirHeadings_BeforeTheNotes()
+    {
+        var printed = Presented() with { Printed = [new PrintedBlock("Register sketch, Hiram Giedd (@F1@)", ["His estate was probated."])] };
+
+        Assert.Equal("""
+            ```text
+            Register sketch, Hiram Giedd (@F1@):
+              His estate was probated.
+            ```
+
+            The changeset writes no note and no commentary.
+            """.ReplaceLineEndings("\n"), Section(Write(printed), "As the family page prints it"));
+    }
+
+    [Fact]
+    public void AChangesetThatChangesNoFamilyPage_SaysSo() =>
+        Assert.StartsWith("No family page gains or rewords a fact.", Section(Write(Presented() with { Printed = [] }), "As the family page prints it"));
+
+    [Fact]
     public void AChangesetThatWritesNoNoteOrCommentary_SaysSo() =>
         Assert.Equal("The changeset writes no note and no commentary.", Section(Write(Presented()), "As the family page prints it"));
 

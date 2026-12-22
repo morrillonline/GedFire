@@ -111,6 +111,13 @@ public class RegisterWriterTests
                         " <span class=\"rg-name\">Mercy Whitfield</span>, who was born in Andover, New Hampshire, 2 June 1794," +
                         " daughter of Aaron Whitfield.", Nathaniel());
 
+    [Theory]
+    [InlineData("1 PROB\n2 DATE 2 JAN 1862\n2 PLAC York, Maine", " His estate was probated in York, Maine, 2 January 1862.")]
+    [InlineData("1 PROB", " His estate was probated.")]
+    [InlineData("1 WILL\n2 DATE 1860\n1 PROB\n2 DATE 1862", " He left a will dated 1860, proved 1862.")]
+    public void AWillIsStatedOnlyFromAWillEvent(string events, string sentence) =>
+        Assert.Contains(sentence, Sketch(Generate55(Ged.ReplaceLineEndings("\n").Replace("1 OCCU Millwright", events)), "Nathaniel Ash"));
+
     [Fact]
     public void TheSubjectsOtherFacts_FollowInASentence() =>
         Assert.Contains(" Occupation Millwright.</p>", Nathaniel());

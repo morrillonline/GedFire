@@ -5,7 +5,11 @@ using GedCore.Proposals;
 namespace GedCore.Drafting;
 
 /// <summary>A finished changeset as the proposal presents it: where it came from, the hash of its bytes, and its JSON.</summary>
-public sealed record ProposalChangeset(string Name, string Sha256, string Json);
+public sealed record ProposalChangeset(string Name, string Sha256, string Json)
+{
+    /// <summary>The family page lines the changeset adds or rewords; null when the pages were not compared.</summary>
+    public IReadOnlyList<PrintedBlock>? Printed { get; init; }
+}
 
 /// <summary>
 /// The proposal a fix pass answers: its name, its markdown (whose Adjudication section holds the ruling on each changeset,

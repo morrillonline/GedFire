@@ -26,6 +26,9 @@ public sealed class WebPage
     readonly StringBuilder _afterNotes = new();
     int _position;
 
+    /// <summary>The HTML written so far, without the list of notes.</summary>
+    public string Body => _html.ToString();
+
     public string Url            { get; init; } = "";
     public int    FootnoteNumber => _notes.Count;
 

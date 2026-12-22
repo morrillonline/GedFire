@@ -12,6 +12,9 @@ public sealed record HeldPerson(string Name, IReadOnlyList<HeldFact> Facts, IRea
 /// <summary>A family the tree holds: its partners' xrefs.</summary>
 public sealed record HeldFamily(string? Husband, string? Wife);
 
+/// <summary>Lines a family page prints, under a heading that says where on which page.</summary>
+public sealed record PrintedBlock(string Heading, IReadOnlyList<string> Lines);
+
 /// <summary>What a proposal reads of the tree, so that it can show what a changeset writes beside what is already held.</summary>
 public interface IProposalTree
 {

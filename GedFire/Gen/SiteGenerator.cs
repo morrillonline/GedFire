@@ -58,9 +58,9 @@ public sealed class SiteGenerator
     {
         foreach (var fam in _model.GedcomFamilies)
         {
-            if (fam.Children.Count == 0) continue;
+            if (!fam.HasPage()) continue;
             // A family recorded with only a mother is anchored on her.
-            if (RegisterDocument.Anchor(fam) is not { } anchor) continue;
+            var anchor = RegisterDocument.Anchor(fam)!;
 
             string url = GetFamilyUrl(fam);
             var page = new WebPage { Url = url };

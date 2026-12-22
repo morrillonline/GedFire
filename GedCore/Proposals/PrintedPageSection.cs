@@ -4,7 +4,8 @@ using System.Text.RegularExpressions;
 namespace GedCore.Proposals;
 
 /// <summary>
-/// R2, the changeset's notes and footnote commentary as the family page prints them: each note as the body paragraphs it
+/// R2, the family page lines the changeset adds or rewords, then its notes and footnote commentary as the family page
+/// prints them: each note as the body paragraphs it
 /// becomes with its footnotes, each commentary as the footnote line after its source, each comment citing no source, and
 /// each note withdrawn. The reviewer asks of every sentence whether a Register-style compiled genealogy would print it.
 /// </summary>
@@ -12,12 +13,27 @@ internal static partial class PrintedPageSection
 {
     public static void Write(SectionContext context, StringBuilder markdown)
     {
+        WriteFacts(context.Changeset.Printed, markdown);
         var lines = context.Shown.SelectMany(claim => Lines(context, claim)).ToList();
         if (lines.Count == 0)
-        {
             markdown.AppendLine("The changeset writes no note and no commentary.").AppendLine();
+        else
+            WriteBlock(lines, markdown);
+    }
+
+    static void WriteFacts(IReadOnlyList<PrintedBlock>? blocks, StringBuilder markdown)
+    {
+        if (blocks is null) return;
+        if (blocks.Count == 0)
+        {
+            markdown.AppendLine("No family page gains or rewords a fact.").AppendLine();
             return;
         }
+        WriteBlock(blocks.SelectMany(b => b.Lines.Select(line => $"  {line}").Prepend($"{b.Heading}:")), markdown);
+    }
+
+    static void WriteBlock(IEnumerable<string> lines, StringBuilder markdown)
+    {
         markdown.AppendLine("```text");
         foreach (string line in lines) markdown.AppendLine(line);
         markdown.AppendLine("```").AppendLine();

@@ -1588,7 +1588,9 @@ is reviewed is what is applied. Each numbered changeset section holds:
    writes, each marked with its records (`[R1, R2]`) and a letter for each
    commentary, which is printed once beneath the entries. A note the
    changeset writes stands beside the person's held notes.
-2. **As the family page prints it.** Each note as its body paragraphs with
+2. **As the family page prints it.** The Register sketch sentences and card
+   rows that applying the changeset adds or rewords, under the family they are
+   printed for; then each note as its body paragraphs with
    their footnotes, each footnote commentary after its source, each comment
    citing no source, and each note withdrawn.
 3. **Claims.** One row per op, `C1`, `C2` …: what it writes, and its records

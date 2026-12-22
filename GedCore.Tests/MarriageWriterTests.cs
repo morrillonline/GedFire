@@ -155,7 +155,7 @@ public class MarriageWriterTests
 
     [Theory]
     [InlineData("1 WILL\n2 DATE 1850\n1 PROB\n2 DATE 1851", "Ann leaving a will dated 1850, proved 1851.</span>")]
-    [InlineData("1 PROB\n2 DATE 1851", "Ann leaving a will proved 1851.</span>")]
+    [InlineData("1 PROB\n2 DATE 1851", "Ann leaving an estate probated 1851.</span>")]
     public void ASpouseToldOnlyInline_HasTheirWillAndProbateInOneClause(string spouseFacts, string expected)
     {
         string ged = $"""

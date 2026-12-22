@@ -19,7 +19,7 @@ internal sealed class ChildCardWriter(
         page.Write("</section>\r\n");
     }
 
-    void WriteCard(GedIndividual child, int birthOrder, WebPage page)
+    public void WriteCard(GedIndividual child, int birthOrder, WebPage page)
     {
         string url = urls.IndividualUrl(child);
         bool hasOwnPage = url.Length > 0 && url != page.Url;
