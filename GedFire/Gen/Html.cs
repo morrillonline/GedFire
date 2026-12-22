@@ -9,5 +9,8 @@ internal static class Html
     /// <summary>Encoding for attribute values: also escapes the quote that would terminate the attribute.</summary>
     public static string EscapeAttribute(string s) => Escape(s).Replace("\"", "&quot;");
 
+    // Words ending in an abbreviation's period already close their sentence.
+    public static string Closing(string text, string closing) => closing == "." && text.EndsWith('.') ? "" : closing;
+
     public static string LineBreaks(string text) => text.Replace("\r\n", "\n").Replace("\n", "<br>\r\n");
 }

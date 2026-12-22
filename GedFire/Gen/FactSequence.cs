@@ -13,6 +13,9 @@ internal static class FactSequence
             .Concat(person.OtherEvents.Where(e => !AfterDeathTags.Contains(e.Tag)))
             .Concat(person.Attributes);
 
+    // The title printed with the name.
+    public static bool IsToldByName(GedIndividual person, GedEvent fact) => fact.Tag == "TITL" && fact.Value == person.Title;
+
     public static IEnumerable<GedEvent> AfterDeath(GedIndividual person) =>
         person.OtherEvents.Where(e => AfterDeathTags.Contains(e.Tag) && e != person.Burial);
 

@@ -122,6 +122,40 @@ public class RegisterWriterTests
     public void TheSubjectsOtherFacts_FollowInASentence() =>
         Assert.Contains(" Occupation Millwright.</p>", Nathaniel());
 
+    static string WithFacts(string facts) =>
+        Sketch(Generate55(Ged.ReplaceLineEndings("\n").Replace("1 OCCU Millwright", facts)), "Nathaniel Ash");
+
+    [Fact]
+    public void PropertyAndTitles_AreToldAfterTheOpeningParagraph()
+    {
+        string sketch = WithFacts("1 OCCU Millwright\n1 PROP dwelling house\n2 DATE 1779\n1 TITL Deacon\n2 DATE 1800\n1 TITL Col.");
+
+        Assert.Contains(" Occupation Millwright.</p>", sketch);
+        Assert.Contains("<p class=\"rg-sketch\">Property dwelling house 1779; title Deacon.</p>", sketch);
+    }
+
+    [Fact]
+    public void ATitleShownWithTheName_IsNotToldAgain_AndKeepsItsCitation()
+    {
+        string sketch = WithFacts("1 TITL Col.\n2 DATE 1779\n2 SOUR @S1@\n3 PAGE 9");
+
+        Assert.Contains("Col. Nathaniel<sup class=\"gen\">3</sup> Ash</span><sup>", sketch);
+        Assert.DoesNotContain("itle Col.", sketch);
+        Assert.DoesNotContain("1779", sketch);
+        Assert.Contains("Salisbury Town Records, 9.", sketch);
+    }
+
+    [Theory]
+    [InlineData("1 OCCU Agent for John Ash Jr.", "Occupation Agent for John Ash Jr.</p>")]
+    [InlineData("1 PROP land of John Ash Jr.", "Property land of John Ash Jr.</p>")]
+    public void ASentenceEndingInAnAbbreviation_HasOnePeriod(string fact, string sentence)
+    {
+        string sketch = WithFacts(fact);
+
+        Assert.Contains(sentence, sketch);
+        Assert.DoesNotContain("Jr..", sketch);
+    }
+
     [Fact]
     public void TheChildren_AreLedInByTheirParents_AndListedWithTheirFactsAbbreviated()
     {

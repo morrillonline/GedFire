@@ -46,10 +46,10 @@ internal sealed class FactWriter(SourceWriter sources)
         var words = new List<string> { word ?? FactText.Word(fact) };
         if (fact.Value.Length > 0) words.Add(fact.Value);
         if (EventString(fact, form) is { Length: > 0 } when) words.Add(when);
-        page.Write(Escape(string.Join(" ", words)));
+        string phrase = string.Join(" ", words);
         var details = FactText.Details(fact);
-        if (details.Count > 0) page.Write(" (" + Escape(string.Join("; ", details)) + ")");
-        page.Write(closing);
+        if (details.Count > 0) phrase += " (" + string.Join("; ", details) + ")";
+        page.Write(Escape(phrase) + Closing(phrase, closing));
         sources.WriteAll(fact.Sources, page);
     }
 

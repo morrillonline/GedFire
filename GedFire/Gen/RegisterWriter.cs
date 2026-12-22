@@ -41,20 +41,21 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
         notes.WriteBiography(fam.NarrativeNotes, document);
         foreach (var parent in fam.Parents())
             notes.WriteBiography(parent, document);
+        WriteHoldings(subject, document);
 
         WriteChildren(subject, fam, generation, document);
     }
 
     /// <summary>
-    /// The HTML of each sentence of the sketch's first paragraph, then of each child's entry, without the notes their
-    /// footnote marks point to.
+    /// The HTML of each sentence of the sketch's first paragraph, of its property and titles, then of each child's
+    /// entry, without the notes their footnote marks point to.
     /// </summary>
     public IEnumerable<string> SentenceHtml(GedIndividual subject, GedFamily fam, string pageUrl)
     {
         int? generation = RegisterLineage.Generation(subject);
         var children = fam.Children.Select((child, i) =>
             (Action<WebPage>)(page => WriteChild(child, i, (generation ?? 0) + 1, page)));
-        foreach (var sentence in Sentences(subject, generation).Concat(children))
+        foreach (var sentence in Sentences(subject, generation).Append(page => WriteHoldingsSentence(subject, page)).Concat(children))
         {
             var page = new WebPage { Url = pageUrl };
             sentence(page);
@@ -85,7 +86,7 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
     void WriteHeading(GedIndividual subject, int? generation, WebPage document)
     {
         document.Write("<span class=\"rg-name\">" + RegisterLineage.NameHtml(subject, generation) + "</span>");
-        sources.WriteNameCitations(subject, document);
+        WriteNameCitations(subject, document);
         if (RegisterLineage.LineHtml(subject) is { Length: > 0 } line)
             document.Write(" " + line);
     }
@@ -99,7 +100,7 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
             subject.Death != null ? "died" : "was buried", subject.Birth?.Place ?? "", document);
         if (parts.Count == 0)
         {
-            document.Write(".");
+            document.Write(Closing(subject.Fullname, "."));
             return;
         }
         WriteParts(parts, ".", document);
@@ -126,7 +127,8 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
         parts.Add(new Part(told ? ", " : " ",
             closing =>
             {
-                document.Write("<span class=\"rg-name\">" + Escape(SpouseName(subject, spouse)) + "</span>" + closing);
+                string name = SpouseName(subject, spouse);
+                document.Write("<span class=\"rg-name\">" + Escape(name) + "</span>" + Closing(name, closing));
                 sources.WriteAll(fam.Sources, document);
             }));
         bool born = AddEvent(parts, ", ", spouse.Birth, "who was born", "", document);
@@ -138,11 +140,48 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
     }
 
     // The subject's other facts, told as the cards tell them.
-    void WriteLife(GedIndividual subject, WebPage document)
+    void WriteLife(GedIndividual subject, WebPage document) =>
+        WriteFacts(SketchFacts(subject).Where(f => !IsHolding(f)), " ", document);
+
+    // Property and titles stay out of the opening paragraph, in one of their own after the biography.
+    void WriteHoldings(GedIndividual subject, WebPage document)
     {
-        var life = FactSequence.Chronological(FactSequence.Life(subject)).ToList();
-        var parts = life.Select((fact, i) => Phrase(i == 0 ? " " : "; ", fact, i == 0 ? Capitalized(FactText.Word(fact)) : null, ProseForm.Text, document)).ToList();
+        if (!SketchFacts(subject).Any(IsHolding)) return;
+        document.Write("<p class=\"rg-sketch\">");
+        WriteHoldingsSentence(subject, document);
+        document.Write("</p>\r\n");
+    }
+
+    void WriteHoldingsSentence(GedIndividual subject, WebPage document) =>
+        WriteFacts(SketchFacts(subject).Where(IsHolding), "", document);
+
+    void WriteFacts(IEnumerable<GedEvent> facts, string lead, WebPage document)
+    {
+        var parts = facts.Select((fact, i) => Phrase(i == 0 ? lead : "; ", fact, i == 0 ? Capitalized(FactText.Word(fact)) : null, ProseForm.Text, document)).ToList();
         if (parts.Count > 0) WriteParts(parts, ".", document);
+    }
+
+    static IEnumerable<GedEvent> SketchFacts(GedIndividual person) =>
+        FactSequence.Chronological(FactSequence.Life(person)).Where(f => !FactSequence.IsToldByName(person, f)).Select(Undated);
+
+    // A sketch gives a title without its date.
+    static GedEvent Undated(GedEvent fact)
+    {
+        if (fact.Tag != "TITL") return fact;
+        var title = new GedEvent { Tag = fact.Tag, Value = fact.Value, Place = fact.Place };
+        title.Details.AddRange(fact.Details);
+        title.Sources.AddRange(fact.Sources);
+        return title;
+    }
+
+    static bool IsHolding(GedEvent fact) => fact.Tag is "PROP" or "TITL";
+
+    // The name's citations, with those of a title that only the name tells.
+    void WriteNameCitations(GedIndividual person, WebPage document)
+    {
+        sources.WriteNameCitations(person, document);
+        foreach (var title in person.Attributes.Where(f => FactSequence.IsToldByName(person, f)))
+            sources.WriteAll(title.Sources, document);
     }
 
     // A will is told only from a WILL event: probate alone settles an estate with or without one.
@@ -182,8 +221,8 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
             // The generation is given on the first child only.
             new("", closing =>
             {
-                document.Write("<span class=\"rg-name\">" + RegisterLineage.NameHtml(child, index == 0 ? generation : null) + "</span>" + closing);
-                if (!hasOwnPage) sources.WriteNameCitations(child, document);
+                document.Write("<span class=\"rg-name\">" + RegisterLineage.NameHtml(child, index == 0 ? generation : null) + "</span>" + Closing(child.Fullname, closing));
+                if (!hasOwnPage) WriteNameCitations(child, document);
             }),
         };
         string Lead() => parts.Count == 1 ? ", " : "; ";
@@ -195,7 +234,7 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
         Add(child.Birth, "b.");
         // A child with a page of their own is summarized here, as on the cards.
         if (!hasOwnPage)
-            foreach (var fact in FactSequence.Chronological(FactSequence.Life(child))) Add(fact);
+            foreach (var fact in SketchFacts(child)) Add(fact);
         Add(child.DeathOrBurial, child.Death != null ? "d." : "bur.");
         if (child.Death != null) Add(child.Burial, "bur.");
 
@@ -211,13 +250,14 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
     // "m. in Place, date, JOSIAH BROOK"; the marriage's note stands after its comma.
     Part ChildMarriage(string lead, GedIndividual child, GedFamily fam, string word, WebPage document) => new(lead, closing =>
     {
-        string spouse = "<span class=\"rg-name\">" + Escape(SpouseName(child, fam.SpouseOf(child)!)) + "</span>";
+        string name = SpouseName(child, fam.SpouseOf(child)!);
+        string spouse = "<span class=\"rg-name\">" + Escape(name) + "</span>";
         if (fam.Marriage is { } marriage)
         {
             facts.WritePhrase(marriage, document, word, ProseForm.List, ",");
-            document.Write(" " + spouse + closing);
+            document.Write(" " + spouse + Closing(name, closing));
         }
-        else document.Write(Escape(word) + " " + spouse + closing);
+        else document.Write(Escape(word) + " " + spouse + Closing(name, closing));
     });
 
     static void WriteParts(IReadOnlyList<Part> parts, string end, WebPage document)
@@ -233,7 +273,7 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
 
     static string OpeningPunctuation(string lead) => lead.Length > 0 && lead[0] is ',' or ';' ? lead[..1] : "";
 
-    Part Plain(string lead, string html, WebPage document) => new(lead, closing => document.Write(html + closing));
+    Part Plain(string lead, string html, WebPage document) => new(lead, closing => document.Write(html + Closing(html, closing)));
 
     Part Phrase(string lead, GedEvent fact, string? word, ProseForm form, WebPage document) =>
         new(lead, closing => facts.WritePhrase(fact, document, word, form, closing));
@@ -247,7 +287,7 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
             : EventString(fact, ProseForm.Text);
         parts.Add(new Part(lead, closing =>
         {
-            document.Write(Escape(verb + " " + when) + closing);
+            document.Write(Escape(verb + " " + when) + Closing(when, closing));
             sources.WriteAll(fact.Sources, document);
         }));
         return true;
