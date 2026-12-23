@@ -111,28 +111,40 @@ public class RegisterWriterTests
                         " <span class=\"rg-name\">Mercy Whitfield</span>, who was born in Andover, New Hampshire, 2 June 1794," +
                         " daughter of Aaron Whitfield.", Nathaniel());
 
-    [Theory]
-    [InlineData("1 PROB\n2 DATE 2 JAN 1862\n2 PLAC York, Maine", " His estate was probated in York, Maine, 2 January 1862.")]
-    [InlineData("1 PROB", " His estate was probated.")]
-    [InlineData("1 WILL\n2 DATE 1860\n1 PROB\n2 DATE 1862", " He left a will dated 1860, proved 1862.")]
-    public void AWillIsStatedOnlyFromAWillEvent(string events, string sentence) =>
-        Assert.Contains(sentence, Sketch(Generate55(Ged.ReplaceLineEndings("\n").Replace("1 OCCU Millwright", events)), "Nathaniel Ash"));
-
-    [Fact]
-    public void TheSubjectsOtherFacts_FollowInASentence() =>
-        Assert.Contains(" Occupation Millwright.</p>", Nathaniel());
-
     static string WithFacts(string facts) =>
         Sketch(Generate55(Ged.ReplaceLineEndings("\n").Replace("1 OCCU Millwright", facts)), "Nathaniel Ash");
 
-    [Fact]
-    public void PropertyAndTitles_AreLeftOut()
+    static string Opening(string sketch)
     {
-        string sketch = WithFacts("1 OCCU Millwright\n1 PROP dwelling house\n2 DATE 1779\n1 TITL Deacon\n2 DATE 1800\n1 TITL Col.");
+        int start = sketch.IndexOf("<p class=\"rg-sketch\">", StringComparison.Ordinal);
+        return sketch[start..sketch.IndexOf("</p>", start, StringComparison.Ordinal)];
+    }
 
-        Assert.Contains(" Occupation Millwright.</p>", sketch);
-        Assert.DoesNotContain("dwelling house", sketch);
-        Assert.DoesNotContain("Deacon", sketch);
+    [Theory]
+    [InlineData("1 OCCU Millwright")]
+    [InlineData("1 RESI\n2 PLAC Millwright")]
+    [InlineData("1 CENS\n2 PLAC Millwright")]
+    [InlineData("1 EVEN Millwright\n2 TYPE Military service")]
+    [InlineData("1 PROP Millwright")]
+    [InlineData("1 TITL Millwright\n2 DATE 1800\n1 TITL Col.")]
+    [InlineData("1 WILL\n2 PLAC Millwright\n1 PROB\n2 PLAC Millwright")]
+    public void FactsBeyondTheVitalsAndMarriages_AreLeftOutOfTheOpening(string facts) =>
+        Assert.DoesNotContain("Millwright", Opening(WithFacts(facts)));
+
+    [Theory]
+    [InlineData("1 CHR\n2 DATE 1 MAR 1789", " He was christened 1 March 1789.")]
+    [InlineData("1 BAPM\n2 DATE 1 MAR 1789", " He was baptized 1 March 1789.")]
+    public void TheSubjectsBaptism_IsTold(string facts, string sentence) =>
+        Assert.Contains(sentence, Opening(WithFacts(facts)));
+
+    [Fact]
+    public void TheSpousesBaptism_StandsBetweenHerBirthAndDeath()
+    {
+        string ged = Ged.ReplaceLineEndings("\n").Replace("1 FAMC @F4@",
+            "1 CHR\n2 DATE 1 JUL 1794\n1 DEAT\n2 DATE 1870\n1 FAMC @F4@");
+
+        Assert.Contains(", who was born in Andover, New Hampshire, 2 June 1794, was christened 1 July 1794 and died 1870,",
+            Opening(Sketch(Generate55(ged), "Nathaniel Ash")));
     }
 
     [Fact]
@@ -146,15 +158,13 @@ public class RegisterWriterTests
         Assert.Contains("Salisbury Town Records, 9.", sketch);
     }
 
-    [Theory]
-    [InlineData("1 OCCU Agent for John Ash Jr.", "Occupation Agent for John Ash Jr.</p>")]
-    [InlineData("1 RELI Church of John Ash Jr.", "Religion Church of John Ash Jr.</p>")]
-    public void ASentenceEndingInAnAbbreviation_HasOnePeriod(string fact, string sentence)
+    [Fact]
+    public void ASentenceEndingInAnAbbreviation_HasOnePeriod()
     {
-        string sketch = WithFacts(fact);
+        string sketch = WithFacts("1 BAPM\n2 PLAC Boston, Mass.");
 
-        Assert.Contains(sentence, sketch);
-        Assert.DoesNotContain("Jr..", sketch);
+        Assert.Contains("Boston, Mass.", sketch);
+        Assert.DoesNotContain("Mass..", sketch);
     }
 
     [Fact]
