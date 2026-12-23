@@ -20,11 +20,13 @@ internal sealed partial class CitedText
 
     readonly HashSet<string> _words;
     readonly List<NumericDate> _dates;
+    readonly HashSet<int> _spelledDays;
 
     public CitedText(IEnumerable<string?> texts)
     {
         var folded = texts.OfType<string>().Select(Fold).ToList();
         _words = [.. folded.SelectMany(WordsOfFolded)];
+        _spelledDays = [.. folded.SelectMany(t => SpelledDays.In([.. WordsOfFolded(t)]))];
         _dates = [.. folded.SelectMany(t => NumericDatePattern().Matches(t)).Select(m => new NumericDate(
             int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), m.Groups[3].Length == 4))];
     }
@@ -42,7 +44,8 @@ internal sealed partial class CitedText
         MonthWords(month).Any(_words.Contains) || _dates.Any(d => d.InYear(year) && (d.First == month || d.Second == month));
 
     public bool HasDay(int day, int year) =>
-        _words.Any(w => DayWord().Match(w) is { Success: true } m && int.Parse(m.Groups[1].Value) == day)
+        _spelledDays.Contains(day)
+        || _words.Any(w => DayWord().Match(w) is { Success: true } m && int.Parse(m.Groups[1].Value) == day)
         || _dates.Any(d => d.InYear(year) && (d.First == day || d.Second == day));
 
     /// <summary>The month's English name and its 3- and 4-letter abbreviations, such as "sep" and "sept".</summary>

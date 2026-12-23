@@ -59,4 +59,31 @@ public class UnstatedDateRuleTests
     [Fact]
     public void ASourcesTitle_NeverStatesTheMonth() =>
         Assert.Contains("the month", Single(Residence("AUG 1790", "United States, Census, 1790"), "GEN531").Message);
+
+    [Fact]
+    public void EveryDayOfTheMonthWrittenInWords_StatesTheDay()
+    {
+        string[] ordinals = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"];
+        string[] units = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+        string[] teens = ["tenth", "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth", "eighteenth", "nineteenth"];
+        IEnumerable<(int Day, string Words)> days =
+        [
+            .. ordinals.Select((word, i) => (i + 1, word)),
+            .. teens.Select((word, i) => (i + 10, word)),
+            (20, "twentieth"), (30, "thirtieth"), (31, "thirty first"), (31, "one and thirtieth"),
+            .. ordinals.Select((word, i) => (i + 21, "twenty " + word)),
+            .. ordinals.Select((word, i) => (i + 21, "Twenty-" + word)),
+            .. units.Select((word, i) => (i + 21, word + " and twentieth")),
+        ];
+
+        foreach (var (day, words) in days)
+            None(Dated("PROB", $"{day} MAY 1830", $"on the {words} day of May Anno Domini 1830"), "GEN531");
+    }
+
+    [Theory]
+    [InlineData("6 JUN 1830", "twenty sixth day of June 1830")]
+    [InlineData("20 JUN 1830", "six and twentieth day of June 1830")]
+    [InlineData("7 JUN 1830", "seven children, June 1830")]
+    public void ADayTheWordsDoNotMake_IsWarned(string date, string text) =>
+        Assert.Contains("the day", Single(Dated("PROB", date, text), "GEN531").Message);
 }

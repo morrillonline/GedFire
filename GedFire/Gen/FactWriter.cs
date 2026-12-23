@@ -43,14 +43,20 @@ internal sealed class FactWriter(SourceWriter sources)
     // Punctuation that closes the phrase goes before its note, as Chicago places a note.
     public void WritePhrase(GedEvent fact, WebPage page, string? word = null, ProseForm form = ProseForm.List, string closing = "")
     {
-        var words = new List<string> { word ?? FactText.Word(fact) };
-        if (fact.Value.Length > 0) words.Add(fact.Value);
-        if (EventString(fact, form) is { Length: > 0 } when) words.Add(when);
-        string phrase = string.Join(" ", words);
+        string phrase = Sentence(fact, word, form);
         var details = FactText.Details(fact);
         if (details.Count > 0) phrase += " (" + string.Join("; ", details) + ")";
         page.Write(Escape(phrase) + Closing(phrase, closing));
         sources.WriteAll(fact.Sources, page);
+    }
+
+    // A typed fact's value is a statement of its own, so it follows "Type:" and a comma sets off its place and date.
+    static string Sentence(GedEvent fact, string? word, ProseForm form)
+    {
+        bool stated = word is null && fact.Value.Length > 0 && FactText.TypeName(fact) is not null;
+        string named = (word ?? FactText.Word(fact)) + (stated ? ":" : "");
+        string told = fact.Value.Length > 0 ? named + " " + fact.Value : named;
+        return EventString(fact, form) is { Length: > 0 } when ? told + (stated ? ", " : " ") + when : told;
     }
 
     // A marriage told in prose after the spouse's name: " — m. in Place, date; divorce …", the couple's facts in date order.

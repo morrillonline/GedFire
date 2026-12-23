@@ -21,6 +21,10 @@ public static class GedDate
     /// <summary>The primary/from date of whatever DateValue production matched (mirrors VB ParseDate).</summary>
     public static DateTime? Parse(string? dateStr) => ParseValue(dateStr)?.From;
 
+    /// <summary>Where a date falls among others: its first day, else the start of its year; undated sorts last.</summary>
+    public static DateTime SortKey(string? dateStr) =>
+        Parse(dateStr) ?? (ParseYear(dateStr) is > 0 and < 10000 and var year ? new DateTime(year, 1, 1) : DateTime.MaxValue);
+
     /// <summary>Parse a raw GEDCOM DateValue per the 7.0.18 grammar; null for anything unparseable. Never throws.</summary>
     public static GedDateValue? ParseValue(string? dateStr) => DateValueParser.Parse(dateStr);
 

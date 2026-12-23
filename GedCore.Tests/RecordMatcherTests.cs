@@ -424,4 +424,37 @@ public class RecordMatcherTests
         Assert.Equal(100.0, Assert.Single(father.Candidates).Subscores.Lifespan);
         Assert.Equal("not the father of @I30@ (Hetty Dunmore) in the tree", father.SameNameSurvey[0].Reason);
     }
+
+    [Theory]
+    [InlineData("Molly")]
+    [InlineData("Mary")]
+    public void AChildWithADifferentNameThatOnlyLooksAlike_IsAPossibleNewPerson(string name)
+    {
+        const string ged = """
+            0 @I1@ INDI
+            1 NAME Orrin /Quill/
+            1 SEX M
+            1 FAMS @F1@
+            0 @I2@ INDI
+            1 NAME Sally /Quill/
+            1 SEX F
+            1 FAMC @F1@
+            0 @F1@ FAM
+            1 HUSB @I1@
+            1 CHIL @I2@
+            """;
+        var record = new RecordDescription
+        {
+            Persons = [Person("Orrin Quill", isMale: true), Person(name + " Quill", isMale: false)],
+            Relationships = [new RecordRelationship(RecordRelationshipKind.ChildOf, 1, 0)],
+            Event = new RecordEventDescription { Year = 1842, Type = "baptism" },
+            Focus = 1,
+        };
+
+        var child = Matcher().Match(new MatchIndex(MatchTestModels.Build(ged)), record).Persons.Single();
+
+        Assert.Equal("none", child.Verdict);
+        Assert.True(child.PotentialNewPerson);
+        Assert.Null(child.ConfidentMatchXref);
+    }
 }

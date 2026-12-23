@@ -55,6 +55,7 @@ internal static class EditFields
     {
         ["class"] = Required(OneOf(DraftFindingReader.SourceClasses)),
         ["information"] = Required(OneOf(DraftFindingReader.InformationClasses)),
+        ["author"] = Text,
         ["locator"] = Text,
         ["accessed"] = Text,
         ["name"] = Required(Text),

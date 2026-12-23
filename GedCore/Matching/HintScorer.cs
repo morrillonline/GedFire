@@ -157,11 +157,13 @@ internal static class HintScorer
         if (normalizedHint.Length == 0) return false;
 
         available += weight;
-        if (JaroWinkler.Similarity(normalizedHint, candidate) < RelationalHintThreshold) return false;
+        string hintGiven = NameOnlyScorer.FirstToken(normalizedHint);
+        string candidateGiven = NameOnlyScorer.FirstToken(candidate);
+        if (JaroWinkler.Similarity(normalizedHint, candidate) < RelationalHintThreshold
+            || nicknames.AreDistinct(hintGiven, candidateGiven, isMale)) return false;
 
         raw += weight;
-        return GivenNamesAgree(
-            NameOnlyScorer.FirstToken(normalizedHint), NameOnlyScorer.FirstToken(candidate), nicknames, isMale);
+        return GivenNamesAgree(hintGiven, candidateGiven, nicknames, isMale);
     }
 
     static bool GivenNamesAgree(string a, string b, NicknameDirectory nicknames, bool? isMale) =>

@@ -72,7 +72,7 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
         yield return page => WriteBurial(subject, page);
         yield return page => WriteBaptism(subject, page);
 
-        var marriages = subject.FamSpouse.Where(f => f.SpouseOf(subject) != null).ToList();
+        var marriages = subject.Marriages();
         for (int i = 0; i < marriages.Count; i++)
         {
             var (fam, index) = (marriages[i], i);
@@ -212,7 +212,7 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
         Add(child.DeathOrBurial, child.Death != null ? "d." : "bur.");
         if (child.Death != null) Add(child.Burial, "bur.");
 
-        var marriages = child.FamSpouse.Where(f => f.SpouseOf(child) != null).ToList();
+        var marriages = child.Marriages();
         for (int i = 0; i < marriages.Count; i++)
             parts.Add(ChildMarriage(Lead(), child, marriages[i], marriages.Count > 1 ? "m. (" + (i + 1) + ")" : "m.", document));
 

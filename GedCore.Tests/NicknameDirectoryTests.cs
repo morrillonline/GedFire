@@ -165,4 +165,15 @@ public class NicknameDirectoryTests
         Assert.True(dir.AreEquivalent(formal, nickname, isMale: null));
         Assert.False(dir.AreEquivalent(nickname, formal, isMale: true));
     }
+
+    [Theory]
+    [InlineData("Molly", "Sally", true)]
+    [InlineData("Mary", "Martha", true)]
+    [InlineData("Molly", "Polly", false)]
+    [InlineData("Anna", "Anne", false)]
+    [InlineData("Jennie", "Jenny", false)]
+    [InlineData("Molly", "Zerviah", false)]
+    [InlineData("Molly", "", false)]
+    public void AreDistinct_NeedsTwoDocumentedNamesThatDifferInMoreThanSpelling(string a, string b, bool distinct) =>
+        Assert.Equal(distinct, NicknameDirectory.LoadEmbedded().AreDistinct(a, b, isMale: false));
 }
