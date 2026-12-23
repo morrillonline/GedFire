@@ -276,7 +276,9 @@ public class DraftPackageToolTests : IDisposable
 
         Assert.True(result.GetProperty("success").GetBoolean(), result.GetRawText());
         string markdown = File.ReadAllText(result.GetProperty("proposalPath").GetString()!).ReplaceLineEndings("\n");
-        Assert.Contains("Register sketch, Hiram Giedd (@F1@):\n  His estate was probated in Rugby, 2 January 1900.\n", markdown);
+        Assert.Contains("Cards, Hiram Giedd (@F1@):\n", markdown);
+        Assert.Contains("Probate: 2 January 1900 at Rugby", markdown);
+        Assert.DoesNotContain("Register sketch", markdown);
         Assert.Equal(File.ReadAllBytes(Path.Combine(_dir, "before.ged")), File.ReadAllBytes(path));
     }
 

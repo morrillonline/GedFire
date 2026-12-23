@@ -36,11 +36,11 @@ public class FamilyPageTextTests
     [Fact]
     public void ANewFact_IsGivenAsItsSentenceAndItsCardRow_WithoutFootnoteMarks()
     {
-        var blocks = Changes(With("John /Ash/", "1 PROB\n2 DATE 2 JAN 1779\n2 SOUR Court file"));
+        var blocks = Changes(With("John /Ash/", "1 BIRT\n2 DATE 2 JAN 1739\n2 SOUR Town book"));
 
         Assert.Equal(["Register sketch, John Ash and Ann Hale (@F1@)", "Cards, John Ash and Ann Hale (@F1@)"], blocks.Select(b => b.Heading));
-        Assert.Equal(["His estate was probated 2 January 1779."], blocks[0].Lines);
-        Assert.Equal(["John Ash — Probate: 2 January 1779"], blocks[1].Lines);
+        Assert.Equal(["John Ash was born 2 January 1739."], blocks[0].Lines);
+        Assert.Equal(["John Ash — Born: 2 January 1739"], blocks[1].Lines);
     }
 
     [Fact]
