@@ -317,4 +317,16 @@ public class FindingEditorTests
         Assert.Empty(kept);
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(HeldArgument), held["argument"]));
     }
+
+    [Fact]
+    public void ACorrection_SetsTheSourcesAuthor_AndNullRemovesIt()
+    {
+        var file = Correlated(GradedFact);
+
+        Assert.Empty(Apply(file, Correction(""", "source": { "author": "Ada Writer" } """)));
+        Assert.Equal("Ada Writer", file["draft"]!["source"]!["author"]!.GetValue<string>());
+
+        Assert.Empty(Apply(file, Correction(""", "source": { "author": null } """)));
+        Assert.False(file["draft"]!["source"]!.AsObject().ContainsKey("author"));
+    }
 }

@@ -185,6 +185,19 @@ public sealed class GedIndividual
     public GedFamily?       FamChild  { get; set; }
     public List<GedFamily>  FamSpouse { get; } = [];
 
+    /// <summary>
+    /// The marriages with a spouse, in the order they are numbered: dated ones by date among the places dated ones hold,
+    /// each undated one in the place the file gives it.
+    /// </summary>
+    public IReadOnlyList<GedFamily> Marriages()
+    {
+        var listed = FamSpouse.Where(f => f.SpouseOf(this) != null).ToList();
+        var dated = new Queue<GedFamily>(listed.Where(IsDated).OrderBy(f => GedDate.SortKey(f.Marriage?.Date)));
+        return [.. listed.Select(f => IsDated(f) ? dated.Dequeue() : f)];
+
+        static bool IsDated(GedFamily f) => GedDate.SortKey(f.Marriage?.Date) != DateTime.MaxValue;
+    }
+
     // OBJE links in document order. The first whose object holds an image
     // marked MEDI _PORTRAIT is this person's portrait; the rest print with
     // their biography.

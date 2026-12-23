@@ -212,4 +212,35 @@ public class RegisterWriterTests
         Assert.Contains(" He married, first, in Andover, New Hampshire, 28 November 1815,", sketch);
         Assert.Contains(" He married, second, <span class=\"rg-name\">Ruth Gage</span>.", sketch);
     }
+
+    [Fact]
+    public void Marriages_AreNumberedByDate_AndAnUndatedOneKeepsItsPlace()
+    {
+        string ged = Ged.ReplaceLineEndings("\n").Replace("1 FAMS @F3@\n0 @I5@", "1 FAMS @F3@\n1 FAMS @F5@\n1 FAMS @F6@\n0 @I5@") + """
+
+            0 @I9@ INDI
+            1 NAME Ruth /Gage/
+            1 SEX F
+            1 FAMS @F5@
+            0 @I10@ INDI
+            1 NAME Delia /Frost/
+            1 SEX F
+            1 FAMS @F6@
+            0 @F5@ FAM
+            1 HUSB @I4@
+            1 WIFE @I9@
+            0 @F6@ FAM
+            1 HUSB @I4@
+            1 WIFE @I10@
+            1 MARR
+            2 DATE 4 APR 1810
+            """;
+
+        string sketch = Sketch(Generate55(ged), "Nathaniel Ash");
+
+        int first = sketch.IndexOf(" He married, first, 4 April 1810, <span class=\"rg-name\">Delia Frost", StringComparison.Ordinal);
+        int second = sketch.IndexOf(" He married, second, <span class=\"rg-name\">Ruth Gage", StringComparison.Ordinal);
+        int third = sketch.IndexOf(" He married, third, in Andover, New Hampshire, 28 November 1815,", StringComparison.Ordinal);
+        Assert.True(first >= 0 && first < second && second < third);
+    }
 }

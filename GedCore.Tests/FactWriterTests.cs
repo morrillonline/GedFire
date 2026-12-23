@@ -112,4 +112,31 @@ public class FactWriterTests
         Assert.Contains("<dt>Born</dt><dd>about 4 May 1815 <span class=\"place\">at Salem, Mass.</span><sup>", page);
         Assert.Contains("<dt>Died</dt><dd>between 1870 and 1875", page);
     }
+
+    [Theory]
+    [InlineData("1 EVEN Left the loom by will\n2 TYPE Bequest\n2 DATE 9 OCT 1801\n2 PLAC Larkspur, New Hampshire",
+        "; Bequest: Left the loom by will, in Larkspur, N.H., 9 Oct. 1801.")]
+    [InlineData("1 EVEN Left the loom by will\n2 TYPE Bequest", "; Bequest: Left the loom by will.")]
+    [InlineData("1 EVEN\n2 TYPE Bequest\n2 DATE 1801", "; Bequest 1801.")]
+    public void ATypedFactsValue_FollowsItsTypeAndAColon(string fact, string phrase)
+    {
+        string ged = """
+            0 @I1@ INDI
+            1 NAME Ned /Hill/
+            1 SEX M
+            1 FAMS @F1@
+            0 @I2@ INDI
+            1 NAME Tom /Hill/
+            1 SEX M
+            1 BIRT
+            2 DATE 1788
+            1 FAMC @F1@
+            FACT
+            0 @F1@ FAM
+            1 HUSB @I1@
+            1 CHIL @I2@
+            """.Replace("FACT", fact.Replace("\n", "\n"));
+
+        Assert.Contains(phrase, FamilyPage(Generate55(ged)));
+    }
 }

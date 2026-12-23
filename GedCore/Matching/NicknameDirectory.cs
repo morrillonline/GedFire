@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 
 namespace GedCore.Matching;
@@ -62,6 +63,30 @@ public sealed class NicknameDirectory
         if (isMale != false && GroupsContainBoth(_maleGroups, a, b)) return true;
         if (isMale != true && GroupsContainBoth(_femaleGroups, a, b)) return true;
         return false;
+    }
+
+    /// <summary>
+    /// Are these two different given names, however alike their letters? Both are documented, under no common base
+    /// name, and they differ in more than vowels and doubled letters: "Molly" and "Sally", but not "Anna" and "Anne".
+    /// <paramref name="isMale"/> selects the map as in <see cref="AreEquivalent"/>.
+    /// </summary>
+    public bool AreDistinct(string? givenA, string? givenB, bool? isMale)
+    {
+        string a = PersonNameNormalizer.Normalize(givenA);
+        string b = PersonNameNormalizer.Normalize(givenB);
+        return IsDocumented(a, isMale) && IsDocumented(b, isMale) && !AreEquivalent(a, b, isMale) && Skeleton(a) != Skeleton(b);
+    }
+
+    bool IsDocumented(string name, bool? isMale) => name.Length > 0 &&
+        ((isMale != false && GroupsContainBoth(_maleGroups, name, name)) || (isMale != true && GroupsContainBoth(_femaleGroups, name, name)));
+
+    // The first letter and the consonants after it, each run of one letter written once.
+    static string Skeleton(string name)
+    {
+        var skeleton = new StringBuilder().Append(name[0]);
+        foreach (char c in name.AsSpan(1))
+            if (!"AEIOUYHW".Contains(c) && c != skeleton[^1]) skeleton.Append(c);
+        return skeleton.ToString();
     }
 
     static bool GroupsContainBoth(List<NicknameGroup> groups, string a, string b)

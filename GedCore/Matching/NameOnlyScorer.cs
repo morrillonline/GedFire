@@ -19,7 +19,10 @@ internal static class NameOnlyScorer
             return new NameOnlyScore(0.0, 0.0, 0.0, 0.0, false, Wildcard: true);
 
         double surnameSim = JaroWinkler.Similarity(querySurname, candidate.NormalizedSurname);
-        double givenSim = JaroWinkler.Similarity(queryGiven, candidate.NormalizedGiven);
+        // Two different names that only look alike share no given-name evidence.
+        double givenSim = nicknames.AreDistinct(FirstToken(queryGiven), FirstToken(candidate.NormalizedGiven), candidate.IsMale)
+            ? 0.0
+            : JaroWinkler.Similarity(queryGiven, candidate.NormalizedGiven);
         bool nicknameEquivalent = nicknames.AreEquivalent(FirstToken(queryGiven), FirstToken(candidate.NormalizedGiven), candidate.IsMale);
         double givenPoints = Math.Max(givenSim * GivenWeight, nicknameEquivalent ? GivenNicknameFixedPoints : 0.0);
         bool givenFloorMet = givenSim >= GivenNameAdmissionFloor || nicknameEquivalent;

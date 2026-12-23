@@ -13,15 +13,14 @@ internal sealed class MarriageWriter(
     public void WriteAlsoMarried(GedIndividual person, GedFamily currentFam, WebPage page)
     {
         var currentSpouse = currentFam.SpouseOf(person);
-        var others = person.FamSpouse.Where(f => f.SpouseOf(person) != currentSpouse).ToList();
+        var others = person.Marriages().Index().Where(m => m.Item.SpouseOf(person) != currentSpouse).ToList();
         if (others.Count == 0) return;
 
         page.Write("<dt>Also m.</dt><dd>\r\n");
-        int ord = 2;
-        foreach (var f in others)
+        foreach (var (index, f) in others)
         {
-            var spouse = f.SpouseOf(person);
-            if (spouse == null) { ord++; continue; }
+            var spouse = f.SpouseOf(person)!;
+            int ord = index + 1;
             // A marriage with children has a page of its own; a childless one is told in full here,
             // with the spouse's own facts when they appear nowhere else.
             if (f.Children.Count > 0)
@@ -29,7 +28,6 @@ internal sealed class MarriageWriter(
             else
                 WriteFull(person, spouse, f, ord, showOrd: true, page,
                     ToldOnlyInline(spouse) ? SpouseDetail.All : SpouseDetail.None);
-            ord++;
         }
         page.Write("</dd>\r\n");
     }
@@ -45,10 +43,9 @@ internal sealed class MarriageWriter(
         bool multipleMarriages = child.FamSpouse.Count > 1;
         int ord = 1;
 
-        foreach (var f in child.FamSpouse)
+        foreach (var f in child.Marriages())
         {
-            var spouse = f.SpouseOf(child);
-            if (spouse == null) continue;
+            var spouse = f.SpouseOf(child)!;
 
             bool spouseIsChildless = ToldOnlyInline(spouse);
 
@@ -160,11 +157,12 @@ internal sealed class MarriageWriter(
     // The spouse's marriages other than the one to the partner whose line this is.
     void WriteOtherMarriages(GedIndividual partner, GedIndividual spouse, WebPage page, Action clause)
     {
-        for (int x = 0; x < spouse.FamSpouse.Count; x++)
+        var marriages = spouse.Marriages();
+        for (int x = 0; x < marriages.Count; x++)
         {
-            var other = spouse.FamSpouse[x];
-            var otherSpouse = other.SpouseOf(spouse);
-            if (otherSpouse == null || otherSpouse == partner) continue;
+            var other = marriages[x];
+            var otherSpouse = other.SpouseOf(spouse)!;
+            if (otherSpouse == partner) continue;
             clause();
             page.Write("m. (" + (x + 1) + ") " + Escape(otherSpouse.IsMale ? otherSpouse.Husbandname() : otherSpouse.Wifename(spouse)));
             if (otherSpouse.FamChild != null)

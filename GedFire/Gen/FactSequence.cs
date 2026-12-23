@@ -25,6 +25,5 @@ internal static class FactSequence
 
     // Dated facts by date; undated ones after them in document order.
     public static IEnumerable<GedEvent> Chronological(IEnumerable<GedEvent> facts) =>
-        facts.OrderBy(f => GedDate.Parse(f.Date)
-                           ?? (GedDate.ParseYear(f.Date) is > 0 and < 10000 and var year ? new DateTime(year, 1, 1) : DateTime.MaxValue));
+        facts.OrderBy(f => GedDate.SortKey(f.Date));
 }

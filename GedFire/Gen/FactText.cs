@@ -39,7 +39,8 @@ public static partial class FactText
     public static IReadOnlyList<string> Details(GedEvent fact) =>
         [.. fact.Details.Where(d => !(d.Tag == "TYPE" && TypeName(fact) is not null)).Select(Clause)];
 
-    static string? TypeName(GedEvent fact) =>
+    /// <summary>The TYPE that names an EVEN, FACT or IDNO; null for any other fact.</summary>
+    public static string? TypeName(GedEvent fact) =>
         TypedTags.Contains(fact.Tag) && fact.DetailOf("TYPE") is { Length: > 0 } type ? type : null;
 
     static string Clause(GedEventDetail detail) => detail.Tag switch

@@ -73,7 +73,9 @@ internal static class DraftChecks
                      && !SourceTitles.SameCollection(source.Title, SourceTitles.Collection(finding.Source.Name)))
                 yield return $"{path} {named} is titled \"{source.Title}\", not \"{finding.Source.Name}\"; give the source's own title as source.name, or correct source.ref.";
             else if (finding.Source.Author is { } author && !string.Equals(source.Author?.Trim(), author.Trim(), StringComparison.OrdinalIgnoreCase))
-                yield return $"{path} {named} has author \"{source.Author}\", not \"{author}\"; give the source's own author, or correct source.ref.";
+                yield return string.IsNullOrWhiteSpace(source.Author)
+                    ? $"{path} {named} has no author, not \"{author}\"; remove source.author, or correct source.ref."
+                    : $"{path} {named} has author \"{source.Author}\", not \"{author}\"; give the source's own author, or correct source.ref.";
         }
     }
 

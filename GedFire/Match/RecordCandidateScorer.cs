@@ -193,6 +193,7 @@ public sealed class RecordCandidateScorer
         string treeGiven = FirstToken(PersonNameNormalizer.Normalize(tree.FirstMiddle()));
         if (recordGiven.Length == 0 || treeGiven.Length == 0) return false;
         bool? isMale = tree.SexRecorded ? tree.IsMale : null;
+        if (_nicknames.AreDistinct(recordGiven, treeGiven, isMale)) return false;
         return JaroWinkler.Similarity(recordGiven, treeGiven) >= KinNameFloor || _nicknames.AreEquivalent(recordGiven, treeGiven, isMale);
     }
 
@@ -204,10 +205,11 @@ public sealed class RecordCandidateScorer
         string normalized = PersonNameNormalizer.Normalize(recordName);
         string treeGiven = PersonNameNormalizer.Normalize(tree.FirstMiddle());
         string treeFull = PersonNameNormalizer.Normalize(PersonDisplay.FullName(tree));
+        bool? isMale = tree.SexRecorded ? tree.IsMale : null;
+        if (_nicknames.AreDistinct(FirstToken(normalized), FirstToken(treeGiven), isMale)) return 0;
         double similarity = Math.Max(
             JaroWinkler.Similarity(normalized, treeGiven),
             JaroWinkler.Similarity(normalized, treeFull));
-        bool? isMale = tree.SexRecorded ? tree.IsMale : null;
         if (_nicknames.AreEquivalent(FirstToken(normalized), FirstToken(treeGiven), isMale))
             similarity = Math.Max(similarity, NicknameSimilarity);
         return similarity;
