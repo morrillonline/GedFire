@@ -25,45 +25,10 @@ public sealed class CorrelateFindingTool
     public const string Title = "Correlate Finding";
 
     public static readonly string Description =
-        "Apply a correlation edit (describe_schemas correlation) to finding files once identity is decided: one entry per " +
-        "finding, matched to a file in findingPaths by its id (<id>.json). The edit is checked strictly first: an unknown " +
-        "key, a malformed value, or an entry still marked draft: true refuses the whole call, listing every fault by path, " +
-        "before any finding is read. A match sets the finding's verdict and argument and edits its draft in this order: " +
-        "source (class, information, locator, accessed, name, author, publication, ref), extract, search (the search that found the record, set in " +
-        "place of any the finding holds; it needs reason), " +
-        "factEdits (by draft.facts index as read; null removes a field), facts, target, bind (the placeholder becomes the " +
-        "tree xref everywhere in the draft; a bound person no relation names joins existingPeople), rename, drop (the " +
-        "person's declaration, facts and relations, and a new family left with no relation, with its facts), people, " +
-        "relations, notDuplicateOf, then the gaps. An added fact or relation the draft holds is not added twice; a relation " +
-        "for a held link adds its new cites and replaces its commentary. Gaps: each draftGaps entry naming a placeholder " +
-        "the edit bound, dropped or linked by a relation is closed; settleGaps close and openGaps open; a record person " +
-        "whose placeholder was bound takes the tree xref; and the gaps the tree decides are recomputed: a citeOnly fact the " +
-        "tree does not hold at its date and place (naming the tree's more specific date when it holds one), and a QUAY 0 " +
-        "fact (a lead) that states more than the tree holds, or any QUAY 0 fact on a placeholder. An unmatched entry sets " +
-        "verdict unmatched and removes the argument; draft_changeset then drafts nothing from it. An edit naming a " +
-        "placeholder, index or gap the finding does not hold is a fault, and a finding that already has a verdict is " +
-        "refused unless force is true; on such a finding a placeholder or gap an earlier run removed counts as applied, so " +
-        "the same edit applied again writes the same files, except that factEdits with a drop are refused, as the drop " +
-        "may have moved the indexes, and a fact removed by a null factEdits entry is removed by its index, so such an edit is not applied twice. The same entry corrects a finding after review, with force: a factEdits entry also " +
-        "sets a fact's quay, class, information, excerpt, date, place, value and record, and null in place of its changes removes the " +
-        "fact (refused with a drop on a finding already correlated); relationEdits (by draft.relations index as read) sets a relation's quay; " +
-        "factEdits and relationEdits set commentary, and their cites ({\"<j>\": {commentary}}) set a cite's commentary, null removing it; source corrects draft.source; " +
-        "extractEdits [{replace, with}] replace a misread or unread span (replace must occur in the extract exactly once; needs reason) " +
-        "and the result gives the extract before and after; " +
-        "extract corrects the extract only by adding text (it must hold every part of the old one, the runs between " +
-        "ellipses, word for word); and an entry that gives no argument keeps the one the finding holds, changed part by " +
-        "part by argumentEdits: anchors and exclusions replaced by their index as read (null removes one, so such an edit " +
-        "is not applied twice), addAnchors and addExclusions, identity, cautions and difficulty. reason, on any entry, is " +
-        "returned with its finding for the caller's log and never written. locked lists the ids of findings whose claims " +
-        "are already in the tree: each is the record of what was applied, so an entry for one refuses the call, as does an entry for a consumed finding (one apply_changeset marked consumed; the error names its id and first changeset) or for a dead end (a search that found nothing, never correlated). " +
-        "Every edited finding is then checked as validate_finding checks it against the " +
-        "document, with the findings it cites, and with the server's policy file each commentary the edit writes is held " +
-        "to its banned phrases: a finding validate_finding reports valid: false refuses the call and nothing is written; " +
-        "one it reports valid is written, whatever its warnings. Findings are written all or none; meta stays " +
-        "byte-for-byte as it was. The result gives each finding's verdict, open gaps, warnings (as validate_finding " +
-        "returns them), notes (its Info warnings) and reason, and a check for each match whose argument.cautions is non-empty while " +
-        "its draft carries no commentary. dryRun runs every check and writes nothing. Pass reportPath to write the full " +
-        "result to a file; the response then leaves out the per-finding list unless verbose is true.";
+        "Record the identity decision on finding files: apply a correlation edit (describe_schemas correlation), one " +
+        "entry per finding, matching or rejecting it, or correcting it afterwards with force. All findings are " +
+        "written or none; an entry that is invalid, still marked draft, or for a locked or consumed finding refuses " +
+        "the call. dryRun checks only.";
 
     public static readonly string InputSchemaJson = SchemaComposer.Compose("""
         {
@@ -76,7 +41,7 @@ public sealed class CorrelateFindingTool
             "force": { "type": "boolean", "description": "Correlate a finding that already has a verdict again, as a correction after review does. Default false." },
             "locked": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" }, "description": "The ids of findings whose claims are already in the tree. GedFire never reads meta, so the caller names them; an entry for one refuses the call and nothing is written." },
             "dryRun": { "type": "boolean", "description": "Run every check and report the result, writing nothing. Default false." },
-            "reportPath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "Write the full result to this file; the response then leaves out the per-finding list unless verbose is true. The folder must exist; refused when it is the GEDCOM file, or exists unless overwrite is true." },
+            "reportPath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "Write the full result to this file and omit the per-finding list unless verbose." },
             "overwrite": { "type": "boolean", "description": "Replace an existing file at reportPath. Default false." },
             "verbose": { "type": "boolean", "description": "With reportPath, return the full result as well. Default false." }
           },

@@ -24,26 +24,9 @@ public sealed class DraftCorrelationTool
     public const string Title = "Draft Correlation";
 
     public static readonly string Description =
-        "Draft the correlation of finding files from match_record, before the agent decides identity. For each finding in " +
-        "findingPaths, match_record is run on its record and the result is turned into a draft entry of the correlation edit " +
-        "correlate_finding applies (describe_schemas correlation). Binds: each new person in draft.people is linked to its " +
-        "record person by record.persons[].placeholder, and is bound to that person's confident match when the verdict is " +
-        "single and the xref is not yet bound in the finding, else to the target's matchedKin entry for that record person; " +
-        "otherwise a to-do says why not. The focus is the record person match_record names the target for confidently, else " +
-        "ranks the target for, the subject first. Argument: the target candidate's anchors unchanged; an exclusion for each " +
-        "rival (a ranked candidate other than the target who bears the record's given name or scores at least the " +
-        "runner-up's score) by its first contradiction, or by its different given name at the runner-up's score or above; a " +
-        "same-given-name rival nothing contradicts is a to-do. With surveyYears, also each same-name survey row of the " +
-        "record's given name that a contradiction excludes and that is the match's kin or within surveyYears of the event. " +
-        "identity is one sentence from the survey, and verdict match is proposed when a focus exists. To-dos, each " +
-        "{code, message}: " + string.Join(", ", TodoCodes.All) + ". These cover a draftGaps entry the draft does not settle, " +
-        "a target BIRT or DEAT whose date or place disagrees with the tree, a woman named by her husband's surname on a " +
-        "record not of a birth or marriage, two findings (context findings included) giving one record different dates for " +
-        "one vital fact, a parent outside studySurnames proposed for drop, and one new person declared under two " +
-        "placeholders or spellings across findings, proposed as a rename and name onto the fullest name. A finding that " +
-        "already has a verdict, is consumed (apply_changeset wrote its claims to the tree), or is a dead end (a search that found nothing), is skipped and listed. The edit at outPath marks every entry draft: true, so correlate_finding " +
-        "refuses it until the agent settles each to-do and removes the marker. Never decides identity and never writes a " +
-        "finding or the GEDCOM.";
+        "Draft the identity correlation of finding files from match_record, for you to decide. Each entry proposes " +
+        "bindings, anchors, exclusions and to-dos, and is marked draft until you settle them. Writes only the edit at" +
+        " outPath, which correlate_finding then applies.";
 
     public static readonly string InputSchemaJson = """
         {
@@ -98,7 +81,7 @@ public sealed class DraftCorrelationTool
             },
             "groups": {
               "type": "array",
-              "description": "Each new person likely declared under two placeholders or spellings. A member of a context finding (context true) is for the caller to rename; an ambiguous group (one finding declares two members) has no proposal.",
+              "description": "New people likely declared twice, for the caller to rename.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,

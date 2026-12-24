@@ -29,17 +29,10 @@ public sealed class DraftPackageTool
     public const string Title = "Draft Package";
 
     public const string Description =
-        "Write the proposal a reviewer reads, <folder>/<proposal>.md, from finished changesets made by draft_changeset. " +
-        "Each is numbered to be approved or denied on its own, with its Entry (held facts plain, written ones bold), " +
-        "As the family page prints it (the sentences and card rows it adds or rewords, and its notes and commentary), " +
-        "Claims, Identity and Records; then every record once with its source, search, grades and verbatim extract, " +
-        "the dead ends from deadEndPaths under Searches that found nothing, and an empty Adjudication. With replaces, " +
-        "it is a fix pass that shows each denial and only what the fix changed. A changeset that does not validate " +
-        "against this server's document (as after leaves it), or carries no findings, fails the call, and nothing is " +
-        "written. So do two items that grade one source, page and extract at different QUAYs, or two new people with " +
-        "one first given name and surname not paired in sameNamePeople. Contradicting dates or places on one vital " +
-        "event are only listed in warnings (GEN543). The result gives the proposal's path and each changeset's sha256. " +
-        "Reads the GEDCOM, never writes it.";
+        "Write the reviewer's proposal, <folder>/<proposal>.md, from changesets made by draft_changeset: each " +
+        "numbered for approval with its changes, page text, claims, identity argument, records and extracts. With " +
+        "replaces, show only what a fix changed. Fails, writing nothing, on a changeset that does not validate or two" +
+        " that conflict.";
 
     public const string InputSchemaJson = $$"""
         {
@@ -76,12 +69,12 @@ public sealed class DraftPackageTool
                 "minItems": 2,
                 "maxItems": 2
               },
-              "description": "Pairs of new people, by placeholder xref, the package creates under names that share the first given name and surname but who are truly different people, such as a father and son both named John: [[\"@NewI_a@\", \"@NewI_b@\"]]. Any other such pair is refused."
+              "description": "Pairs of placeholders that share a name but are different people."
             },
             "replaces": {
               "type": "object",
               "additionalProperties": false,
-              "description": "A fix pass: the denied proposal this one answers, and its changeset files in the order it numbered them. Each changeset is paired with the denied changeset that shares the most findings with it.",
+              "description": "For a fix pass: the denied proposal and its changesets in order.",
               "properties": {
                 "proposalPath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The denied proposal's markdown file; its Adjudication section holds the ruling on each changeset." },
                 "changesetPaths": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "pattern": "\\S" }, "description": "The denied proposal's changeset files, in its order." }
@@ -91,7 +84,7 @@ public sealed class DraftPackageTool
             "deadEndPaths": {
               "type": "array",
               "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
-              "description": "Dead end finding files (draft.purpose \"dead-end\"): searches that found nothing, listed for the reviewer under Searches that found nothing, after Records. Any other finding file is refused."
+              "description": "Dead-end finding files, listed under Searches that found nothing."
             },
             "after": {{PriorChangesets.SchemaJson}}
           },
@@ -123,8 +116,8 @@ public sealed class DraftPackageTool
                 "required": ["number", "path", "sha256", "success", "errors"]
               }
             },
-            "errors": { "type": "array", "items": { "type": "string" }, "description": "Problems not tied to one changeset's validation: a rule that spans the package's items (one QUAY per source, page and extract; one name per new person), each naming both items and the cure; a changeset that carries no findings; or the proposal file that could not be written." },
-            "warnings": { "type": "array", "items": { "type": "string" }, "description": "What the reviewer should see across the package's items, never a reason to refuse it: GEN543, two items that write contradicting dates or places on one single-valued fact (BIRT, CHR, DEAT, BURI, CREM or MARR) of one record, naming both items." }
+            "errors": { "type": "array", "items": { "type": "string" }, "description": "Problems across changesets that stop the package." },
+            "warnings": { "type": "array", "items": { "type": "string" }, "description": "Warnings across items (GEN543: contradicting dates or places)." }
           },
           "required": ["success", "proposalPath", "proposalSha256", "changesets", "errors", "warnings"]
         }

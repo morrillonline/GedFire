@@ -27,36 +27,16 @@ public sealed class CheckPlausibilityTool
     public const string Title = "Check Plausibility";
 
     public const string Description =
-        "Dry-run a proposal changeset against this server's bound GEDCOM document (the same in-memory path " +
-        "validate_changeset uses) and return just the plausibility findings the changeset would newly " +
-        "introduce -- a chronological or biological implausibility (e.g. a parent's age at a child's birth, " +
-        "an event recorded out of canonical order, a possible duplicate person, an ancestor cycle) that the " +
-        "combination of the changeset's new facts and the target's existing facts creates, or a replacement " +
-        "that loses specificity (GEN201: a date or place replaced with a less specific form of the value the " +
-        "file holds -- a warning only, never a block). Structured " +
-        "{code, severity, message, xref} records, for a caller that wants to route on severity directly " +
-        "rather than parsing validate_changeset's log lines. Writes nothing. Always requires a changeset -- " +
-        "there is no whole-document plausibility sweep. A new parent, spouse or child the person it attaches to already " +
-        "has (a parent in that role, or a spouse or child of an agreeing name) fails the run with an error naming that " +
-        "relative, unless the op lists it in notDuplicateOf. Pass after, a list of {changesetPath, items}, to check this " +
-        "changeset against the document as it will stand once those earlier changesets are applied, in order, in memory; " +
-        "nothing is written, and an earlier changeset that does not apply fails the run with its own errors. " +
-        "It also runs the evidence checks a reviewer would otherwise make by hand (GEN5xx, GEN6xx): a birth graded above QUAY 1 " +
-        "from a later record (GEN511), a value or link only QUAY 0 supports (GEN521), a date, place or name no cited text states " +
-        "(GEN531-GEN533), a replaced value or a conflicting finding without commentary (GEN541, GEN542), weaker evidence replacing " +
-        "stronger (GEN551), a death place borrowed from a burial or residence (GEN561), a derived date (GEN571-GEN573), a duplicate or " +
-        "record-specific new source (GEN581-GEN583), note years and order (GEN591-GEN593), and structural slips (GEN601-GEN606). " +
-        "Pass findingPaths, the finding files the changeset was drafted from, so each citation is compared with the extracts and " +
-        "records of the findings it names (citation.findings); without them the checks read only the citations' pages and extracts " +
-        "(GEN500). None of these blocks a changeset: each is a Warning, or Info where commentary on the write explains it, in which " +
-        "case the reviewer judges the commentary. GEN201 and, for a wife the changeset creates, GEN405 are graded the same way.";
+        "Dry-run a changeset and return the plausibility problems it would newly introduce (impossible ages or dates," +
+        " possible duplicates, loss of detail) and weaknesses in its evidence, as {code, severity, message, xref}. " +
+        "Call it when reviewing a changeset. Writes nothing.";
 
     public static readonly string InputSchemaJson = SchemaComposer.Compose(ChangesetToolSchemas.InputSchemaWithAfterJson, schema =>
         schema["properties"]!["findingPaths"] = JsonNode.Parse("""
             {
               "type": "array",
               "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
-              "description": "The finding files (gedfire schema finding-file) the changeset was drafted from: the findingPaths of its draft_changeset call. Each is read and checked as draft_changeset reads it, and each citation is compared with the extract and record of the findings its findings names. A finding a citation names that no file holds is GEN501. Omit to check only the citations' own pages and extracts (GEN500)."
+              "description": "The finding files the changeset was drafted from, so citations are compared with their extracts and records. Without them only pages and extracts are checked (GEN500)."
             }
             """));
 
@@ -68,7 +48,7 @@ public sealed class CheckPlausibilityTool
           "properties": {
             "success": {
               "type": "boolean",
-              "description": "Whether the dry run completed. false means errors explains why (e.g. an op failed validation, or a new Error-severity finding -- GEN302 ancestor cycle, or a conformance regression -- would block the changeset); diagnostics may still be empty in that case."
+              "description": "False when errors explains why the dry run could not complete."
             },
             "log": {
               "type": "array",
@@ -87,13 +67,13 @@ public sealed class CheckPlausibilityTool
                 "additionalProperties": false,
                 "properties": {
                   "code": { "type": "string", "description": "Stable rule code, e.g. \"GEN102\"." },
-                  "severity": { "type": "string", "enum": ["Info", "Warning", "Error"], "description": "Error only for GEN302 (ancestor cycle) and GEN401 (invalid name characters). Info for GEN406 (given name Baby or Child), GEN500 (evidence checks limited), GEN405 for a wife the tree already holds, and any evidence check that commentary on the write explains. Every other code is Warning." },
+                  "severity": { "type": "string", "enum": ["Info", "Warning", "Error"], "description": "Error for GEN302 and GEN401; Info for GEN406, GEN500, GEN405 on a held wife and checks commentary explains; else Warning." },
                   "message": { "type": "string" },
                   "xref": { "type": ["string", "null"], "description": "The INDI or FAM xref the finding is anchored to." }
                 },
                 "required": ["code", "severity", "message", "xref"]
               },
-              "description": "Plausibility findings this changeset would newly introduce -- pre-existing findings the file already carried are never included -- and the evidence checks' findings on its writes. Empty when there are none, or when success is false because validation failed before any diagnostics could be computed."
+              "description": "Plausibility findings the changeset newly introduces."
             }
           },
           "required": ["success", "log", "errors", "diagnostics"]

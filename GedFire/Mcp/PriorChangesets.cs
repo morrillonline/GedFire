@@ -17,7 +17,7 @@ sealed class PriorChangesets
     public const string SchemaJson = """
         {
           "type": "array",
-          "description": "Changesets to apply in memory, in order, before this one is checked, so an order dependency between approved changesets shows before apply. Each names its changesetPath and its own items selection. Nothing is written. Omit to check against the document as it is.",
+          "description": "Changesets applied in memory, in order, before this one is checked. Nothing is written.",
           "items": {
             "type": "object",
             "additionalProperties": false,

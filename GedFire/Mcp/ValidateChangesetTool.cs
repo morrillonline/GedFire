@@ -22,15 +22,9 @@ public sealed class ValidateChangesetTool
     public const string Title = "Validate Changeset";
 
     public const string Description =
-        "Dry-run a changeset against this server's bound GEDCOM document without writing anything: the same changeset-contract " +
-        $"check (version {GedCore.Contract.ChangesetDialect.SchemaVersion}, describe_schemas changeset), op validation, policy check " +
-        "and post-apply verification apply_changeset performs, reported in the same success/log/errors shape. Call it to check a " +
-        "changeset, or re-check it after edits, before calling apply_changeset with the same arguments. Always available, even " +
-        "with --read-only. Options: cards or cardsPath adds pointsPreview, the drawn cards the changeset closes; earned: true adds " +
-        "earned and earnedTotal, every card the changeset earns, drawn or not; after checks it against the document as earlier " +
-        "changesets will leave it; reportPath writes the full result to a file and returns a digest. A run that only strips " +
-        "citation text or page parts says so (stripOnly, pageOnly). A changeset written by an earlier release is drafted again " +
-        "with draft_changeset.";
+        "Dry-run a changeset against the bound GEDCOM, with every check apply_changeset makes, and write nothing to " +
+        "it. Call it before applying. Can also preview the research cards it pays, or check it as it would stand " +
+        "after earlier changesets.";
 
     public static readonly string InputSchemaJson = ChangesetToolSchemas.InputSchemaWithCardsJson;
     public static readonly string OutputSchemaJson = ChangesetToolSchemas.OutputSchemaWithPreviewJson;

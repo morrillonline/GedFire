@@ -17,7 +17,7 @@ static class DraftChangesetSchemas
             "type": "string",
             "minLength": 1,
             "pattern": "\\S",
-            "description": "An existing folder to write one changeset per person into, in place of outPath: the findings are sorted by draft.target.xref, each person's changeset is written to <outFolder>/[<outPrefix>.]<xref without its @>.changes.json, and changesets names each file and its person. A note joins the changeset of the person it is on. A finding that is not ready (validate_finding's readyToDraft is false) is set aside as an open decision naming it, and the rest are drafted; a finding with purpose \"biography\" that no note cites yet is an open decision (\"biography owed\"), its facts are drafted without the biography, and briefs carries what to write it from. Media are not drafted with outFolder. No file is written when one of them exists, unless overwrite is true."
+            "description": "Write one changeset per person into this existing folder. Unready findings and owed biographies are left as open decisions."
           },
           "outPrefix": {
             "type": "string",
@@ -27,7 +27,7 @@ static class DraftChangesetSchemas
           },
           "check": {
             "type": "boolean",
-            "description": "Also run, on each changeset drafted, what validate_changeset and check_plausibility run, the latter with the findings drafted and cited, and report it in that changeset's check: whether it validates, each error, each card closed or left open (with cards), and each plausibility finding. success is then false when a check finds an error. Default false."
+            "description": "Also validate and plausibility-check each changeset. Default false."
           },
           "cardsPath": {
             "type": "string",
@@ -37,7 +37,7 @@ static class DraftChangesetSchemas
           },
           "cards": {
             "type": "array",
-            "description": "With check: the research cards the changesets are priced against, as validate_changeset takes them. With outFolder each changeset is priced against the cards whose xref is its person; a card for the person of no changeset is an open decision."
+            "description": "With check: research cards to price the changesets against."
           },
           "studySurnames": {
             "type": "array",
@@ -52,7 +52,7 @@ static class DraftChangesetSchemas
         {
           "changesets": {
             "type": "array",
-            "description": "Each changeset written or checked: with outFolder one per person, numbered in the order the people first appear; otherwise the one changeset, when outPath wrote it or check checked it. Absent when there is none.",
+            "description": "Each changeset written or checked.",
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -77,13 +77,13 @@ static class DraftChangesetSchemas
                 "cards": { "type": "array", "items": { "type": "string" }, "description": "The cards its findings name in target.card, each once." },
                 "findings": {
                   "type": "array",
-                  "description": "The hash of what determines the changeset in each finding it was drafted from or cites, among those given: the value a review lock compares to refuse a changeset whose findings changed after it was drafted.",
+                  "description": "Hash of the finding's draft and argument, for a review lock.",
                   "items": {
                     "type": "object",
                     "additionalProperties": false,
                     "properties": {
                       "id": { "type": "string" },
-                      "sha256": { "type": "string", "description": "Lowercase hex sha256 of the UTF-8 text {\"draft\":<draft>,\"argument\":<argument>}: the finding file's draft and argument (null when absent) as compact JSON, keys in the file's order, exactly as JavaScript's JSON.stringify writes them. A findings entry given inline is its own draft, with argument null." },
+                      "sha256": { "type": "string", "description": "sha256 of compact JSON {\"draft\":...,\"argument\":...} as JSON.stringify writes it; argument null when absent." },
                       "file": { "type": "string", "description": "The finding's file, when it came from findingPaths." }
                     },
                     "required": ["id", "sha256"]

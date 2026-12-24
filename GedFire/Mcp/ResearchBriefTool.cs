@@ -25,12 +25,8 @@ public sealed class ResearchBriefTool
         ["new-parent", "new-spouse", "new-child", "enrich-person", "enrich-birth", "enrich-death", "enrich-marriage"];
 
     public const string Description =
-        "The packet to start research on one person, in one call: the full record (as get_record returns it); parents, " +
-        "siblings, spouses with marriage date and place, and children as one-line summaries; gaps and suppressedCards exactly " +
-        "as select_targets deals them for this person; up to three possible duplicates with a total count; plausibility " +
-        "findings on the person, their parents' family and their own families; and the note texts of the person and those " +
-        "families. Options add a card-type emphasis section, household pricing with totals, select_targets' study scope or " +
-        "QUAY floor, and an ancestor or descendant walk by generation. Reads the document only.";
+        "The starting packet for research on one person: full record, close family, gaps as research cards, possible " +
+        "duplicates, plausibility problems and family notes. Writes nothing.";
 
     public const string InputSchemaJson = """
         {
@@ -45,24 +41,24 @@ public sealed class ResearchBriefTool
             "cardType": {
               "type": "string",
               "enum": ["new-parent", "new-spouse", "new-child", "enrich-person", "enrich-birth", "enrich-death", "enrich-marriage"],
-              "description": "Card type to emphasize (case and spacing ignored). new-spouse lists the children whose other parent is unrecorded; enrich-birth and enrich-death list the dated facts that bound that vital; enrich-person lists both. Other types return an empty emphasis."
+              "description": "Card type to emphasize: new-spouse, enrich-birth, enrich-death or enrich-person."
             },
             "household": {
               "type": "boolean",
-              "description": "Add household, each person in kin with the cards and suppressedCards select_targets deals that person alone in xrefs mode, and totals: personPoints, householdPoints and relativesWithCards. Default false."
+              "description": "Add each relative's cards and household point totals. Default false."
             },
             "studySurnames": {
               "type": "array",
               "minItems": 1,
               "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
-              "description": "The surnames of a surname study, as select_targets takes them: the person's gaps and every household card are held to the study's scope, and a card outside it is listed in suppressedCards with a reason starting \"out of study scope:\"."
+              "description": "A surname study's surnames; out-of-scope cards are suppressed."
             },
             "scopeXrefs": {
               "type": "array",
               "minItems": 1,
               "maxItems": 5000,
               "items": { "type": "string", "pattern": "^@[^@]+@$", "minLength": 3 },
-              "description": "In place of studySurnames: the people of a study that names them, as select_targets takes them. The person's gaps and every household card of someone not listed are withheld and listed in suppressedCards with a reason starting \"out of study scope:\"."
+              "description": "In place of studySurnames: a study's people by xref; others' cards are suppressed."
             },
             "generations": {
               "type": "object",
@@ -78,13 +74,13 @@ public sealed class ResearchBriefTool
                 }
               },
               "required": ["direction", "count"],
-              "description": "List ancestors or descendants up to count generations, each once at the nearest generation (1 = parents or children) with their spouses' xrefs. These people and their spouses are the scopeXrefs of an ancestor or descendant study."
+              "description": "List ancestors or descendants to this many generations (1 = parents or children)."
             },
             "belowQuay": {
               "type": "integer",
               "minimum": 1,
               "maximum": 3,
-              "description": "As select_targets takes it: also list on the person's and every household Enrich person card each cited birth, death or marriage (an exact burial standing for the death) whose best citation QUAY is below this. Omit it to list no fact for its grade alone."
+              "description": "Also list facts whose best citation QUAY is below this."
             }
           },
           "required": ["xref"]
@@ -138,7 +134,7 @@ public sealed class ResearchBriefTool
                 },
                 "required": ["xref", "name", "cardType", "reason"]
               },
-              "description": "The cards select_targets would withhold for this person, with the same reasons, e.g. a New child card for a family where the wife was past childbearing age at the marriage."
+              "description": "Cards withheld for this person, with reasons."
             },
             "possibleDuplicateOf": {
               "type": "array",

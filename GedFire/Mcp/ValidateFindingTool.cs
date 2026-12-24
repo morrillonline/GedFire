@@ -25,41 +25,9 @@ public sealed class ValidateFindingTool
     public const string Title = "Validate Finding";
 
     public const string Description =
-        "Check findings the way draft_changeset takes them, without drafting: finding files by findingPaths " +
-        "(the finding-file schema: draft, argument, verdict, draftGaps, record, consumed and the caller's meta; any other top-level key, or " +
-        "a draft.id that differs from the file name, is refused; consumed must be an array of {on, changeset, report}, which only apply_changeset writes), or draft entries by findings or inputPath. Per finding " +
-        "it returns valid and errors (by field path), readyToDraft, draftGaps, and bindings: each xref the draft or a " +
-        "record person names, with exists, name and lifespan for a document record or declared for a @New...@ " +
-        "placeholder. Every rule the finding alone decides is checked with or without a document, and even while " +
-        "draftGaps keep it from drafting: field shapes, GEDCOM 7 dates, fact tags, QUAY ceilings, placeholder " +
-        "declarations, sex on a new partner or parent, verbatim excerpts, one grade per quoted text, and that a finding " +
-        "holds no notes (a biography's notes are draft_changeset note entries). A fact's or relation's cites[].finding is resolved against the other findings checked with it and " +
-        "against the file <id>.json beside the citing file; the cited finding may aim at any target, is not drafted, and " +
-        "its excerpt must be in that finding's extract. While draftGaps " +
-        "are open, a new person no relation links yet and a finding with nothing to compile are not errors, only not " +
-        "ready; once the gaps close they are errors. A finding with purpose \"biography\" has something to compile without facts or " +
-        "relations: a biography note entry will cite it, which draft_changeset checks and validate_finding, given no notes, does not. Against the " +
-        "server's document a finding that is ready is also compiled, citing the findings its facts and relations cite, by draft_changeset's own checks, so the " +
-        "errors are the ones draft_changeset gives for the same fault and readyToDraft is true exactly when " +
-        "draft_changeset compiles that file without error; each record person's xref must name a person. A file with no " +
-        "draft or with draftGaps is not ready, and is an error only with requireDraft. Against a document, each finding that is " +
-        "ready also carries warnings: the evidence checks check_plausibility would report on the changeset compiled from that " +
-        "finding alone that need only its own draft and record (GEN511 a birth graded above QUAY 1 from a later record, GEN521 " +
-        "QUAY 0 alone, GEN531-GEN533 a date, place or name no cited text states, GEN571-GEN573 a derived date), with the same " +
-        "codes, severities and commentary clearance, the findings it cites supplied (with findings or inputPath, only the other " +
-        "entries, which carry no record). A finding not ready gets none. Warnings never make a finding invalid. Writes nothing, " +
-        "unless given write: {folder, site, recordKey, finding}, which writes one new finding file. finding is a finding file " +
-        "without draft.id; its id is \"F-\" and the first 12 hex digits of sha1(site + \"|\" + recordKey), and it is checked as " +
-        "findingPaths would check <folder>/<id>.json, then written there only when valid (open draftGaps do not stop it). " +
-        "An existing file of that id refuses the call, and a finding that carries consumed is refused: only apply_changeset writes it. meta is written exactly as given. The result gives the finding's id " +
-        "and the path written. A dead end (draft.purpose \"dead-end\") records a search that found nothing: its draft holds " +
-        "exactly id, purpose, target (xref, card), source (name, class, information, locator, accessed), extract (the results " +
-        "page's own words) and search {query, filters, hits, coverage {place, from, to}, spellings}; facts, relations, people, " +
-        "existingPeople and notes are refused, even empty, as are verdict, argument, draftGaps and record beside it. A valid dead " +
-        "end is valid but never readyToDraft. Its write takes no recordKey: the key is \"dead-end|\" + source.name + \"|\" + query " +
-        "+ \"|\" + the filters sorted and joined by \";\", each part trimmed, its runs of spaces made one and lower-cased, so the " +
-        "same search written again is refused. Any other finding may carry search, the search that found its record, in the same " +
-        "shape with hits at least 1; it is checked as on a dead end and does not change the finding's id.";
+        "Check findings as draft_changeset would, without drafting: errors, readiness, gaps, xref bindings and " +
+        "evidence warnings for each. Take finding files or inline entries. Writes nothing, except one new finding " +
+        "file when write is given.";
 
     public static readonly string InputSchemaJson = SchemaComposer.Compose("""
         {
@@ -79,7 +47,7 @@ public sealed class ValidateFindingTool
               "properties": {
                 "folder": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "An existing folder to write <id>.json into." },
                 "site": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The site the record was found on." },
-                "recordKey": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The record's key on that site. draft.id is \"F-\" and the first 12 hex digits of sha1(site + \"|\" + recordKey). Required, except for a dead end (draft.purpose \"dead-end\"), whose key GedFire computes from its search and which refuses one." },
+                "recordKey": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The record's key on the site; with site it gives the finding its id. Required, except for a dead end." },
                 "finding": { "type": "object", "description": "A finding file (describe_schemas finding-file) without draft.id; its meta is written exactly as given." }
               },
               "required": ["folder", "site", "finding"]
@@ -144,7 +112,7 @@ public sealed class ValidateFindingTool
                   "path": { "type": "string", "description": "The finding file write created; absent when nothing was written." },
                   "warnings": {
                     "type": "array",
-                    "description": "Evidence checks check_plausibility runs that this finding's own draft and record decide (GEN511, GEN521, GEN531-GEN533, GEN571-GEN573), run on the finding alone: only with a document and only when readyToDraft; otherwise empty. Never make the finding invalid.",
+                    "description": "Evidence warnings for a ready finding, when a document is loaded; they never make it invalid.",
                     "items": {
                       "type": "object",
                       "additionalProperties": false,

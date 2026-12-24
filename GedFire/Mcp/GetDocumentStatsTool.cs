@@ -18,10 +18,7 @@ public sealed class GetDocumentStatsTool
     public const string Title = "Get Document Statistics";
 
     public const string Description =
-        "Report basic size and format facts about this server's bound GEDCOM document: how many people and " +
-        "families it contains, its declared GEDCOM version, and the running gedfire version. Call this for a " +
-        "quick orientation before other work, or when the user asks how large their file is, what format it's " +
-        "in, or which gedfire version is running. Takes no arguments — there is only one bound document.";
+        "Return the GEDCOM's counts of people and families, its GEDCOM version and the running gedfire version.";
 
     public const string InputSchemaJson = """
         {

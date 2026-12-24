@@ -15,13 +15,13 @@ public static class FindPersonSchemas
               "type": "string",
               "minLength": 1,
               "pattern": "\\S",
-              "description": "The name as the user said it: a full name, given name, shortened prefix such as Fred for Frederick, a documented nickname such as Bill for William, or a close spelling. Pass it unchanged; the tool normalizes it. A part written Unknown (Mary Unknown, Unknown Pike) is a wildcard: it matches any value and adds no score, and people recorded with an Unknown part rank below exact name matches."
+              "description": "Name as the user said it; nicknames, prefixes and near spellings match. Unknown is a wildcard."
             },
             "hints": {
               "type": "object",
               "additionalProperties": false,
               "minProperties": 1,
-              "description": "Structured facts the user mentioned, used only to rank and narrow people already recalled by query. Omit unknown facts and omit hints entirely when none are known. Empty objects, blank strings, legacy flat properties, and unknown properties are invalid. Missing candidate data is not penalized.",
+              "description": "Known facts that rank and narrow the candidates. Omit unknowns.",
               "properties": {
                 "sex": {
                   "type": "string",
@@ -142,12 +142,12 @@ public static class FindPersonSchemas
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
           "additionalProperties": false,
-          "description": "One stable response shape for every lookup. matchType carries the confidence decision; candidates carries the requested scored recall set; scores are matcher evidence scores from 0 to 100, not probabilities.",
+          "description": "The match decision and scored candidates; scores are 0 to 100, not probabilities.",
           "properties": {
             "matchType": {
               "type": "string",
               "enum": ["none", "single", "candidates"],
-              "description": "The matcher's confidence classification: none means no name-recalled person; single requires a matchScore of at least 90, even for a lone candidate, and a lead of at least 10 points when alternatives exist; otherwise the recalled people remain candidates."
+              "description": "single: score at least 90 and 10 ahead of the next. none: nobody recalled. Otherwise candidates."
             },
             "confidentMatchXref": {
               "type": ["string", "null"],

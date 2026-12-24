@@ -16,7 +16,7 @@ public static class FindingSchemas
         {
           "type": "object",
           "additionalProperties": false,
-          "description": "The identity argument correlation wrote for this finding: why this person and not a same-named rival. Carried unchanged into the changeset's findings table for draft_package to present; never applied. GedFire checks these rules and not the reasoning: (1) anchors lists at least one anchor; (2) identity is a non-empty survey; (3) each exclusion names its rival by xref and carries a contradiction or a fact, and against a document the xref is a person whose tree holds exactly the contradiction's tree value; (4) when every anchor is an object of class A4 (name, place and date alone), the draft adds no relation, no new person and no fact on a family; (5) difficulty is low, medium or high.",
+          "description": "Why this person and not a same-named rival; shown to the reviewer, never applied. Needs an anchor and a survey; each exclusion names a rival and a contradiction or fact; A4 anchors alone support no new relation, person or family fact.",
           "properties": {
             "anchors": {
               "type": "array",
@@ -29,7 +29,7 @@ public static class FindingSchemas
                     "type": "object",
                     "additionalProperties": false,
                     "properties": {
-                      "class": { "type": "string", "enum": ["A1", "A2", "A3", "A4"], "description": "A1 a stated relationship to a matched person; A2 the household maps onto a known family; A3 a spouse's name matches, with one party known; A4 name, place and compatible date only." },
+                      "class": { "type": "string", "enum": ["A1", "A2", "A3", "A4"], "description": "A1 stated relationship to a matched person; A2 household maps onto a known family; A3 spouse's name matches; A4 name, place and date only." },
                       "text": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$", "description": "The anchor, one line." },
                       "finding": { "type": "string", "description": "The finding whose record states the anchor, when it is not this finding." }
                     },
@@ -80,11 +80,11 @@ public static class FindingSchemas
           "additionalProperties": false,
           "properties": {
             "id": { "type": "string", "description": "The finding's identifier, echoed in decisions." },
-            "purpose": { "type": "string", "enum": ["biography", "dead-end"], "description": "How the finding will be used. biography: its record is cited by a biography note entry (draft_changeset notes or notesPath), not only drafted as facts, so it is valid with no facts or relations; it may still carry them. draft_changeset refuses it when no note entry of the draft cites it. dead-end: a search that found nothing, kept for the reviewer: it holds search and no facts, relations, people, existingPeople or argument, is never drafted, cited, correlated or scored, and draft_package lists it under deadEndPaths." },
+            "purpose": { "type": "string", "enum": ["biography", "dead-end"], "description": "biography: cited by a biography note, so facts are optional. dead-end: a search that found nothing; holds search and no claims." },
             "search": {
               "type": "object",
               "additionalProperties": false,
-              "description": "The search as it was run: on a dead end, the search that found nothing (required); on any other finding, the search that found its record (optional, hits at least 1). Carried unchanged into the changeset's findings table and shown by draft_package beside the finding's source; no GEDCOM line comes from it, and it does not change the finding's id.",
+              "description": "The search that found the record, or on a dead end found nothing (required there). Shown to the reviewer only.",
               "properties": {
                 "query": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The search as typed; for a record found by reading a film or a register page by page, the part examined, e.g. \"film 007712345, images 40-71, read page by page\"." },
                 "filters": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" }, "description": "Each filter as set, e.g. \"place:Larkspur, Fictional County\"; empty when none was." },
@@ -103,17 +103,17 @@ public static class FindingSchemas
               },
               "required": ["query", "filters", "hits", "coverage", "spellings"]
             },
-            "extract": { "type": "string", "description": "The verbatim extract of the record: the reviewer's evidence, kept in the changeset's findings table and read by check_plausibility. A drafted citation quotes none of it; it gives the source, page, grade and commentary." },
+            "extract": { "type": "string", "description": "The record's words, verbatim: the reviewer's evidence. Not copied into citations." },
             "source": {
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "ref": { "type": "string", "pattern": "^@[^@]+@$", "description": "An existing source record's xref, cited instead of the source the name and author would find; use it when the document holds several sources with this title and author. name (and author, when given) must agree with the record's." },
-                "name": { "type": "string", "description": "The collection, e.g. \"Find a Grave\"; one source record is made per name and author." },
+                "ref": { "type": "string", "pattern": "^@[^@]+@$", "description": "Xref of the existing source to cite, when several share a title and author." },
+                "name": { "type": "string", "description": "The collection, e.g. \"Find a Grave\"; an existing source of that title and author is reused." },
                 "author": { "type": "string" },
                 "publication": { "type": "string", "minLength": 1, "description": "Place, publisher and year, written on a new source record only when every finding of the collection that gives them agrees. Keep them out of the locator." },
                 "url": { "type": "string", "description": "Written on the source record only when every finding of the collection gives the same one." },
-                "locator": { "type": "string", "minLength": 1, "description": "Copied verbatim into each citation's page; with replacesPage, the corrected page that replaces the held one. Omit it only to add to a held citation of this source that has no page: every fact then has citeOnly, and the fact it selects must already cite the source without a page." },
+                "locator": { "type": "string", "minLength": 1, "description": "Copied into each citation's page. Omit only to add to a held page-less citation with citeOnly." },
                 "accessed": { "type": "string" },
                 "class": { "type": "string", "enum": ["original", "image copy", "derivative", "authored", "user-contributed"] },
                 "information": { "type": "string", "enum": ["primary", "secondary", "undetermined"] }
@@ -139,15 +139,15 @@ public static class FindingSchemas
                 "additionalProperties": false,
                 "properties": {
                   "record": { "type": "string", "pattern": "^@[^@]+@$", "description": "The person or family the fact belongs to." },
-                  "fact": { "type": "string", "description": "The GEDCOM tag, e.g. BIRT, DEAT, BURI, MARR; describe_changeset_ops lists every tag createOrUpdateVital takes from a draft. A family event (MARR, DIV, ENGA, …) goes on the couple's family, never a person; on a person it may only be withdrawn." },
-                  "date": { "type": "string", "description": "A GEDCOM 7 date, e.g. \"1 JUN 1840\", \"ABT 1840\", \"BET 1840 AND 1845\" or \"FROM 1840 TO 1845\"; case is ignored." },
+                  "fact": { "type": "string", "description": "GEDCOM tag, e.g. BIRT, DEAT, MARR (see describe_changeset_ops). Family events go on the family." },
+                  "date": { "type": "string", "description": "A GEDCOM 7 date, e.g. \"1 JUN 1840\", \"ABT 1840\", \"BET 1840 AND 1845\" or \"FROM 1840 TO 1845\"; case is ignored. A repeatable tag is matched by date; a new date adds an instance." },
                   "place": { "type": "string" },
-                  "value": { "type": "string", "description": "The fact's text payload: a NAME change (\"Ralph /Morrill/\"), or an attribute's description such as OCCU \"husbandman\". NAME and SEX take no date or place; an attribute may also take them. An OCCU date names no day: a year, ABT, BEF, AFT or a range. An event such as MARR takes only \"Y\", and then no date or place: the record says it happened and nothing more (written as 1 MARR Y; a date or place the tree holds is cited instead)." },
+                  "value": { "type": "string", "description": "Text payload, e.g. a NAME \"Ralph /Morrill/\" or OCCU \"husbandman\". NAME and SEX take no date or place. An OCCU date names no day. An event takes only \"Y\" (it happened), with no date or place." },
                   "allowSurnameChange": { "type": "boolean", "description": "Explicit permission for this NAME value to change the existing person's surname; default false. Only applies to NAME assertions with a value." },
                   "quay": { "type": "integer", "minimum": 0, "maximum": 3 },
                   "class": { "type": "string", "enum": ["original", "image copy", "derivative", "authored", "user-contributed"], "description": "Overrides the source's class for this fact." },
                   "information": { "type": "string", "enum": ["primary", "secondary", "undetermined"], "description": "Overrides the source's information class for this fact." },
-                  "excerpt": { "type": "string", "description": "The words of extract that support this fact, quoted word for word from it. One quoted text carries one grade, so a differently graded fact needs its own excerpt. It is not copied into the tree." },
+                  "excerpt": { "type": "string", "description": "Words of extract supporting this fact, verbatim. Each grade needs its own excerpt." },
                   "substructures": {
                     "type": "array",
                     "description": "Extra lines under the fact, e.g. [{\"tag\": \"TYPE\", \"value\": \"Pension Application\"}] on an EVEN. A fact with substructures is added, never matched by date.",
@@ -158,14 +158,14 @@ public static class FindingSchemas
                       "required": ["tag", "value"]
                     }
                   },
-                  "replacedCitations": { "type": "string", "enum": ["keep", "drop"], "description": "What becomes of the citations on a fact whose value this replaces. Default keep for a value that refines the old one; drop for a contradicted value replaced by evidence or replaceHeld, and for NAME, which refuses keep. A corrected value and its citations leave the record." },
+                  "replacedCitations": { "type": "string", "enum": ["keep", "drop"], "description": "Citations of a replaced value: keep when the new one refines it, drop when it contradicts. NAME refuses keep." },
                   "citeOnly": { "type": "boolean", "description": "Only add this finding's citation to a fact the record already holds. date and place then select the instance when the record has several." },
-                  "replacesPage": { "type": "string", "minLength": 1, "description": "With citeOnly: the exact page of a held citation of this finding's source on the fact, which source.locator corrects (the page is rewritten; its grade, any quoted text and commentary stay unless this finding gives its own grade or commentary). Needs source.locator, which must differ from it; an error when the fact holds no such page. Not with commentaryOnly or withdraw." },
-                  "replaceHeld": { "type": "string", "minLength": 1, "description": "The reason to write this value over the one the record holds, even a more specific or better-cited one (a single-valued fact). A contradicted value's citations are removed unless replacedCitations says otherwise." },
-                  "withdraw": { "type": "string", "minLength": 1, "description": "The reason to delete the fact the record holds, with nothing in its place; date, place and value select the instance. Its citations are removed with it. The reason and this finding's evidence travel in the changeset's findings table for the reviewer; nothing about the removed value is written into a note." },
+                  "replacesPage": { "type": "string", "minLength": 1, "description": "With citeOnly: the page of a held citation that source.locator corrects." },
+                  "replaceHeld": { "type": "string", "minLength": 1, "description": "Reason to overwrite the held value. Without it, a contradicting value graded as high or higher is kept and reported open." },
+                  "withdraw": { "type": "string", "minLength": 1, "description": "Reason to delete the held fact and its citations; date, place and value select it." },
                   "cites": {
                     "type": "array",
-                    "description": "Other findings whose records also support this fact, whatever their target or status: another finding drafted with this one, or one staged as <id>.json beside this file. The fact keeps its own finding's citation at quay and gains one citation per entry, carrying the cited finding's source and locator; nothing else is drafted from the cited finding. Not with withdraw.",
+                    "description": "Other findings that also support this fact (in this draft, or <id>.json beside this file); each adds a citation.",
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -178,8 +178,8 @@ public static class FindingSchemas
                       "required": ["finding", "quay"]
                     }
                   },
-                  "commentary": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*$", "description": "A sentence or two of the author's comment on this finding's evidence for the fact, such as why its reading is preferred over another record's, or that a date is derived from an age. Printed after the source in the fact's footnote; discussion of evidence belongs here, never in a note. No record ids. Not with withdraw." },
-                  "commentaryOnly": { "type": "boolean", "description": "Add only commentary to the fact the record holds, as a comment citing no source (SOUR @VOID@); date and place select the instance. Nothing is asserted and this finding's source is not cited, so quay, value, excerpt, cites and the other claim fields do not apply." }
+                  "commentary": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*$", "description": "A sentence or two on the evidence, printed in the fact's footnote. No record ids." },
+                  "commentaryOnly": { "type": "boolean", "description": "Add only commentary, citing no source, to the held fact date and place select." }
                 },
                 "required": ["record", "fact"],
                 "if": { "properties": { "commentaryOnly": { "const": true } }, "required": ["commentaryOnly"] },
@@ -189,12 +189,12 @@ public static class FindingSchemas
             },
             "existingPeople": {
               "type": "array",
-              "description": "Existing people explicitly bound by xref, without creating a person or asserting a relationship. Targets and person references in relations also bind people; a facts[].record alone does not.",
+              "description": "Existing people bound by xref without asserting a relationship.",
               "items": { "type": "string", "pattern": "^@[^@]+@$" }
             },
             "people": {
               "type": "array",
-              "description": "New people this finding adds, each named by a placeholder xref. A person is created by the relation that links them; give their facts under facts with the placeholder as record.",
+              "description": "New people, each with a placeholder; a relation must link each one.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -208,7 +208,7 @@ public static class FindingSchemas
             },
             "relations": {
               "type": "array",
-              "description": "Links this finding establishes or, with the unlink kinds, removes, in the changeset dialect's terms. Each added link is cited on its family with the finding's source at its own quay, and with each finding it cites; a child relation with from moves an existing child between families. Family xrefs for new families are placeholders such as @NewF1@; facts about the family (MARR) use that xref as record.",
+              "description": "Links to add or remove. Added links are cited on the family; new families use placeholders such as @NewF1@.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -219,16 +219,16 @@ public static class FindingSchemas
                   "child": { "type": "string", "description": "child and unlink-child: the child, existing or declared in people (an existing person for unlink-child, or for a child with from)." },
                   "parent": { "type": "string", "description": "parent: the parent, existing or declared in people." },
                   "role": { "type": "string", "enum": ["father", "mother"], "description": "parent and unlink-parent: which parent." },
-                  "family": { "type": "string", "description": "The family: required for spouse, child and unlink-child (the family the child leaves), optional for parent and unlink-parent. A placeholder creates it, except for the removals." },
+                  "family": { "type": "string", "description": "The family: required for spouse, child and unlink-child; optional for parent kinds. A placeholder creates one." },
                   "from": { "type": "string", "description": "child: an existing family the child is moved out of, so the child ends up in family only. The child must be listed in it." },
                   "husb": { "type": "string", "description": "child: father, used only when this relation creates the family." },
                   "wife": { "type": "string", "description": "child: mother, used only when this relation creates the family." },
-                  "notDuplicateOf": { "type": "array", "items": { "type": "string" }, "description": "spouse, child and parent: existing people already confirmed not to be the new person. A draft is refused when the person it attaches to already has a parent in the same role, or a spouse or child whose name agrees (the same surname and a given name in common, after abbreviations such as Wm are expanded); listing that relative here lets it through, for example to replace a parent knowingly." },
-                  "excerpt": { "type": "string", "description": "The words of extract that support this relation, quoted word for word from it. One quoted text carries one grade, so a differently graded claim needs its own excerpt. It is not copied into the tree." },
+                  "notDuplicateOf": { "type": "array", "items": { "type": "string" }, "description": "Held relatives confirmed not to be the new person, to get past the duplicate refusal." },
+                  "excerpt": { "type": "string", "description": "Words of extract supporting this relation, verbatim. Each grade needs its own excerpt." },
                   "quay": { "type": "integer", "minimum": 0, "maximum": 3, "description": "Required except for unlink-child, unlink-parent and commentaryOnly." },
                   "cites": {
                     "type": "array",
-                    "description": "spouse, child and parent: other findings whose records also support this link, whatever their target or status: another finding drafted with this one, or one staged as <id>.json beside this file. The link keeps its own finding's citation at quay and its family gains one citation per entry, carrying the cited finding's source and locator; nothing else is drafted from the cited finding.",
+                    "description": "Other findings that also support this link; each adds a citation on the family.",
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -241,9 +241,9 @@ public static class FindingSchemas
                       "required": ["finding", "quay"]
                     }
                   },
-                  "commentary": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*$", "description": "spouse, child and parent: a sentence or two of the author's comment on this finding's evidence for the link, such as an index misreading a name the image shows, written on the family citation and printed after the source in its footnote. Commentary that several findings of one item give the same source and page on one family is joined. No record ids." },
-                  "commentaryOnly": { "type": "boolean", "description": "spouse, child and parent: add only commentary to the family of a link the tree already holds, as a comment citing no source (SOUR @VOID@). Nothing is asserted and this finding's source is not cited, so quay, excerpt, cites, notDuplicateOf, from, husb, wife and replacesPage do not apply. Refused when the tree does not hold the link." },
-                  "replacesPage": { "type": "string", "minLength": 1, "description": "spouse, child and parent: the exact page of a held citation of this finding's source on the family, which source.locator corrects (the page is rewritten; its grade, any quoted text and commentary stay unless this finding gives its own grade or commentary). Needs source.locator, which must differ from it; an error when the family holds no such page. Not with commentaryOnly, unlink-child or unlink-parent." }
+                  "commentary": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*$", "description": "A sentence or two on the evidence, printed in the family's footnote. No record ids." },
+                  "commentaryOnly": { "type": "boolean", "description": "Add only commentary, citing no source, to a link the tree already holds." },
+                  "replacesPage": { "type": "string", "minLength": 1, "description": "The page of a held family citation that source.locator corrects." }
                 },
                 "required": ["kind"],
                 "if": { "properties": { "commentaryOnly": { "const": true } }, "required": ["commentaryOnly"] },
@@ -271,14 +271,14 @@ public static class FindingSchemas
         {
           "type": "object",
           "additionalProperties": false,
-          "description": "One note of a person's biography, in the order written: the author's text, exactly as it is to stand, citing the findings that support it; or the withdrawal of a note the record holds. A note is usually one paragraph; a blank line in text starts another paragraph of the same note, and the note's footnotes print after its last paragraph. A held note is named by the start of its text (replace, after, match): enough of it to name exactly one note on the record, compared with runs of spaces and line breaks as one space.",
+          "description": "A note in the author's exact words with the findings that support it, or a withdrawal. A held note is named by enough of its start to be unique.",
           "properties": {
             "record": { "type": "string", "pattern": "^@[^@]+@$", "description": "The person the note is on; for a withdrawal, the person or family holding the note." },
             "text": { "type": "string", "minLength": 1, "description": "The note's full text, as the author wrote it; never joined with another note. Refer to people and sources by name, not record id." },
             "cites": {
               "type": "array",
               "minItems": 1,
-              "description": "The findings that support this note, each cited at its own grade: a finding of the draft, or one staged as <id>.json beside a finding file or the notes file. A cited finding lends only its source and locator; it is not drafted because it is cited.",
+              "description": "Supporting findings (in this draft, or <id>.json beside a finding or notes file), each cited at its own grade.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -287,15 +287,15 @@ public static class FindingSchemas
                   "quay": { "type": "integer", "minimum": 0, "maximum": 3 },
                   "excerpt": { "type": "string", "description": "The words of the cited finding's extract that support this note, quoted word for word from it. It is not copied into the tree." },
                   "commentary": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*$", "description": "A sentence or two on what this cited record shows, printed after its source in the note's footnote. No record ids." },
-                  "replacesPage": { "type": "string", "minLength": 1, "description": "The exact page of a held citation of the cited finding's source on this note, which that finding's source.locator corrects (the page is rewritten; its quoted text and commentary stay unless this cite gives its own commentary). text must be the held note's full text; not with replace. Needs the finding's source.locator, which must differ from it; an error when the note holds no such page." }
+                  "replacesPage": { "type": "string", "minLength": 1, "description": "The page of a held citation on this note that the finding's locator corrects; text must be the whole held note." }
                 },
                 "required": ["finding", "quay"]
               }
             },
-            "replace": { "type": "string", "minLength": 1, "description": "The start of a held note this one rewrites. The note keeps its place; its citations are dropped, and a source left cited nowhere is deleted; text and cites are given in full, as for a new note." },
-            "after": { "type": "string", "minLength": 1, "description": "The start of the note this one then stands directly after: a held note, or one an earlier entry writes. Entries after the same note stand in the order given. Without it a new note goes after the person's other notes." },
-            "withdraw": { "type": "string", "minLength": 1, "description": "The reason to delete the held note match names, with its citations and nothing in its place; a source left cited nowhere is deleted. Takes match and no text, cites, replace or after." },
-            "match": { "type": "string", "minLength": 1, "description": "With withdraw: the start of the paragraph to delete, wherever the biography area prints it from: a held note, a shared note the record points to, a note under the person's name, or citation text on the name that prints as a paragraph." }
+            "replace": { "type": "string", "minLength": 1, "description": "Start of the held note this one rewrites in place; give its full text and cites." },
+            "after": { "type": "string", "minLength": 1, "description": "Start of the note this one follows." },
+            "withdraw": { "type": "string", "minLength": 1, "description": "Reason to delete the note match names, with its citations." },
+            "match": { "type": "string", "minLength": 1, "description": "With withdraw: start of the paragraph to delete." }
           },
           "required": ["record"],
           "if": { "required": ["withdraw"] },
@@ -309,14 +309,14 @@ public static class FindingSchemas
         {
           "type": "object",
           "additionalProperties": false,
-          "description": "One media object, drafted as a createOrUpdateMedia op in an item of its own. On the family page an image whose medium is _PORTRAIT is its person's portrait, small on their card; every other media object prints in the biography section (a landscape image at its full width, a tall one narrower and centered), a person's with their biography and a family's after the couple's.",
+          "description": "One media object. A _PORTRAIT image shows on its person's card; other media print in the biography section.",
           "properties": {
             "xref": { "type": "string", "pattern": "^@[^@]+@$", "description": "An existing media object's xref, or a @New<token>@ placeholder to create one; omit to key a new object by its files." },
             "title": { "type": "string", "minLength": 1, "description": "The object's own title, printed as its caption when no link title overrides it." },
             "files": {
               "type": "array",
               "minItems": 1,
-              "description": "The object's files, in full. Required for a new object; omitted for an existing one, its held files are restated unchanged, and an existing object whose held path lies outside media/ is refused.",
+              "description": "All the object's files; required for a new one.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -364,13 +364,13 @@ public static class FindingSchemas
               "sex": { "type": "string", "enum": ["M", "F"] },
               "birthYear": { "type": "integer", "minimum": 1, "maximum": 9999 },
               "age": { "type": "integer", "minimum": 0, "maximum": 120, "description": "Age as the record states it; needs event.date with a year, which gives birthYear = event year minus age. Give birthYear or age, not both, and age or minAge, not both." },
-              "minAge": { "type": "integer", "minimum": 1, "maximum": 120, "description": "The youngest this person can be at the event, as the record shows: e.g. 21 for a grantor, 14 for a witness. The caller states it; a candidate too young on every reading of the dates gets a minAge contradiction." },
+              "minAge": { "type": "integer", "minimum": 1, "maximum": 120, "description": "Youngest the person can be at the event, e.g. 21 for a grantor." },
               "birthPlace": { "type": "string", "minLength": 1 },
-              "deathYear": { "type": "integer", "minimum": 1, "maximum": 9999, "description": "The death year the record states, e.g. on a death record or obituary. Marks the person deceased: a candidate's death more than 2 years from it is a recordDeathYear contradiction." },
-              "deceased": { "type": "boolean", "description": "True when the record shows this person dead at the event's date, as an inventory, administration, gravestone or obituary does. A candidate who died before the event then fits, and one shown alive more than a year after the death is an aliveAfter contradiction." },
+              "deathYear": { "type": "integer", "minimum": 1, "maximum": 9999, "description": "Death year the record states; marks the person deceased." },
+              "deceased": { "type": "boolean", "description": "True when the record shows this person already dead at its date." },
               "maidenName": { "type": "string", "minLength": 1, "description": "The maiden name the record states. Kept with the record; not yet scored." },
               "xref": { "type": "string", "pattern": "^@[^@]+@$", "description": "The tree person this record person is already bound to. match_record reports them as single on this xref and uses the binding to score the record's other people." },
-              "placeholder": { "type": "string", "pattern": "^@New[A-Za-z0-9_]+@$", "description": "The finding's new person (a draft.people placeholder) who stands for this record person. Never scored; draft_correlation binds through it, and correlate_finding replaces it with the tree xref the placeholder is bound to." }
+              "placeholder": { "type": "string", "pattern": "^@New[A-Za-z0-9_]+@$", "description": "The finding's placeholder for this person, for draft_correlation and correlate_finding to bind." }
             },
             "required": ["name"]
           },
@@ -392,7 +392,7 @@ public static class FindingSchemas
             },
             "required": ["type", "from", "to"]
           },
-          "description": "Relationships the record itself states, by index into persons: for child-of, from is the child of to; for parent-of, from is a parent of to; spouse-of and sibling-of are symmetric."
+          "description": "Stated relationships by index; child-of: from is the child of to; parent-of: from is the parent."
         }
         """;
 
