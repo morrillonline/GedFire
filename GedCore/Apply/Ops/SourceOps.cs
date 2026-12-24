@@ -19,6 +19,8 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
     public string? Abbr { get; init; }
     public string? Url { get; init; }
     public string? Accessed { get; init; }
+    /// <summary>Update a shared record in place, for every citation of it.</summary>
+    public bool AllCitations { get; init; }
 
     internal static CreateOrUpdateSourceOp Read(JsonElement el) => new()
     {
@@ -29,6 +31,7 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
         Abbr = JsonRead.Str(el, "abbr"),
         Url = JsonRead.Str(el, "url"),
         Accessed = JsonRead.Str(el, "accessed"),
+        AllCitations = JsonRead.Bool(el, "allCitations"),
     };
 
     internal override void Validate(ResolutionContext ctx, List<string> errors)
@@ -38,6 +41,9 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
         ProseXrefGuard.Check($"{Kind} {Xref}", "publ", Publ, errors);
         ProseXrefGuard.Check($"{Kind} {Xref}", "abbr", Abbr, errors);
         if (OpChecks.RejectVoid(Kind, Xref, errors)) return;
+        // What names the cited work changes only on a copy, for the fact that needs it.
+        if (AllCitations && (Title ?? Url ?? Accessed) is not null)
+            errors.Add($"{Kind} {Xref}: allCitations sets only auth, publ and abbr; put title, url and accessed in an op without it");
         if (Placeholder.RejectRealRecordCollision(ctx, Xref) is string collision)
         { errors.Add($"{Kind} {Xref}: {collision}"); return; }
         var existing = ctx.Existing(Xref);
@@ -73,7 +79,7 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
     {
         string xref = state.Resolve(Xref);
         var existing = state.Doc.ByXref.GetValueOrDefault(xref);
-        if (existing is not null && state.ItemSourceRedirects.TryGetValue(xref, out var stand))
+        if (existing is not null && !AllCitations && state.ItemSourceRedirects.TryGetValue(xref, out var stand))
         {
             log.Add($"{Kind} {xref}: shared source, update applied to {stand} for this item");
             return;
@@ -102,6 +108,8 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
 
         var changes = new List<string>();
         ApplyFields(existing, changes);
+        if (AllCitations && changes.Count > 0)
+            changes.Add($"for all {SharedSourceCopier.CitingStructures(state.Doc, xref)} citing structures");
 
         if (changes.Count > 0) { state.Mutated(); state.Touch(existing); }
         log.Add(changes.Count > 0

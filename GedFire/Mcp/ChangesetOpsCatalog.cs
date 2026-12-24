@@ -120,12 +120,10 @@ public static class ChangesetOpsCatalog
             "spouse, child or parent op. An existing person, as in this example, is a no-op.",
             """{ "op": "createOrUpdatePerson", "person": "@I1@" }"""),
         new("createOrUpdateSource", "createOrUpdate", "Source",
-            "Create or update a SOUR record. Creating one requires a new \"@New<token>@\" placeholder xref and \"title\"; if " +
-            "the file already has a source with the same title, author and publ, that source is used and " +
-            "nothing is created or changed. Updating an existing xref only touches the fields supplied — unless more than " +
-            "one fact cites the source: then the update is applied to a copy (or to an existing source that is exactly the " +
-            "updated one) and only the facts this item cites it on point to it; the original and every other citation of " +
-            "it are untouched. An item that updates such a shared source must also cite it on the fact that needs the change.",
+            "Create or update a SOUR record. Creating one needs a new \"@New<token>@\" xref and \"title\"; a source with the " +
+            "same title, author and publ is reused. An update touches only the fields supplied. On a source several structures " +
+            "cite, it goes to a copy cited by the facts this item cites it on, which must be at least one; allCitations instead " +
+            "writes auth, publ or abbr on the source itself.",
             """
             { "op": "createOrUpdateSource", "xref": "@NewSource1@",
               "title": "Death certificate, Mercy (Whitfield) Ash, 1870",
