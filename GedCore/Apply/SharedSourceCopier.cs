@@ -6,7 +6,7 @@ namespace GedCore.Apply;
 /// the update is applied to a copy (or to an existing source that is exactly
 /// the updated one) and the item's own citations of the original are pointed
 /// at that instead. The original and every other citation of it stay as they
-/// were. An unshared source is updated in place, as before.
+/// were. An unshared source, and an update marked allCitations, is written in place.
 /// </summary>
 internal static class SharedSourceCopier
 {
@@ -34,7 +34,7 @@ internal static class SharedSourceCopier
     /// </summary>
     public static void ValidateItem(GedDocument doc, ChangeItem item, List<string> errors)
     {
-        foreach (var op in item.Ops.OfType<CreateOrUpdateSourceOp>())
+        foreach (var op in CopyingUpdates(item))
         {
             if (!TryExisting(doc, op.Xref, out var source) || !op.UpdatesAnything) continue;
             int citers = CitingStructures(doc, op.Xref);
@@ -42,7 +42,7 @@ internal static class SharedSourceCopier
             if (item.Ops.Any(o => o.CitedSources.Contains(op.Xref))) continue;
             errors.Add($"{op.Kind} {op.Xref}: cited by {citers} structures, so updating it would change what every " +
                        $"one of them says; cite {op.Xref} in this item on the fact that needs the change and the " +
-                       "update is applied to a copy used only there");
+                       "update is applied to a copy used only there, or set allCitations to change auth, publ or abbr for all of them");
         }
     }
 
@@ -53,7 +53,7 @@ internal static class SharedSourceCopier
     /// </summary>
     public static void PrepareItem(ApplyState state, ChangeItem item, List<string> log)
     {
-        foreach (var op in item.Ops.OfType<CreateOrUpdateSourceOp>())
+        foreach (var op in CopyingUpdates(item))
         {
             if (!TryExisting(state.Doc, op.Xref, out var source) || !op.UpdatesAnything) continue;
             if (state.ItemSourceRedirects.ContainsKey(op.Xref)) continue;
@@ -80,6 +80,9 @@ internal static class SharedSourceCopier
                     $"{item.Number} ({string.Join("; ", changes)})");
         }
     }
+
+    static IEnumerable<CreateOrUpdateSourceOp> CopyingUpdates(ChangeItem item) =>
+        item.Ops.OfType<CreateOrUpdateSourceOp>().Where(op => !op.AllCitations);
 
     static bool TryExisting(GedDocument doc, string xref, out GedRecord source)
     {

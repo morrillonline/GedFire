@@ -38,6 +38,35 @@ public class SharedSourceCopyTests : ApplyTestBase
 
     GedRecord Birth(string xref) => ReadDoc().ByXref[xref].ChildrenByTag("BIRT").Single();
 
+    static string SetForAll(string field) =>
+        $$"""{ "op": "createOrUpdateSource", "xref": "@S00002@", "{{field}}": "Census, 1850", "allCitations": true }""";
+
+    [Theory]
+    [InlineData("abbr", "ABBR")]
+    [InlineData("publ", "PUBL")]
+    [InlineData("auth", "AUTH")]
+    public void AnUpdateForAllCitations_WritesTheSharedRecordInPlace(string field, string tag)
+    {
+        WriteFile(Lines());
+
+        var result = RunExpectSuccess(Item(SetForAll(field)));
+
+        Assert.Empty(result.CopiedSources);
+        Assert.False(result.Deltas.ContainsKey("SOUR"));
+        Assert.Equal("Census, 1850", ReadDoc().ByXref["@S00002@"].FirstChild(tag)!.Value);
+        Assert.Contains(result.Log, line => line.Contains("for all 3 citing structures"));
+    }
+
+    [Fact]
+    public void AnUpdateForAllCitations_CannotRetitleTheSource()
+    {
+        WriteFile(Lines());
+
+        var result = Run(Item(RetitleCensus.Replace(" }", ", \"allCitations\": true }")));
+
+        Assert.Contains(result.Errors, e => e.Contains("allCitations sets only auth, publ and abbr"));
+    }
+
     [Fact]
     public void UpdatingASharedSource_AppliesToACopyCitedOnlyByTheFactBeingEdited()
     {

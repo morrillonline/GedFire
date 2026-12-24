@@ -35,7 +35,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "4.13";
+    public const string SchemaVersion = "4.14";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -145,7 +145,8 @@ public static class ChangesetDialect
             Str("publ", "Publication facts: place, publisher and year, such as \"Boston: Ames Press, 1890\". On an existing source an empty string removes it."),
             Str("abbr", "The short form later citations print, without a page, such as \"Author, Short Title\". On an existing source an empty string removes it."),
             Str("url", "Online location, folded into the source's composed NOTE. On an existing source an empty string removes it; leaving it out keeps the held one."),
-            Str("accessed", "Access date, folded into the source's composed NOTE. On an existing source an empty string removes it; leaving it out keeps the held one.")),
+            Str("accessed", "Access date, folded into the source's composed NOTE. On an existing source an empty string removes it; leaving it out keeps the held one."),
+            new DialectField("allCitations", DialectType.Boolean, "Write auth, publ or abbr on a source several structures cite, changing all their citations, instead of copying it. Not with title, url or accessed.")),
         OpShape("deleteSource",
             Xref("xref", "The source's xref. Absent is a no-op. Refused while any structure still cites it: delete those citations first, so provenance is never silently lost.", required: true)),
         OpShape("createOrUpdateCitation",
