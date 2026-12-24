@@ -154,7 +154,7 @@ public class SourceWriterTests
 
     [Fact]
     public void AFootnoteFromASourceNoteThatOmitsTheAuthor_NamesTheAuthor_AndSetsTheCommentaryOffItsExtract() =>
-        Assert.Contains("Town Clerk, Town Records, 4, https://example.org. Ezra Vale, miller. The clerk spelled it Vail.", SiteFixtures.FactsPage);
+        Assert.Contains("Town Clerk, Town Records, 4. Ezra Vale, miller. The clerk spelled it Vail.", SiteFixtures.FactsPage);
 
     [Fact]
     public void MarkupInAFootnote_IsShownAsTextInEveryPartOfTheCitation()

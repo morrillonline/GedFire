@@ -3,10 +3,13 @@ using GedCore;
 
 namespace GedFire.Gen;
 
-/// <summary>A citation's parts: the description of its source, the title in it set in italics (a published work's), the location and the link.</summary>
-internal sealed record CitationText(string Head, string? ItalicTitle, string Page, string Url = "")
+/// <summary>
+/// A citation's parts: the description of its source, the title in it set in italics (a published work's), the location,
+/// the item read there and its web address.
+/// </summary>
+internal sealed record CitationText(string Head, string? ItalicTitle, string Page, string Item = "", string Url = "")
 {
-    /// <summary>The reference as far as the link, the parts joined by commas.</summary>
+    /// <summary>The reference as far as the location.</summary>
     public string Lead => Join(Head, Page);
 
     /// <summary>What follows the location, closing the sentence; empty when the citation says nothing.</summary>
@@ -14,13 +17,13 @@ internal sealed record CitationText(string Head, string? ItalicTitle, string Pag
     {
         get
         {
-            string text = Join(Lead, Url);
+            string text = Join(Join(Lead, Item), Url);
             if (text.Length > 0 && !text.EndsWith('.')) text += ".";
             return text[Lead.Length..];
         }
     }
 
-    static string Join(string first, string second) =>
+    public static string Join(string first, string second) =>
         first.Length == 0 ? second : second.Length == 0 ? first : first + ", " + second;
 }
 
@@ -33,9 +36,12 @@ internal static partial class SourceCitationText
     public static CitationText Reference(GedSourceRef sref)
     {
         bool fromFields = sref.Note.Length == 0 || ComposedSourceNote.Restates(sref.Note, sref.Title, sref.Publication);
-        string url = sref.Url.Length > 0 || !fromFields ? sref.Url : SourceNoteUrl.Find(sref.Note) ?? "";
-        return new(fromFields ? FromFields(sref) : FromPreformattedNote(sref), PublishedTitle(sref, sref.Title), BarePage(sref.Page), url);
+        return new(fromFields ? FromFields(sref) : FromPreformattedNote(sref), PublishedTitle(sref, sref.Title),
+            BarePage(sref.Page), Item(sref), sref.Url);
     }
+
+    /// <summary>The title of the item read, without its closing period.</summary>
+    public static string Item(GedSourceRef sref) => sref.UrlTitle.Trim().TrimEnd('.');
 
     /// <summary>The short form of a later citation of the source, or null when the source has no title to shorten.</summary>
     public static CitationText? Short(GedSourceRef sref)

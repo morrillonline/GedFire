@@ -79,6 +79,25 @@ public class SharedSourceCopyTests : ApplyTestBase
         Assert.False(result.Deltas.ContainsKey("SOUR"));
     }
 
+    [Theory]
+    [InlineData("The history of Vale", "The History of Vale", "The History of Vale")]
+    [InlineData("The history of Vale", "The History of Vale: A Record", "The History of Vale: A Record")]
+    [InlineData("The history of Vale: A Record", "The History of Vale: A Record", "The History of Vale: A Record")]
+    public void Retitling_RewritesTheTitleAnImportedNoteQuotes(string held, string title, string expected)
+    {
+        var lines = Lines().ToList();
+        lines.InsertRange(lines.FindIndex(l => l.StartsWith("0 @S00002@")) + 1,
+            [$"1 NOTE Ann Reed, {held} (Vale, 1885), Source Medium: Book"]);
+        lines.RemoveAll(l => l == "1 TITL 1850 Census");
+        lines.Insert(lines.FindIndex(l => l.StartsWith("0 @S00002@")) + 1, $"1 TITL {held}");
+        WriteFile(lines);
+
+        RunExpectSuccess(Item($$"""{ "op": "createOrUpdateSource", "xref": "@S00002@", "title": "{{title}}", "allCitations": true }"""));
+
+        Assert.Equal($"Ann Reed, {expected} (Vale, 1885), Source Medium: Book",
+            ReadDoc().ByXref["@S00002@"].FirstChild("NOTE")!.Value);
+    }
+
     [Fact]
     public void UpdatingASharedSource_AppliesToACopyCitedOnlyByTheFactBeingEdited()
     {
