@@ -215,6 +215,19 @@ public class ChangesetDrafterTests
         Assert.Single(Ops(result), o => o.GetProperty("op").GetString() == "createOrUpdateNote");
     }
 
+    [Fact]
+    public void ANewSource_TakesTheFindingsPublication()
+    {
+        var source = Source("History", "p. 2") with { Publication = "Boston: Ames, 1890" };
+
+        var result = new ChangesetDrafter(new FakeLookup()).Draft([Finding("F-1", source, "x", [Fact("BIRT", "1800", null)])]);
+
+        var op = ChangesetOf(result).GetProperty("newSources")[0].GetProperty("ops")[0];
+        Assert.Equal("Boston: Ames, 1890", op.GetProperty("publ").GetString());
+        Assert.Equal("Boston: Ames, 1890",
+            ChangesetOf(result).GetProperty("findings")[0].GetProperty("source").GetProperty("publication").GetString());
+    }
+
     // ---- refusals ----
 
     [Fact]

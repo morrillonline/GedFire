@@ -78,7 +78,7 @@ public class NoteWriterTests
         string html = ChildPage("2 NOTE Called Polly.\n3 SOUR @S1@\n3 SOUR @S1@\n4 PAGE p. 2");
 
         Assert.Contains("<p class=\"bio-inline\">Called Polly. <sup><a class=\"fn\" id=\"r1\" href=\"#s1\">1</a></sup></p>", html);
-        Assert.Contains("<li id=\"s1\" value=\"1\">Family papers; Family papers", html);
+        Assert.Contains("<li id=\"s1\" value=\"1\">Family papers; 2.", html);
     }
 
     [Fact]

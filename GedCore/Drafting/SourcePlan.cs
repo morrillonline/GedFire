@@ -96,6 +96,7 @@ internal sealed class SourcePlan
     {
         var op = new JsonObject { ["op"] = "createOrUpdateSource", ["xref"] = placeholder, ["title"] = title };
         if (members[0].Source.Author is { } author) op["auth"] = author;
+        AddIfShared(op, "publ", members, s => s.Publication, decisions);
         AddIfShared(op, "url", members, s => s.Url, decisions);
         AddIfShared(op, "accessed", members, s => s.Accessed, decisions);
         return new JsonObject { ["xref"] = placeholder, ["ops"] = new JsonArray(op) };

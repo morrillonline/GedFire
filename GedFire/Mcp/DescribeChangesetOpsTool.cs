@@ -23,7 +23,7 @@ public sealed class DescribeChangesetOpsTool
         "Return the changeset contract that validate_changeset and apply_changeset both consume and draft_changeset " +
         "writes: the envelope (proposal/newSources/items/findings), every structure an op or the " +
         "envelope holds (citation, people entry, marriage, fact match…), and every op in the dialect (createOrUpdate/" +
-        "delete x Vital|Spouse|Child|Parent|Source|Citation|Note|Media, plus mergePerson), each with its required and " +
+        "delete x Vital|Spouse|Child|Parent|Source|Citation|Note|Media, plus mergePerson and mergeFamily), each with its required and " +
         "optional fields and one worked example. Generated from the same table as the published changeset schema " +
         "(describe_schemas, changeset), so the two cannot drift. Call this before composing a changeset from scratch, " +
         "or whenever unsure which fields an op takes -- it is cheaper and more reliable than guessing and reading " +

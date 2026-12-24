@@ -191,6 +191,23 @@ public class RelationOpDrafterTests
         Assert.Single(Ops(result));
     }
 
+    [Fact]
+    public void OnePageGradedTwoWaysOnAFamily_KeepsBothGradesWhenApplied()
+    {
+        var finding = PeopleFinding(
+            [Person("@NewI1@", "Ann /Test/", "F"), Person("@NewI2@", "Ben /Test/", "M")],
+            [Child("@NewF1@", "@NewI1@", husb: "@I1@") with { Excerpt = "daughter Ann" },
+             Child("@NewF1@", "@NewI2@", husb: "@I1@") with { Excerpt = "to Ben", Quay = 1 }]) with { Extract = "daughter Ann; to Ben" };
+
+        var result = new ChangesetDrafter(new FakeLookup()).Draft([finding]);
+        var grades = SuccessfulOps(result).Select(o => o.GetProperty("familyCitations").EnumerateArray()
+            .Select(c => c.GetProperty("quay").GetInt32()).Order());
+
+        Assert.All(grades, g => Assert.Equal([1, finding.Relations[0].Quay], g));
+        var applied = DryRun(result);
+        Assert.True(applied.Success, string.Join("; ", applied.Errors));
+    }
+
     // ---- commentary and cites ----
 
     [Fact]

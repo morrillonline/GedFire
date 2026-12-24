@@ -178,6 +178,11 @@ internal sealed class ApplyState(GedDocument doc)
         Doc.RebuildXrefIndex();   // later ops in this run can resolve it
     }
 
+    /// <summary>Each duplicate this run folded into a survivor, in order.</summary>
+    public List<(string Survivor, string Duplicate)> Merges { get; } = [];
+
+    public void Merged(string survivor, string duplicate) => Merges.Add((survivor, duplicate));
+
     public void RemoveRecord(GedRecord rec)
     {
         Doc.MutableRecords.Remove(rec);

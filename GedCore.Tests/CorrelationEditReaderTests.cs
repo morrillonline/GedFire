@@ -117,7 +117,7 @@ public class CorrelationEditReaderTests
         Assert.Contains("entries[0].factEdits[\"0\"].record must be an xref such as \"@I1@\"; it cannot be removed.", errors);
         Assert.Contains(errors, e => e.StartsWith("entries[0].factEdits[\"0\"].class must be one of original, image copy"));
         Assert.Contains("entries[0].source.name must be a non-blank string; it cannot be removed.", errors);
-        Assert.Contains(errors, e => e.StartsWith("entries[0].source.publisher is not a recognized field; accepted fields: class, information, author, locator, accessed, name, ref"));
+        Assert.Contains(errors, e => e.StartsWith("entries[0].source.publisher is not a recognized field; accepted fields: class, information, author, publication, locator, accessed, name, ref"));
         Assert.Contains("entries[0].argumentEdits.anchors[\"first\"]: the key must be an index into argument.anchors.", errors);
         Assert.Contains("entries[0].argumentEdits.anchors[\"0\"].class must be one of A1, A2, A3, A4.", errors);
         Assert.Contains("entries[0].argumentEdits.addExclusions[0].xref is required.", errors);

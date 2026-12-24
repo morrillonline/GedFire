@@ -83,6 +83,20 @@ public class FindingEditorTests
     }
 
     [Fact]
+    public void ARelationEdit_RegradesTheLink()
+    {
+        var file = Finding("""
+            "relations": [ { "kind": "spouse", "person": "@I1@", "spouse": "@I2@", "family": "@F1@", "quay": 3 } ]
+            """);
+
+        Assert.Empty(Apply(file, Entry("""
+            , "relationEdits": { "0": { "quay": 2 } }
+            """)));
+
+        Assert.Equal(2, file["draft"]!["relations"]![0]!["quay"]!.GetValue<int>());
+    }
+
+    [Fact]
     public void ARelationOrCiteEditByAnIndexTheDraftLacks_IsAFault()
     {
         var file = Finding("""

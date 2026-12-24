@@ -6,16 +6,37 @@ namespace GedFire.Gen;
 /// A page under construction: its HTML and its notes. Each [n] marker in the body links to its entry in the Sources
 /// list printed at the end, and each entry links back to its marker; the template may also preview an entry on hover.
 /// Notes are numbered without gaps, and the sources cited at one point share one note, as Evidence Explained and the
-/// Register write them: in the order cited, separated by semicolons.
+/// Register write them: in the order cited, separated by semicolons. A source cited several times in one note is
+/// described once, followed by its other locators.
 /// </summary>
 public sealed class WebPage
 {
+    /// <param name="Source">What identifies the source cited, or null for a citation that is never combined.</param>
+    /// <param name="Locator">What the citation says beyond describing its source.</param>
+    sealed record Cited(string Text, string? Source, string Locator);
+
     sealed record Note(int Position, int Number)
     {
-        public List<string> Citations { get; } = [];
+        public List<Cited> Citations { get; } = [];
 
-        public string Text() =>
-            string.Join("; ", Citations.Select((c, i) => i < Citations.Count - 1 ? WithoutClosingPeriod(c) : c));
+        public string Text()
+        {
+            var parts = Citations
+                .Select((citation, index) => (citation, index))
+                .GroupBy(c => c.citation.Source ?? "\0" + c.index, c => c.citation)
+                .SelectMany(Describe)
+                .ToList();
+            return string.Join("; ", parts.Select((p, i) => i < parts.Count - 1 ? WithoutClosingPeriod(p) : p));
+        }
+
+        // The first citation describes the source; each later one adds only a locator not already given.
+        static IEnumerable<string> Describe(IEnumerable<Cited> sameSource)
+        {
+            var given = new HashSet<string>(StringComparer.Ordinal) { "" };
+            foreach (var (citation, index) in sameSource.Select((c, i) => (c, i)))
+                if (given.Add(citation.Locator) || index == 0)
+                    yield return index == 0 ? citation.Text : citation.Locator;
+        }
 
         static string WithoutClosingPeriod(string citation) => citation.EndsWith('.') ? citation[..^1] : citation;
     }
@@ -50,16 +71,21 @@ public sealed class WebPage
         _position = _html.Length;
     }
 
-    public void AddFootnote(string txt)
+    public void AddFootnote(string txt) => Add(new Cited(txt, null, txt));
+
+    /// <summary>A citation of <paramref name="source"/>, which reads as <paramref name="locator"/> alone when its note already describes that source.</summary>
+    public void AddFootnote(string txt, string source, string locator) => Add(new Cited(txt, source, locator));
+
+    void Add(Cited citation)
     {
         if (_notes.Count > 0 && _notes[^1].Position == _position)
         {
-            _notes[^1].Citations.Add(txt);
+            _notes[^1].Citations.Add(citation);
             return;
         }
 
         var note = new Note(_position, _notes.Count + 1);
-        note.Citations.Add(txt);
+        note.Citations.Add(citation);
         _notes.Add(note);
         int n = note.Number;
         _html.Append("<sup><a class=\"fn\" id=\"" + NoteIdPrefix + "r" + n + "\" href=\"#" + NoteIdPrefix + "s" + n + "\">" + n + "</a></sup>");

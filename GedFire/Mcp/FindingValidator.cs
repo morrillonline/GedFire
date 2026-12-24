@@ -64,6 +64,7 @@ public sealed class FindingValidator(GedModel? model, ChangesetPolicy? policy, b
             compiled = Compile(new CitedFindings(draft, others), compiles, complete: file.Gaps.Count == 0);
             errors.AddRange(CitedFindings.Relabel(compiled.Errors, $"{file.Name} (findings[0])"));
         }
+        errors.AddRange(LocatorFaults(compiled?.Finding.Finding.Source, $"{file.Name} (findings[0])"));
         var recordBindings = _binder.Record(file.Record);
         errors.AddRange(recordBindings.Where(b => b.Exists == false).Select(b => $"{file.Name}: {b.At} {b.Ref} is not a person in the document."));
 
@@ -97,6 +98,7 @@ public sealed class FindingValidator(GedModel? model, ChangesetPolicy? policy, b
         {
             compiled = Compile(new CitedFindings(draft, others), compiles: true, complete: true);
             errors.AddRange(CitedFindings.Relabel(compiled.Errors, path));
+            errors.AddRange(LocatorFaults(draft.Source, path));
         }
 
         string? id = entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("id", out var given)
@@ -108,6 +110,11 @@ public sealed class FindingValidator(GedModel? model, ChangesetPolicy? policy, b
             Warnings = ready ? Warnings(compiled) : [],
         };
     }
+
+    static IEnumerable<string> LocatorFaults(DraftSource? source, string path) =>
+        source?.Locator is { } locator && GedCore.RepeatedSourceInPage.Fault(locator, source.Name, source.Author) is { } fault
+            ? [$"{path}.source.locator {fault}."]
+            : [];
 
     static (DraftFinding? Finding, IReadOnlyList<string> Errors) ReadEntry(JsonElement entry)
     {

@@ -52,7 +52,7 @@ public static class CorrelationSchemas
               "type": "object",
               "minProperties": 1,
               "additionalProperties": false,
-              "description": "Corrections to draft.source, held to the rules validate_finding applies to a source; null removes author, locator, accessed or ref.",
+              "description": "Corrections to draft.source, held to the rules validate_finding applies to a source; null removes author, publication, locator, accessed or ref.",
               "properties": {
                 "class": { "type": "string", "enum": ["original", "image copy", "derivative", "authored", "user-contributed"] },
                 "information": { "type": "string", "enum": ["primary", "secondary", "undetermined"] },
@@ -60,6 +60,7 @@ public static class CorrelationSchemas
                 "accessed": { "type": ["string", "null"], "minLength": 1 },
                 "name": { "type": "string", "minLength": 1 },
                 "author": { "type": ["string", "null"], "minLength": 1 },
+                "publication": { "type": ["string", "null"], "minLength": 1 },
                 "ref": { "type": ["string", "null"], "pattern": "^@[^@]+@$" }
               }
             },
@@ -109,13 +110,14 @@ public static class CorrelationSchemas
             },
             "relationEdits": {
               "type": "object",
-              "description": "Changes to draft.relations, keyed by each relation's index as read: its commentary (null removes it), and cites, the commentary of its cites by their index.",
+              "description": "Changes to draft.relations, keyed by each relation's index as read: its quay, its commentary (null removes it), and cites, the commentary of its cites by their index.",
               "propertyNames": { "pattern": "^(0|[1-9][0-9]*)$" },
               "additionalProperties": {
                 "type": "object",
                 "minProperties": 1,
                 "additionalProperties": false,
                 "properties": {
+                  "quay": { "type": "integer", "minimum": 0, "maximum": 3 },
                   "commentary": { "type": ["string", "null"], "minLength": 1, "pattern": "^[^\\r\\n]*$" },
                   "cites": { "$comment": "cite edits" }
                 }

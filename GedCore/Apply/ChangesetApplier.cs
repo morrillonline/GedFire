@@ -360,10 +360,18 @@ public static class ChangesetApplier
             .ToHashSet(StringComparer.Ordinal);
         cancellationToken.ThrowIfCancellationRequested();
         var beforeDoc = Ged70Parser.Read(new MemoryStream(originalBytes));
+        var heldDoc = beforeDoc;
+        if (state.Merges.Count > 0)
+        {
+            heldDoc = Ged70Parser.Read(new MemoryStream(originalBytes));
+            MergedBaseline.Fold(heldDoc, state.Merges);
+        }
         result.Changes = TreeChanges.Between(
-            beforeDoc, state.Doc, state.TouchedRoots, BiographyCredit.Find(beforeDoc, state.Doc, state));
-        result.Before = beforeDoc;
+            heldDoc, state.Doc, state.TouchedRoots, BiographyCredit.Find(heldDoc, state.Doc, state));
+        result.Before = heldDoc;
         result.After = state.Doc;
+        result.Errors.AddRange(WrittenPages.Faults(heldDoc, state.Doc, state.Doc.Records.Where(state.TouchedRoots.Contains)));
+        if (result.Errors.Count > 0) return false;
         var beforeDiags = AllDiagnostics(beforeDoc, touchedIndiXrefs, cancellationToken);
         var afterDiags = AllDiagnostics(state.Doc, touchedIndiXrefs, cancellationToken);
         var newDiags = ConformanceChecker.DiffDiagnostics(beforeDiags, afterDiags);

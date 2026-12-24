@@ -121,7 +121,7 @@ public static class ChangesetOpsCatalog
             """{ "op": "createOrUpdatePerson", "person": "@I1@" }"""),
         new("createOrUpdateSource", "createOrUpdate", "Source",
             "Create or update a SOUR record. Creating one requires a new \"@New<token>@\" placeholder xref and \"title\"; if " +
-            "the file already has a source with the same title and author (and no publication), that source is used and " +
+            "the file already has a source with the same title, author and publ, that source is used and " +
             "nothing is created or changed. Updating an existing xref only touches the fields supplied — unless more than " +
             "one fact cites the source: then the update is applied to a copy (or to an existing source that is exactly the " +
             "updated one) and only the facts this item cites it on point to it; the original and every other citation of " +
@@ -252,13 +252,18 @@ public static class ChangesetOpsCatalog
             "automatically; a fact tag present on both sides with a differing value is a conflict that must be resolved " +
             "explicitly via \"facts\" (this op never guesses which side is correct). Every FAMS/FAMC the duplicate held, " +
             "and every pointer elsewhere in the file naming it, is redirected to the survivor; the duplicate record is then " +
-            "deleted. The default merge-audit note reads \"Merged duplicate record of {the duplicate's name} into this record.\"; " +
-            "\"survivorNote\" replaces it. A conflicting fact resolved by \"facts\" discards the side not kept with its citations; " +
+            "deleted. A note is left only when \"survivorNote\" gives one. A conflicting fact resolved by \"facts\" discards the side not kept with its citations; " +
             "the ones to keep go in that resolution's \"citations\".",
             """
             { "op": "mergePerson", "survivor": "@I2@", "duplicate": "@I9@",
               "facts": [ { "fact": "BIRT", "keep": "value", "date": "24 SEP 1930", "place": "Salisbury, New Hampshire" } ] }
             """),
+        new("mergeFamily", "merge", "Family",
+            "Fold a second FAM record of one couple into a survivor. Partners, children, citations, notes and media are " +
+            "unioned, and a fact both state alike keeps the citations of both. A fact they state differently must be " +
+            "resolved in \"facts\". Refused when the partners differ: merge those people first. Every pointer to the " +
+            "duplicate moves to the survivor and the duplicate is deleted. A note is left only when \"survivorNote\" gives one.",
+            """{ "op": "mergeFamily", "survivor": "@F2@", "duplicate": "@F9@" }"""),
     ];
 
     public static readonly IReadOnlyList<ChangesetOpDescriptor> Ops =

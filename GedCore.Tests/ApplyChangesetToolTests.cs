@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using GedFire.Mcp;
 using ModelContextProtocol.Protocol;
@@ -126,6 +127,26 @@ public partial class ApplyChangesetToolTests : IDisposable
             AssertOnlyInserted(before, File.ReadAllBytes(path));
             Assert.True(FindingFileReader.ReadPath(path).IsValid);
         }
+    }
+
+    [Fact]
+    public async Task AFindingThatWasOnlyCited_IsNotMarkedConsumed()
+    {
+        string drafted = Finding("F-1", "@I1@", "DEAT", "26 Mar 2013"), cited = Finding("F-2", "@I2@", "BIRT", "1 Jan 1900");
+        string changeset = await Drafted("a.changes.json", drafted);
+        var json = JsonNode.Parse(File.ReadAllText(changeset))!;
+        var entry = json["findings"]![0]!.DeepClone().AsObject();
+        entry["id"] = "F-2";
+        entry.Remove("item");
+        entry.Remove("claims");
+        json["findings"]!.AsArray().Add(entry);
+        File.WriteAllText(changeset, json.ToJsonString());
+
+        var result = Structured(await Apply(changeset, drafted, cited));
+
+        Assert.True(result.GetProperty("success").GetBoolean(), result.GetRawText());
+        Assert.Equal([drafted], result.GetProperty("findingsMarked").EnumerateArray().Select(p => p.GetString()));
+        Assert.Empty(Consumed(cited));
     }
 
     [Fact]

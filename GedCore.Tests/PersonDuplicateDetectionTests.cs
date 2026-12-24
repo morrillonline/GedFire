@@ -462,6 +462,25 @@ public class PersonDuplicateDetectionTests : ApplyTestBase
     }
 
     [Fact]
+    public void ASpouseReplacingOneOfTheSameName_IsNotADuplicateOfTheOneUnlinked()
+    {
+        const string replace = """
+            { "op": "createOrUpdateSpouse", "person": "@I00002@", "spouse": "@New1@", "family": "@F00001@" }
+            """;
+        string Changeset(string ops) => $$"""
+            { "items": [ { "item": 1, "people": [ { "xref": "@New1@", "name": "Frederick /Morrill/", "sex": "M" } ], "ops": [ {{ops}} ] } ] }
+            """;
+
+        var unlinked = RunAgainstRichFixture(Changeset($$"""
+            { "op": "deleteSpouse", "person": "@I00002@", "spouse": "@I00001@", "family": "@F00001@" }, {{replace}}
+            """));
+        var held = RunAgainstRichFixture(Changeset(replace));
+
+        Assert.True(unlinked.Success, string.Join("; ", unlinked.Errors));
+        Assert.False(held.Success);
+    }
+
+    [Fact]
     public void NotDuplicateOf_NamingAnUnknownXref_FailsValidation()
     {
         var result = RunAgainstRichFixture("""

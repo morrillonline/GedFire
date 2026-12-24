@@ -29,7 +29,7 @@ internal sealed class RelationOpDrafter(IReadOnlyDictionary<string, DraftPerson>
         var links = relations.Concat(comments)
             .GroupBy(r => (r.Relation.Kind, r.Relation.Person, r.Relation.Other, r.Relation.Family, r.Relation.Role))
             .Select(link => LinkOp([.. link], citations, decisions)).ToList();
-        JoinFamilyCommentary(links);
+        ShareFamilyCitations(links);
         return links;
     }
 
@@ -103,22 +103,39 @@ internal sealed class RelationOpDrafter(IReadOnlyDictionary<string, DraftPerson>
         return Backed(op, link.Select(l => l.Finding.Id));
     }
 
-    // One source and page is one citation on a family, which the item's links may each cite;
-    // the commentary they give it is joined on every copy, so the last op to apply keeps all of it.
-    static void JoinFamilyCommentary(List<JsonObject> relationOps)
+    // One source, page and grade is one citation on a family, which the item's links may each cite. Every op writing that
+    // page carries all its grades and all their commentary, so whichever op applies last changes nothing already written.
+    static void ShareFamilyCitations(List<JsonObject> relationOps)
     {
-        var shared = relationOps
+        var pages = relationOps
             .Where(op => op["family"] is not null && op["familyCitations"] is not null)
-            .SelectMany(op => op["familyCitations"]!.AsArray().Select(c => (Family: (string)op["family"]!, Citation: c!.AsObject())))
+            .SelectMany(op => op["familyCitations"]!.AsArray().Select(c => (Op: op, Citation: c!.AsObject())))
             .Where(x => (string?)x.Citation["source"] != DraftReferences.Void)
-            .GroupBy(x => (x.Family, Source: (string?)x.Citation["source"], Page: (string?)x.Citation["page"]));
-        foreach (var citation in shared)
+            .GroupBy(x => ((string?)x.Op["family"], Source: (string?)x.Citation["source"], Page: (string?)x.Citation["page"]))
+            .ToList();
+        foreach (var page in pages)
         {
-            var comments = citation.Select(x => (string?)x.Citation["commentary"]).OfType<string>().Distinct().ToList();
-            comments = [.. comments.Where(c => !comments.Any(other => other != c && other.Contains(c, StringComparison.Ordinal)))];
-            if (comments.Count == 0) continue;
-            foreach (var (_, copy) in citation) copy["commentary"] = string.Join(" ", comments);
+            var grades = page.GroupBy(x => (int?)x.Citation["quay"]).ToList();
+            foreach (var grade in grades) JoinCommentary([.. grade.Select(x => x.Citation)]);
+            foreach (var op in page.Select(x => x.Op).Distinct())
+                AddMissingGrades(op["familyCitations"]!.AsArray(), [.. grades.Select(g => g.First().Citation)]);
         }
+    }
+
+    static void JoinCommentary(List<JsonObject> copies)
+    {
+        var comments = copies.Select(c => (string?)c["commentary"]).OfType<string>().Distinct().ToList();
+        comments = [.. comments.Where(c => !comments.Any(other => other != c && other.Contains(c, StringComparison.Ordinal)))];
+        if (comments.Count == 0) return;
+        foreach (var copy in copies) copy["commentary"] = string.Join(" ", comments);
+    }
+
+    static void AddMissingGrades(JsonArray citations, List<JsonObject> grades)
+    {
+        static (string?, string?, int?) Key(JsonNode c) => ((string?)c["source"], (string?)c["page"], (int?)c["quay"]);
+        var carried = citations.Select(c => Key(c!)).ToHashSet();
+        foreach (var missing in grades.Where(g => !carried.Contains(Key(g))))
+            citations.Add(missing.DeepClone());
     }
 
     // HUSB/WIFE seed a family only at its creation; a later op on the same family must not repeat them.

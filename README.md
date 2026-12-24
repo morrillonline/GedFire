@@ -30,7 +30,7 @@ The server exposes twenty-three typed tools; only `apply_changeset` and
 `import_gedcom` can modify the bound GEDCOM. Other tools can write drafts and
 reports to separate files, `validate_finding` can write a new finding file,
 `correlate_finding` rewrites finding files, and `apply_changeset` marks the
-finding files it is given as consumed.
+drafted finding files it is given as consumed.
 [Review and permission limits](#safety-and-review) matter: GedFire validates
 changes, but it does not collect or authenticate your approval.
 
@@ -77,7 +77,8 @@ Keep `--read-only` until you understand the [safety limits](#safety-and-review).
 
 [Browse the generated family pages](https://morrillonline.github.io/GedFire/).
 CI rebuilds this site from the fictional Ash family whenever the demo or the code changes on `main`. Each page
-ends with its sources; click a footnote number to jump to one, or hover over it for a preview. Each family page
+ends with its sources; click a footnote number to jump to one, or hover over it for a preview. A footnote that cites one
+source several times names it once, then lists the other pages; a later note uses the source's abbreviation (`ABBR`) when it has one. Each family page
 has two print buttons: **Print Page** prints the page as it looks, and **Print Document** prints the family as a
 sketch in the style of the NEHGS *Register*, with its own endnotes. An agent can also write one family's sketch on its
 own, as an HTML file, with the MCP tool `get_record` and `register: true`.
@@ -294,8 +295,8 @@ writes the GEDCOM. The work runs in four steps:
 4. **Apply what review accepts.** `apply_changeset` validates and verifies the
    selected items again before writing. Its `plan` applies a list of approved
    changesets in order and writes the GEDCOM once, or nothing if one fails; its
-   `findingPaths` mark each finding of a changeset consumed, so the finding is
-   not corrected or drafted again. `gedfire generate` then publishes
+   `findingPaths` mark each drafted finding of a changeset consumed, so it is
+   not corrected or drafted again. A new citation page that repeats its source's author or title is refused. `gedfire generate` then publishes
    family pages showing every fact a changeset can write, with its citations.
    An image whose medium is `_PORTRAIT` shows on its person's card; every other
    media object prints in the biography section, a landscape image at its full

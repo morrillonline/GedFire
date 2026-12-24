@@ -15,7 +15,7 @@ public sealed record MergeFactResolution(string Fact, string Keep, EventValue? V
                                     IReadOnlyList<SubStructure>? Substructures = null)
 {
     internal static MergeFactResolution Read(JsonElement el) => new(
-        JsonRead.Req(el, "fact", "mergePerson.facts"),
+        JsonRead.Req(el, "fact", "merge facts"),
         JsonRead.Str(el, "keep") ?? "value",
         EventValue.ReadFact(el),
         Citation.ReadAll(el),
@@ -35,8 +35,8 @@ public sealed record MergeFactResolution(string Fact, string Keep, EventValue? V
 /// the survivor already holds in the same family is dropped, not
 /// duplicated); every remaining pointer to the duplicate elsewhere in the
 /// file (FAM HUSB/WIFE/CHIL back-references) is redirected to the survivor.
-/// The duplicate record is then deleted and a NOTE documents the merge on
-/// the survivor for the audit trail.
+/// The duplicate record is then deleted. A NOTE is left on the survivor only
+/// when "survivorNote" gives its text.
 /// </summary>
 public sealed class MergePersonOp : ChangeOp
 {
@@ -61,7 +61,9 @@ public sealed class MergePersonOp : ChangeOp
     };
 
     private string Context => $"{Kind} {Duplicate} into {Survivor}";
-    private static readonly HashSet<string> RelationshipTags = ["FAMC", "FAMS", "UID"];
+    private static readonly HashSet<string> RelationshipTags = ["FAMC", "FAMS"];
+    private static readonly HashSet<string> Bookkeeping = ["UID", "CHAN", "CREA"];
+    private static readonly HashSet<string> Unmerged = [.. RelationshipTags, .. Bookkeeping];
 
     internal override void Validate(ResolutionContext ctx, List<string> errors)
     {
@@ -83,28 +85,17 @@ public sealed class MergePersonOp : ChangeOp
         var resolved = new HashSet<string>(Facts.Select(f => f.Fact));
         foreach (var tag in duplicate.Children.Select(c => c.Tag).Distinct())
         {
-            if (RelationshipTags.Contains(tag)) continue;
+            if (Unmerged.Contains(tag)) continue;
             var onSurvivor = survivor.ChildrenByTag(tag).ToList();
             if (onSurvivor.Count == 0) continue;   // pure union, no conflict
             bool differs = duplicate.ChildrenByTag(tag)
-                .Any(d => !onSurvivor.Any(s => FactsEqual(s, d)));
+                .Any(d => !onSurvivor.Any(s => RecordMerge.SameFact(s, d)));
             if (differs && !resolved.Contains(tag))
                 errors.Add($"{Context}: {tag} differs on both records; resolve in \"facts\"");
         }
 
-        foreach (var res in Facts)
-            foreach (var cit in res.Citations)
-            {
-                if (OpChecks.RejectVoid($"{Context}: {res.Fact} resolution", cit.Source, errors)) continue;
-                if (!ctx.Known(cit.Source))
-                    errors.Add($"{Context}: {res.Fact} resolution citation source {cit.Source} unknown");
-            }
+        RecordMerge.ResolutionSourcesValid(ctx, Context, Facts, errors);
     }
-
-    private static bool FactsEqual(GedRecord a, GedRecord b) =>
-        a.Value == b.Value
-        && a.FirstChild("DATE")?.Value == b.FirstChild("DATE")?.Value
-        && a.FirstChild("PLAC")?.Value == b.FirstChild("PLAC")?.Value;
 
     internal override void Apply(ApplyState state, List<string> log)
     {
@@ -118,7 +109,6 @@ public sealed class MergePersonOp : ChangeOp
             return;
         }
         var survivor = state.Doc.ByXref[survivorXref];
-        string defaultNote = DefaultNote(duplicate);   // before the merge moves the NAME off the duplicate
         // A fact resolution's citation may name a source another op in this
         // same changeset just created via placeholder.
         var resolved = Facts
@@ -128,9 +118,9 @@ public sealed class MergePersonOp : ChangeOp
 
         foreach (var tag in duplicate.Children.Select(c => c.Tag).Distinct().ToList())
         {
-            if (RelationshipTags.Contains(tag)) continue;
+            if (Unmerged.Contains(tag)) continue;
             if (resolved.TryGetValue(tag, out var resolution))
-                ApplyResolution(state, survivor, duplicate, tag, resolution, changes);
+                RecordMerge.ApplyResolution(state, survivor, duplicate, resolution, changes);
             else if (!survivor.ChildrenByTag(tag).Any())
                 foreach (var node in duplicate.ChildrenByTag(tag).ToList())
                 {
@@ -140,6 +130,11 @@ public sealed class MergePersonOp : ChangeOp
                     state.Mutated();
                     state.Touch(survivor);
                 }
+            else if (KeepEvidence(survivor, duplicate, tag))
+            {
+                changes.Add($"{tag} citations carried over from {Duplicate}");
+                state.Mutated();
+            }
         }
 
         foreach (var relTag in new[] { "FAMS", "FAMC" })
@@ -160,109 +155,26 @@ public sealed class MergePersonOp : ChangeOp
                 state.Touch(survivor);
             }
 
-        int redirected = RedirectPointers(state, Duplicate, survivorXref);
-        if (redirected > 0)
-        {
-            DedupeChilLinks(state.Doc, survivorXref);
-            changes.Add($"{redirected} pointer(s) redirected {Duplicate} -> {survivorXref}");
-        }
+        int redirected = RecordMerge.Redirect(state, Duplicate, survivorXref);
+        if (redirected > 0) changes.Add($"{redirected} pointer(s) redirected {Duplicate} -> {survivorXref}");
 
         state.RemoveRecord(duplicate);
-
-        string note = SurvivorNote ?? defaultNote;
-        int noteAnchor = survivor.Children.FindIndex(c => c.Tag == "UID");
-        NodeBuilder.Attach(survivor, NodeBuilder.NewNode(1, "NOTE", note),
-                           at: noteAnchor < 0 ? null : noteAnchor);
-        state.Mutated();
+        if (SurvivorNote is not null) Kin.UpsertNote(state, survivor, SurvivorNote);
+        state.Merged(survivorXref, Duplicate);
         state.Touch(survivor);
 
         log.Add($"{Context}: merged ({string.Join("; ", changes)})");
     }
 
-    private static string DefaultNote(GedRecord duplicate)
+    // Validate has refused differing statements, so each of the duplicate's has a match on the survivor.
+    static bool KeepEvidence(GedRecord survivor, GedRecord duplicate, string tag)
     {
-        string name = string.Join(' ', (duplicate.FirstChild("NAME")?.PayloadValue ?? "")
-            .Replace('/', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        return name.Length > 0
-            ? $"Merged duplicate record of {name} into this record."
-            : "Merged a duplicate record into this record.";
-    }
-
-    /// <summary>File convention: NAME leads every INDI record; other facts follow the usual layout.</summary>
-    private static void PlaceFact(GedRecord survivor, string tag, GedRecord node)
-    {
-        if (tag == "NAME") NodeBuilder.Attach(survivor, node, at: 0);
-        else NodeBuilder.InsertFact(survivor, node);
-    }
-
-    private static void ApplyResolution(ApplyState state, GedRecord survivor, GedRecord duplicate,
-                                        string tag, MergeFactResolution resolution, List<string> changes)
-    {
-        var duplicateNodes = duplicate.ChildrenByTag(tag).ToList();
-        foreach (var node in duplicateNodes) duplicate.Children.Remove(node);
-
-        switch (resolution.Keep)
-        {
-            case "survivor":
-                changes.Add($"{tag}: kept survivor's value");
-                break;
-
-            case "duplicate":
-                foreach (var node in survivor.ChildrenByTag(tag).ToList())
-                    survivor.Children.Remove(node);
-                foreach (var node in duplicateNodes)
-                    PlaceFact(survivor, tag, NodeBuilder.Relevel(node, survivor.Level + 1));
-                changes.Add($"{tag}: kept {duplicate.Xref}'s value");
-                break;
-
-            default:   // "value" — an explicit merged value, replacing both sides
-                foreach (var node in survivor.ChildrenByTag(tag).ToList())
-                    survivor.Children.Remove(node);
-                var fresh = NodeBuilder.EventNode(survivor.Level + 1, tag, resolution.Value, [], resolution.Substructures);
-                PlaceFact(survivor, tag, fresh);
-                changes.Add($"{tag}: set explicit merged value");
-                break;
-        }
-
-        foreach (var node in survivor.ChildrenByTag(tag))
-            foreach (var cit in resolution.Citations)
-                NodeBuilder.Attach(node, NodeBuilder.CitationNode(node.Level + 1, cit));
-
-        state.Mutated();
-        state.Touch(survivor);
-    }
-
-    private static int RedirectPointers(ApplyState state, string from, string to)
-    {
-        int count = 0;
-        foreach (var rec in state.Doc.Records)
-            count += RedirectPointers(state, rec, from, to);
-        return count;
-    }
-
-    private static int RedirectPointers(ApplyState state, GedRecord node, string from, string to)
-    {
-        int count = 0;
-        foreach (var child in node.Children)
-        {
-            if (child.Value == from)
-            {
-                child.SetValue(to);
-                state.Touch(child);
-                count++;
-            }
-            count += RedirectPointers(state, child, from, to);
-        }
-        return count;
-    }
-
-    /// <summary>Defensive: collapse a FAM record left with two CHIL lines pointing at the same survivor.</summary>
-    private static void DedupeChilLinks(GedDocument doc, string xref)
-    {
-        foreach (var rec in doc.Records.Where(r => r.Tag == "FAM"))
-        {
-            var dups = rec.Children.Where(c => c.Tag == "CHIL" && c.Value == xref).Skip(1).ToList();
-            foreach (var d in dups) rec.Children.Remove(d);
-        }
+        bool gained = false;
+        foreach (var node in duplicate.ChildrenByTag(tag).ToList())
+            if (tag is "SOUR" or "SNOTE" or "OBJE")
+                gained |= RecordMerge.Union(survivor, node);
+            else if (survivor.ChildrenByTag(tag).FirstOrDefault(s => RecordMerge.SameFact(s, node)) is { } same)
+                gained |= RecordMerge.UnionAttachments(same, node);
+        return gained;
     }
 }

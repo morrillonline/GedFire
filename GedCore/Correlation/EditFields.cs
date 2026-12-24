@@ -22,6 +22,8 @@ internal static class EditFields
 
     static readonly Rule Commentary = new(IsLine, "must be one paragraph of text, with no line break" + OrRemove);
 
+    static readonly Rule Quay = new(v => v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int quay) && quay is >= 0 and <= 3, "must be an integer from 0 to 3" + OrRemove);
+
     public static readonly IReadOnlyDictionary<string, Rule> Fact = new Dictionary<string, Rule>(StringComparer.Ordinal)
     {
         ["replaceHeld"] = Reason,
@@ -29,7 +31,7 @@ internal static class EditFields
         ["citeOnly"] = new(v => v.ValueKind is JsonValueKind.True or JsonValueKind.False, "must be true, false or null"),
         ["replacedCitations"] = new(v => v.ValueKind == JsonValueKind.String && v.GetString() is "keep" or "drop", "must be keep, drop or null"),
         ["commentary"] = Commentary,
-        ["quay"] = new(v => v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int quay) && quay is >= 0 and <= 3, "must be an integer from 0 to 3" + OrRemove),
+        ["quay"] = Quay,
         ["class"] = OneOf(DraftFindingReader.SourceClasses),
         ["information"] = OneOf(DraftFindingReader.InformationClasses),
         ["excerpt"] = Text,
@@ -43,6 +45,7 @@ internal static class EditFields
     public static readonly IReadOnlyDictionary<string, Rule> Relation = new Dictionary<string, Rule>(StringComparer.Ordinal)
     {
         ["commentary"] = Commentary,
+        ["quay"] = Required(Quay),
     };
 
     /// <summary>What a correction may set on one cite of a fact or relation.</summary>
@@ -56,6 +59,7 @@ internal static class EditFields
         ["class"] = Required(OneOf(DraftFindingReader.SourceClasses)),
         ["information"] = Required(OneOf(DraftFindingReader.InformationClasses)),
         ["author"] = Text,
+        ["publication"] = Text,
         ["locator"] = Text,
         ["accessed"] = Text,
         ["name"] = Required(Text),

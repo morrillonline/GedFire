@@ -111,6 +111,7 @@ public static class FindingSchemas
                 "ref": { "type": "string", "pattern": "^@[^@]+@$", "description": "An existing source record's xref, cited instead of the source the name and author would find; use it when the document holds several sources with this title and author. name (and author, when given) must agree with the record's." },
                 "name": { "type": "string", "description": "The collection, e.g. \"Find a Grave\"; one source record is made per name and author." },
                 "author": { "type": "string" },
+                "publication": { "type": "string", "minLength": 1, "description": "Place, publisher and year, written on a new source record only when every finding of the collection that gives them agrees. Keep them out of the locator." },
                 "url": { "type": "string", "description": "Written on the source record only when every finding of the collection gives the same one." },
                 "locator": { "type": "string", "minLength": 1, "description": "Copied verbatim into each citation's page; with replacesPage, the corrected page that replaces the held one. Omit it only to add to a held citation of this source that has no page: every fact then has citeOnly, and the fact it selects must already cite the source without a page." },
                 "accessed": { "type": "string" },
@@ -254,7 +255,7 @@ public static class FindingSchemas
           "if": { "properties": { "purpose": { "const": "dead-end" } }, "required": ["purpose"] },
           "then": {
             "required": ["search"],
-            "properties": { "source": { "required": ["locator", "accessed"], "not": { "anyOf": [{ "required": ["ref"] }, { "required": ["author"] }, { "required": ["url"] }] } }, "target": { "not": { "required": ["name"] } } },
+            "properties": { "source": { "required": ["locator", "accessed"], "not": { "anyOf": [{ "required": ["ref"] }, { "required": ["author"] }, { "required": ["publication"] }, { "required": ["url"] }] } }, "target": { "not": { "required": ["name"] } } },
             "not": { "anyOf": [{ "required": ["facts"] }, { "required": ["relations"] }, { "required": ["people"] }, { "required": ["existingPeople"] }, { "required": ["argument"] }] }
           },
           "else": { "properties": { "search": { "properties": { "hits": { "minimum": 1 } } } } }

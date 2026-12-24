@@ -22,21 +22,30 @@ internal sealed class SourceWriter
     // leaving only that annotation (the "Personal note" pseudo-source, whose NOTE is boilerplate).
     static void WriteFootnote(GedSourceRef sref, WebPage page, string annotation)
     {
+        string? source = sref.NoCitation || sref.CommentaryOnly ? null : SourceKey(sref);
         var reference = sref.NoCitation ? new CitationText("", null) : Reference(sref, page);
-        string citation = reference.Text;
-        if (annotation.Length > 0)
-            citation += (citation.Length > 0 ? " " : "") + annotation;
+        string citation = Compose(reference.Text, annotation, sref);
+        if (citation.Length == 0) return;
 
-        citation = AppendCommentary(citation, sref.Commentary.Trim());
         // Everything a citation says comes from the file, so all of it is escaped: none of it is markup.
-        if (citation.Length > 0)
-            page.AddFootnote(Italicize(Escape(citation), reference.ItalicTitle));
+        string html = Italicize(Escape(citation), reference.ItalicTitle);
+        if (string.IsNullOrEmpty(source)) page.AddFootnote(html);
+        else page.AddFootnote(html, source, Escape(Compose(SourceCitationText.Locator(sref), annotation, sref)));
+    }
+
+    static string SourceKey(GedSourceRef sref) => sref.GlobalSource?.Xref is { Length: > 0 } xref ? xref : sref.Title;
+
+    static string Compose(string reference, string annotation, GedSourceRef sref)
+    {
+        if (annotation.Length > 0)
+            reference += (reference.Length > 0 ? " " : "") + annotation;
+        return AppendCommentary(reference, sref.Commentary.Trim());
     }
 
     // The full reference the first time the page cites a source; its short form after that.
     static CitationText Reference(GedSourceRef sref, WebPage page)
     {
-        bool first = page.FirstCitationOf(sref.GlobalSource?.Xref is { Length: > 0 } xref ? xref : sref.Title);
+        bool first = page.FirstCitationOf(SourceKey(sref));
         return !first && SourceCitationText.Short(sref) is { } shortForm ? shortForm : SourceCitationText.Reference(sref);
     }
 

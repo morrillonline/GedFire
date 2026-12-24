@@ -89,7 +89,7 @@ public class ApplyMergeTests : ApplyTestBase
     }
 
     [Fact]
-    public void Merge_WithoutNote_LeavesADefaultNoteThatNamesTheDuplicate()
+    public void Merge_WithoutSurvivorNote_WritesNoNote()
     {
         SeedDuplicatePair();
 
@@ -100,9 +100,7 @@ public class ApplyMergeTests : ApplyTestBase
                            { "fact": "NAME", "keep": "survivor" } ] } ] } ] }
             """);
 
-        var notes = ReadDoc().ByXref["@I00005@"].ChildrenByTag("NOTE").Select(n => n.Value).ToList();
-        Assert.Contains("Merged duplicate record of Duplicate Twin into this record.", notes);
-        Assert.DoesNotContain(notes, n => n.Contains("@I00006@"));
+        Assert.Empty(ReadDoc().ByXref["@I00005@"].ChildrenByTag("NOTE"));
     }
 
     [Fact]
@@ -174,6 +172,27 @@ public class ApplyMergeTests : ApplyTestBase
         Assert.False(result.Success);
         Assert.Contains(result.Errors, e => e.Contains("BIRT differs"));
         Assert.Equal(before, ReadBytes());
+    }
+
+    [Fact]
+    public void Merge_EqualStatements_KeepTheDuplicatesCitations()
+    {
+        WriteFile(
+        [
+            "0 HEAD", "1 GEDC", "2 VERS 7.0",
+            "0 @I1@ INDI", "1 NAME Ada /Vale/", "1 BIRT", "2 DATE 1800", "2 SOUR @S1@", "3 PAGE 1",
+            "1 SOUR @S1@", "2 PAGE 3", "1 CHAN", "2 DATE 1 JAN 2020",
+            "0 @I2@ INDI", "1 NAME Ada /Vale/", "1 BIRT", "2 DATE 1800", "2 SOUR @S1@", "3 PAGE 2",
+            "1 SOUR @S1@", "2 PAGE 4", "1 CHAN", "2 DATE 2 JAN 2020",
+            "0 @S1@ SOUR", "1 TITL Register",
+            "0 TRLR",
+        ]);
+
+        RunExpectSuccess("""{ "items": [ { "item": 1, "ops": [ { "op": "mergePerson", "survivor": "@I1@", "duplicate": "@I2@" } ] } ] }""");
+
+        var survivor = ReadDoc().ByXref["@I1@"];
+        Assert.Equal(["1", "2"], survivor.FirstChild("BIRT")!.ChildrenByTag("SOUR").Select(s => s.FirstChild("PAGE")!.Value));
+        Assert.Equal(["3", "4"], survivor.ChildrenByTag("SOUR").Select(s => s.FirstChild("PAGE")!.Value));
     }
 
     [Fact]

@@ -114,7 +114,7 @@ public sealed partial class DraftFindingReader
     DraftSource? ReadSource(JsonElement? el, string path)
     {
         if (el is not { } source
-            || !IsObject(source, path, "ref", "name", "author", "url", "locator", "accessed", "class", "information")) return null;
+            || !IsObject(source, path, "ref", "name", "author", "publication", "url", "locator", "accessed", "class", "information")) return null;
         string? sourceRef = Text(source, "ref", path);
         string? name = Text(source, "name", path, required: true);
         string? locator = Locator(source, path);
@@ -126,6 +126,7 @@ public sealed partial class DraftFindingReader
         return new DraftSource(name, Text(source, "author", path), Text(source, "url", path), locator, Text(source, "accessed", path), cls, info)
         {
             Ref = sourceRef,
+            Publication = Text(source, "publication", path),
         };
     }
 

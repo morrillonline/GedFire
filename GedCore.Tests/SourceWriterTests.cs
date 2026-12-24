@@ -51,6 +51,50 @@ public class SourceWriterTests
     }
 
     [Fact]
+    public void SeveralPagesOfOneSourceAtOnePoint_DescribeItOnce()
+    {
+        string ged = """
+            0 @S1@ SOUR
+            1 AUTH John Author
+            1 TITL Some Book
+            1 PUBL New York 1900
+            0 @S2@ SOUR
+            1 TITL Other Book
+            0 @I1@ INDI
+            1 NAME Abraham /Test/
+            1 SEX M
+            1 BIRT
+            2 DATE 1 JAN 1800
+            2 SOUR @S1@
+            3 PAGE p. 12
+            3 NOTE Indexed twice.
+            2 SOUR @S2@
+            3 PAGE 7
+            2 SOUR @S1@
+            3 PAGE p. 45
+            2 SOUR @S1@
+            3 PAGE p. 45
+            1 FAMS @F1@
+            0 @I2@ INDI
+            1 NAME Mary /Test/
+            1 SEX F
+            1 FAMS @F1@
+            0 @I3@ INDI
+            1 NAME Child /Test/
+            1 SEX M
+            1 FAMC @F1@
+            0 @F1@ FAM
+            1 HUSB @I1@
+            1 WIFE @I2@
+            1 CHIL @I3@
+            """;
+
+        string famPage = Generate55(ged).Single(f => !f.Key.StartsWith("index")).Value;
+
+        Assert.Contains(">John Author, <i>Some Book</i> (New York 1900), 12. Indexed twice; 45; Other Book, 7.", famPage);
+    }
+
+    [Fact]
     public void CitationCommentary_FollowsTheSourceInItsFootnote()
     {
         string html = AllHtml(Generate70(SiteFixtures.CommentaryGed));
