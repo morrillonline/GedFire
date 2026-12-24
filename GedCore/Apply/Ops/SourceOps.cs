@@ -133,12 +133,27 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
         if (Publ is not null) UpsertOptional(existing, "PUBL", Publ, at: null, changes);
         if (Abbr is not null) UpsertOptional(existing, "ABBR", Abbr, at: null, changes);
 
+        if (Title is not null && !composedNote) RetitleImportedNote(existing.FirstChild("NOTE")!, heldTitle, changes);
+
         bool noteFollows = composedNote && (Publ is not null || retitled);
         if ((Url is not null || noteFollows) && existing.FirstChild("TITL")?.Value is { } title)
         {
             string note = ComposedSourceNote.Compose(title, Publ ?? heldPubl, Url ?? SourceNoteUrl.Find(held));
             UpsertField(existing, "NOTE", note, at: null, changes);
         }
+    }
+
+    // An imported NOTE is a worded citation whose first line quotes the title.
+    private void RetitleImportedNote(GedRecord note, string heldTitle, List<string> changes)
+    {
+        string? quoted = new[] { Title!, heldTitle }
+            .FirstOrDefault(t => t.Length > 0 && note.Value.Contains(t, StringComparison.OrdinalIgnoreCase));
+        if (quoted is null) return;
+
+        string retitled = note.Value.Replace(quoted, Title!, StringComparison.OrdinalIgnoreCase);
+        if (retitled == note.Value) return;
+        changes.Add($"NOTE '{note.Value}' → '{retitled}'");
+        note.SetValue(retitled);
     }
 
     // An empty value removes the field.

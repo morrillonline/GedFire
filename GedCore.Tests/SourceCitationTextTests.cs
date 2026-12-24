@@ -288,7 +288,7 @@ public class SourceCitationTextTests
     }
 
     [Fact]
-    public void AComposedSourceNotesAccessDate_IsNotPrinted()
+    public void AComposedSourceNotesAddressAndAccessDate_AreNotPrinted()
     {
         string html = FamilyPage(Generate70("""
             0 @S1@ SOUR
@@ -316,7 +316,62 @@ public class SourceCitationTextTests
             1 CHIL @I3@
             """));
 
-        Assert.Contains("Vale Register, 4, https://example.org/register.", html);
+        Assert.Contains("Vale Register, 4.", html);
+        Assert.DoesNotContain("https://example.org/register", html);
         Assert.DoesNotContain("accessed", html);
+    }
+
+    [Fact]
+    public void AnItemsTitle_IsPrintedInTheFullNoteOnly()
+    {
+        string html = FamilyPage(Generate70("""
+            0 @S1@ SOUR
+            1 AUTH Ann Reed
+            1 TITL Vale Deeds
+            1 PUBL Vale, 1885
+            0 @M1@ OBJE
+            1 FILE https://example.org/deeds/1
+            2 FORM text/html
+            2 TITL Vale to Reed, 1801.
+            0 @M2@ OBJE
+            1 FILE https://example.org/deeds/2
+            2 FORM text/html
+            2 TITL Reed to Vale, 1802
+            0 @I1@ INDI
+            1 NAME Abraham /Test/
+            1 SEX M
+            1 BIRT
+            2 DATE 1 JAN 1800
+            2 SOUR @S1@
+            3 PAGE 19
+            3 OBJE @M1@
+            2 SOUR @S1@
+            3 PAGE 20
+            3 OBJE @M2@
+            1 DEAT
+            2 DATE 1 JAN 1880
+            2 SOUR @S1@
+            3 PAGE 19
+            3 OBJE @M1@
+            2 SOUR @S1@
+            3 PAGE 20
+            3 OBJE @M2@
+            1 FAMS @F1@
+            0 @I2@ INDI
+            1 NAME Mary /Test/
+            1 SEX F
+            1 FAMS @F1@
+            0 @I3@ INDI
+            1 NAME Child /Test/
+            1 SEX M
+            1 FAMC @F1@
+            0 @F1@ FAM
+            1 HUSB @I1@
+            1 WIFE @I2@
+            1 CHIL @I3@
+            """));
+
+        Assert.Contains("(Vale, 1885), 19, Vale to Reed, 1801, https://example.org/deeds/1; 20, Reed to Vale, 1802.", html);
+        Assert.Contains(">Reed, <i>Vale Deeds</i>, 19, 20.", html);
     }
 }

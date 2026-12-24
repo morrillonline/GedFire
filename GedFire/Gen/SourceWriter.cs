@@ -23,7 +23,8 @@ internal sealed class SourceWriter
     static void WriteFootnote(GedSourceRef sref, WebPage page, string annotation)
     {
         string? source = sref.NoCitation || sref.CommentaryOnly ? null : SourceKey(sref);
-        var reference = sref.NoCitation ? new CitationText("", null, "") : Reference(sref, page);
+        bool full = false;
+        var reference = sref.NoCitation ? new CitationText("", null, "") : Reference(sref, page, out full);
         string citation = Compose(reference.Lead + reference.Tail, annotation, sref);
         if (citation.Length == 0) return;
 
@@ -38,8 +39,13 @@ internal sealed class SourceWriter
             Italicize(Escape(reference.Head), reference.ItalicTitle),
             Escape(reference.Page),
             Escape(reference.Page.Length > 0 ? tail : citation[reference.Head.Length..]),
-            Escape(Compose(reference.Page.Length == 0 || reference.Page.EndsWith('.') ? reference.Page : reference.Page + ".", annotation, sref))));
+            Escape(Locator(reference.Page, annotation, sref)),
+            Escape(Locator(CitationText.Join(reference.Page, SourceCitationText.Item(sref)), annotation, sref)),
+            full));
     }
+
+    static string Locator(string location, string annotation, GedSourceRef sref) =>
+        Compose(location.Length == 0 || location.EndsWith('.') ? location : location + ".", annotation, sref);
 
     static string SourceKey(GedSourceRef sref) => sref.GlobalSource?.Xref is { Length: > 0 } xref ? xref : sref.Title;
 
@@ -51,10 +57,11 @@ internal sealed class SourceWriter
     }
 
     // The full reference the first time the page cites a source; its short form after that.
-    static CitationText Reference(GedSourceRef sref, WebPage page)
+    static CitationText Reference(GedSourceRef sref, WebPage page, out bool full)
     {
-        bool first = page.FirstCitationOf(SourceKey(sref));
-        return !first && SourceCitationText.Short(sref) is { } shortForm ? shortForm : SourceCitationText.Reference(sref);
+        var shortForm = page.FirstCitationOf(SourceKey(sref)) ? null : SourceCitationText.Short(sref);
+        full = shortForm is null;
+        return shortForm ?? SourceCitationText.Reference(sref);
     }
 
     static string Italicize(string html, string? title)

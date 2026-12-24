@@ -114,7 +114,7 @@ public static class FindingSchemas
                 "publication": { "type": "string", "minLength": 1, "description": "Place, publisher and year, written on a new source record only when every finding of the collection that gives them agrees. Keep them out of the locator." },
                 "url": { "type": "string", "description": "Written on the source record only when every finding of the collection gives the same one." },
                 "itemUrl": { "type": "string", "description": "Web address of the item read, linked from the citation. Keep it out of the locator." },
-                "itemTitle": { "type": "string", "minLength": 1, "description": "The item's title or description, held with itemUrl; not printed." },
+                "itemTitle": { "type": "string", "minLength": 1, "description": "The item's title or description, held with itemUrl and printed in the full note." },
                 "locator": { "type": "string", "minLength": 1, "description": "The location within the source, copied into each citation's page. Omit only to add to a held page-less citation with citeOnly." },
                 "accessed": { "type": "string" },
                 "class": { "type": "string", "enum": ["original", "image copy", "derivative", "authored", "user-contributed"] },

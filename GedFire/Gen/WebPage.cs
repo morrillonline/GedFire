@@ -6,7 +6,10 @@ namespace GedFire.Gen;
 /// One citation of a source in escaped HTML: the source's description, the location in it, what follows the location,
 /// and what it reads as when its note already describes the source.
 /// </summary>
-public sealed record FootnoteCitation(string Source, string Head, string Page, string Tail, string Locator);
+/// <param name="ItemLocator">The locator naming the item read, used when the note describes the source in full.</param>
+/// <param name="IsFull">Whether this citation's description is the full reference rather than the short form.</param>
+public sealed record FootnoteCitation(
+    string Source, string Head, string Page, string Tail, string Locator, string ItemLocator, bool IsFull);
 
 /// <summary>
 /// A page under construction: its HTML and its notes. Each [n] marker in the body links to its entry in the Sources
@@ -42,8 +45,12 @@ public sealed class WebPage
                 yield break;
             }
 
-            var later = sameSource.Skip(1).Select(c => c.Citation!).ToList();
-            var joined = IsBarePage(first) ? later.Where(IsBarePage).ToList() : [];
+            var later = sameSource.Skip(1).Select(c => c.Citation!)
+                .Select(c => first.IsFull ? c with { Locator = c.ItemLocator } : c)
+                .ToList();
+            var joined = IsBarePage(first.IsFull ? first with { Locator = first.ItemLocator } : first)
+                ? later.Where(IsBarePage).ToList()
+                : [];
             yield return joined.Count == 0
                 ? sameSource[0].Text
                 : first.Head + ", " + PageList.Join(joined.Select(c => c.Page).Prepend(first.Page)) + first.Tail;
