@@ -111,9 +111,11 @@ public sealed class GetRecordTool
                 "page": { "type": ["string", "null"] },
                 "dataText": { "type": ["string", "null"], "description": "The quoted or transcribed text recorded with the citation." },
                 "quay": { "type": ["integer", "null"], "minimum": 0, "maximum": 3, "description": "Citation quality, 0 (unreliable) through 3 (direct evidence)." },
-                "commentary": { "type": ["string", "null"], "description": "The author's comment on the citation (its NOTE), printed after the source in the footnote." }
+                "commentary": { "type": ["string", "null"], "description": "The author's comment on the citation (its NOTE), printed after the source in the footnote." },
+                "url": { "type": ["string", "null"], "description": "The web address the citation links." },
+                "urlTitle": { "type": ["string", "null"] }
               },
-              "required": ["kind", "source", "page", "dataText", "quay", "commentary"]
+              "required": ["kind", "source", "page", "dataText", "quay", "commentary", "url", "urlTitle"]
             },
             "MediaFile": {
               "type": "object",

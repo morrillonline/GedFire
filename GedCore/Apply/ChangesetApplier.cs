@@ -145,6 +145,7 @@ public static class ChangesetApplier
         // StampChangeDates, serialization, and OutputBytes, so validate_changeset sees the
         // same "after" state apply_changeset does. The mutation is on doc and is discarded.
         var state = utcNow is { } fixedClock ? new ApplyState(doc) { UtcNow = fixedClock } : new ApplyState(doc);
+        state.CitationLinkCandidates.UnionWith(CitationLinks.Cited(doc));
         try
         {
             foreach (var op in usedSources.SelectMany(g => g.Ops))
@@ -171,6 +172,7 @@ public static class ChangesetApplier
             ApplyFamcBackLinks(state, result.Log);
             SharedNotes.DeleteUnused(state, result.Log);
             UncitedSources.Delete(state, result.Log);
+            CitationLinks.DeleteUnused(state, result.Log);
         }
         catch (InvalidOperationException ex)
         {

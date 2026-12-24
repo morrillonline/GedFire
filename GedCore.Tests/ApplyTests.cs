@@ -23,8 +23,7 @@ public class ApplyTests : ApplyTestBase
       "newSources": [
         { "xref": "@NewS1@", "ops": [
           { "op": "createOrUpdateSource", "xref": "@NewS1@", "auth": "Test Funeral Home",
-            "title": "Test obituary", "url": "https://example.org/obit",
-            "accessed": "2026-07-04" } ] }
+            "title": "Test obituary", "url": "https://example.org/obit" } ] }
       ],
       "items": [
         { "item": 1, "target": "@I00001@", "ops": [
@@ -119,7 +118,7 @@ public class ApplyTests : ApplyTestBase
         var sour = doc.ByXref["@S00002@"];
         Assert.Equal("Test Funeral Home", sour.FirstChild("AUTH")!.Value);
         Assert.Equal(
-            "Test obituary, online at https://example.org/obit (accessed 2026-07-04).",
+            "Test obituary, online at https://example.org/obit.",
             sour.FirstChild("NOTE")!.Value);
 
         // record grouping preserved: INDIs, then FAMs, then SOURs, then TRLR

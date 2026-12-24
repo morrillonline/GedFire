@@ -23,14 +23,22 @@ internal sealed class SourceWriter
     static void WriteFootnote(GedSourceRef sref, WebPage page, string annotation)
     {
         string? source = sref.NoCitation || sref.CommentaryOnly ? null : SourceKey(sref);
-        var reference = sref.NoCitation ? new CitationText("", null) : Reference(sref, page);
-        string citation = Compose(reference.Text, annotation, sref);
+        var reference = sref.NoCitation ? new CitationText("", null, "") : Reference(sref, page);
+        string citation = Compose(reference.Lead + reference.Tail, annotation, sref);
         if (citation.Length == 0) return;
 
         // Everything a citation says comes from the file, so all of it is escaped: none of it is markup.
-        string html = Italicize(Escape(citation), reference.ItalicTitle);
-        if (string.IsNullOrEmpty(source)) page.AddFootnote(html);
-        else page.AddFootnote(html, source, Escape(Compose(SourceCitationText.Locator(sref), annotation, sref)));
+        if (string.IsNullOrEmpty(source) || reference.Head.Length == 0)
+        {
+            page.AddFootnote(Italicize(Escape(citation), reference.ItalicTitle));
+            return;
+        }
+        string tail = Compose(reference.Tail, annotation, sref);
+        page.AddFootnote(new FootnoteCitation(source,
+            Italicize(Escape(reference.Head), reference.ItalicTitle),
+            Escape(reference.Page),
+            Escape(reference.Page.Length > 0 ? tail : citation[reference.Head.Length..]),
+            Escape(Compose(reference.Page.Length == 0 || reference.Page.EndsWith('.') ? reference.Page : reference.Page + ".", annotation, sref))));
     }
 
     static string SourceKey(GedSourceRef sref) => sref.GlobalSource?.Xref is { Length: > 0 } xref ? xref : sref.Title;

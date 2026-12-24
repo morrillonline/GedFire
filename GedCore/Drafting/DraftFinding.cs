@@ -15,6 +15,11 @@ public sealed record DraftSource(
 
     /// <summary>The place, publisher and year, written as a new source's PUBL.</summary>
     public string? Publication { get; init; }
+
+    /// <summary>The web address and title of the item read, linked from each of the finding's citations.</summary>
+    public string? ItemUrl { get; init; }
+
+    public string? ItemTitle { get; init; }
 }
 
 /// <summary>

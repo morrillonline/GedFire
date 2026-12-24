@@ -78,7 +78,9 @@ Keep `--read-only` until you understand the [safety limits](#safety-and-review).
 [Browse the generated family pages](https://morrillonline.github.io/GedFire/).
 CI rebuilds this site from the fictional Ash family whenever the demo or the code changes on `main`. Each page
 ends with its sources; click a footnote number to jump to one, or hover over it for a preview. A footnote that cites one
-source several times names it once, then lists the other pages; a later note uses the source's abbreviation (`ABBR`) when it has one. Each family page
+source several times names it once and joins its pages; a later note uses the source's abbreviation (`ABBR`), or the
+author's surname and a short title. A full note ends with the web address a citation links. A publication such as
+`Vale Series 30; Vale: Ames Press, 1910` names the series outside the parentheses. Each family page
 has two print buttons: **Print Page** prints the page as it looks, and **Print Document** prints the family as a
 sketch in the style of the NEHGS *Register*, with its own endnotes. An agent can also write one family's sketch on its
 own, as an HTML file, with the MCP tool `get_record` and `register: true`.

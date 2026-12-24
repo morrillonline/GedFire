@@ -161,6 +161,9 @@ internal sealed class ApplyState(GedDocument doc)
 
     public void Mutated() => Mutations++;
 
+    /// <summary>Web media objects a citation linked, or came to link, in this run; each goes when nothing links it.</summary>
+    public HashSet<string> CitationLinkCandidates { get; } = new(StringComparer.Ordinal);
+
     private void Bump(string tag, int delta)
     {
         int value = Deltas.GetValueOrDefault(tag) + delta;
@@ -273,6 +276,12 @@ internal sealed class ApplyState(GedDocument doc)
         [.. citations.Select(ResolveCitation)];
 
     private Citation ResolveCitation(Citation c)
+    {
+        var resolved = ResolveSource(c);
+        return c.Url is { Length: > 0 } url ? resolved with { LinkXref = CitationLinks.Ensure(this, url, c.UrlTitle) } : resolved;
+    }
+
+    private Citation ResolveSource(Citation c)
     {
         string source = Resolve(c.Source);
         return ItemSourceRedirects.TryGetValue(source, out var replacement)

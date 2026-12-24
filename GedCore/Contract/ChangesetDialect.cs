@@ -35,7 +35,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "4.14";
+    public const string SchemaVersion = "4.15";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -145,8 +145,7 @@ public static class ChangesetDialect
             Str("publ", "Publication facts: place, publisher and year, such as \"Boston: Ames Press, 1890\". On an existing source an empty string removes it."),
             Str("abbr", "The short form later citations print, without a page, such as \"Author, Short Title\". On an existing source an empty string removes it."),
             Str("url", "Online location, folded into the source's composed NOTE. On an existing source an empty string removes it; leaving it out keeps the held one."),
-            Str("accessed", "Access date, folded into the source's composed NOTE. On an existing source an empty string removes it; leaving it out keeps the held one."),
-            new DialectField("allCitations", DialectType.Boolean, "Write auth, publ or abbr on a source several structures cite, changing all their citations, instead of copying it. Not with title, url or accessed.")),
+            new DialectField("allCitations", DialectType.Boolean, "Write auth, title, publ or abbr on a source several structures cite, changing all their citations, instead of copying it. Not with url.")),
         OpShape("deleteSource",
             Xref("xref", "The source's xref. Absent is a no-op. Refused while any structure still cites it: delete those citations first, so provenance is never silently lost.", required: true)),
         OpShape("createOrUpdateCitation",
@@ -274,6 +273,8 @@ public static class ChangesetDialect
             Str("replacesPage", "The page of this source's existing citation on the structure that this one corrects; its page becomes page. Without it, a page is never changed."),
             Str("dataText", "A verbatim extract, written as the citation's DATA.TEXT. draft_changeset writes none: a drafted citation says where the record is, and the extract stays in the finding. A held citation's text is left alone when this is omitted."),
             new("quay", DialectType.Integer, "The GEDCOM QUAY assessment, 0 to 3.") { Minimum = 0, Maximum = 3 },
+            Str("url", "The web address of the item cited, not part of page. Linked as a media object and printed after the page in the full note. An empty string removes the held link."),
+            Str("urlTitle", "The item's title or description, held with url; not printed."),
             Str("commentary", "A sentence or two of the author's own comment on what this source says, written as the citation's NOTE and printed after the source in the footnote. Required, and the only field, when source is @VOID@."),
             Strs("findings", "The ids of the findings this citation was drafted from, each an entry of the changeset's findings table; draft_changeset writes it on every citation it drafts from a finding. check_plausibility reads each finding's extract and record through it. Read from the changeset only; nothing extra is written to the file.") with { MinItems = 1 },
         ]),
@@ -351,6 +352,8 @@ public static class ChangesetDialect
             Str("author", "The author."),
             Str("publication", "The place, publisher and year."),
             Str("url", "The online location."),
+            Str("itemUrl", "The web address of the item read."),
+            Str("itemTitle", "The item's title."),
             Str("locator", "Where in the source, not its name or author; copied into each citation's page."),
             Str("accessed", "The access date."),
             Str("class", "The source class."),

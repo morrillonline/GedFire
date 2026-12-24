@@ -14,7 +14,7 @@ public class NewSourceTitleRuleTests
 
     static IReadOnlyList<GedDiagnostic> NewSource(string title, EvidenceOptions? options = null)
     {
-        string source = $$"""{ "xref": "@NewS1@", "ops": [{ "op": "createOrUpdateSource", "xref": "@NewS1@", "title": "{{title}}", "url": "https://example.org/1", "accessed": "1 JAN 2026" }] }""";
+        string source = $$"""{ "xref": "@NewS1@", "ops": [{ "op": "createOrUpdateSource", "xref": "@NewS1@", "title": "{{title}}", "url": "https://example.org/1" }] }""";
         string vital = Vital("DEAT", "\"date\": \"1890\"", """{ "source": "@NewS1@", "page": "memorial 1", "dataText": "John Smith, died 1890", "quay": 2, "findings": ["F-1"] }""");
         return Check(Document(records: Held), Changeset(vital, newSources: source), [Finding("F-1", "John Smith, died 1890")], options);
     }

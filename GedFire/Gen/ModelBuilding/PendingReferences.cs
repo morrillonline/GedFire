@@ -13,6 +13,7 @@ internal sealed class PendingReferences
     public readonly record struct MediaLink(string Xref, string? Title, GedCrop? Crop);
 
     public Dictionary<GedSourceRef, string> SourceXrefs { get; } = new();
+    public Dictionary<GedSourceRef, List<string>> CitationMedia { get; } = new();
 
     public Dictionary<GedIndividual, string> ParentFamilyXrefs { get; } = new();
     public Dictionary<GedIndividual, List<string>> SpouseFamilyXrefs { get; } = new();

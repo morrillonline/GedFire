@@ -45,7 +45,7 @@ public class SourceWriterTests
         string famPage = files.Single(f => !f.Key.StartsWith("index")).Value;
 
         Assert.Contains(">John Author, <i>Some Book</i> (New York 1900), 12.", famPage);
-        Assert.Contains(">John Author, <i>Some Book</i>, 45.", famPage);
+        Assert.Contains(">Author, <i>Some Book</i>, 45.", famPage);
         Assert.DoesNotContain("ibid.", famPage);
         Assert.Contains("<h3 class=\"sec\" id=\"sources\">Sources</h3>\r\n<ol class=\"src\">", famPage);
     }
@@ -154,7 +154,7 @@ public class SourceWriterTests
 
     [Fact]
     public void AFootnoteFromASourceNoteThatOmitsTheAuthor_NamesTheAuthor_AndSetsTheCommentaryOffItsExtract() =>
-        Assert.Contains("Town Clerk, Town Records, online at https://example.org, 4. Ezra Vale, miller. The clerk spelled it Vail.", SiteFixtures.FactsPage);
+        Assert.Contains("Town Clerk, Town Records, 4, https://example.org. Ezra Vale, miller. The clerk spelled it Vail.", SiteFixtures.FactsPage);
 
     [Fact]
     public void MarkupInAFootnote_IsShownAsTextInEveryPartOfTheCitation()

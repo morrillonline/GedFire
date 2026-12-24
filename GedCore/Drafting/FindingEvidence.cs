@@ -81,6 +81,8 @@ internal static class FindingEvidence
         Set(node, "author", source.Author);
         Set(node, "publication", source.Publication);
         Set(node, "url", source.Url);
+        Set(node, "itemUrl", source.ItemUrl);
+        Set(node, "itemTitle", source.ItemTitle);
         Set(node, "locator", source.Locator);
         Set(node, "accessed", source.Accessed);
         node["class"] = source.Class;

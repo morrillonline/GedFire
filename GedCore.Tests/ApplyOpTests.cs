@@ -622,20 +622,20 @@ public class ApplyOpTests : ApplyTestBase
     }
 
     [Fact]
-    public void Source_Update_KeepsTheOtherOfUrlAndAccessed_AndAnEmptyValueClearsAField()
+    public void Source_Update_KeepsTheUrlWhenTheTitleChanges_AndAnEmptyValueClearsAField()
     {
         WriteBaseFile();
         RunExpectSuccess("""
             { "items": [ { "item": 1, "ops": [
               { "op": "createOrUpdateSource", "xref": "@S00001@", "auth": "County Clerk",
-                "url": "https://example.org/reg", "accessed": "1 JAN 2026" } ] } ] }
+                "url": "https://example.org/reg" } ] } ] }
             """);
 
         RunExpectSuccess("""
             { "items": [ { "item": 1, "ops": [
-              { "op": "createOrUpdateSource", "xref": "@S00001@", "accessed": "2 FEB 2026" } ] } ] }
+              { "op": "createOrUpdateSource", "xref": "@S00001@", "title": "Renamed source" } ] } ] }
             """);
-        Assert.Equal("Existing source, online at https://example.org/reg (accessed 2 FEB 2026).",
+        Assert.Equal("Renamed source, online at https://example.org/reg.",
             ReadDoc().ByXref["@S00001@"].FirstChild("NOTE")!.FullValue());
 
         RunExpectSuccess("""
@@ -643,7 +643,7 @@ public class ApplyOpTests : ApplyTestBase
               { "op": "createOrUpdateSource", "xref": "@S00001@", "auth": "", "url": "" } ] } ] }
             """);
         var sour = ReadDoc().ByXref["@S00001@"];
-        Assert.Equal("Existing source (accessed 2 FEB 2026).", sour.FirstChild("NOTE")!.FullValue());
+        Assert.Equal("Renamed source.", sour.FirstChild("NOTE")!.FullValue());
         Assert.Null(sour.FirstChild("AUTH"));
     }
 

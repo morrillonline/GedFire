@@ -17,6 +17,11 @@ internal sealed class CitationBuilder(SourcePlan sources, CitableFindings citabl
             if (byKey.Key.Locator is not null) citation["page"] = byKey.Key.Locator;
             if (byKey.Key.ReplacesPage is not null) citation["replacesPage"] = byKey.Key.ReplacesPage;
             citation["quay"] = byKey.Key.Quay;
+            if (byKey.Select(c => c.Finding.Source).FirstOrDefault(s => s.ItemUrl is not null) is { } linked)
+            {
+                citation["url"] = linked.ItemUrl;
+                if (linked.ItemTitle is not null) citation["urlTitle"] = linked.ItemTitle;
+            }
             citation["findings"] = new JsonArray([.. byKey.Select(c => c.Finding.Id).Distinct().Select(id => (JsonNode)id)]);
             result[byKey.Key] = citation;
         }

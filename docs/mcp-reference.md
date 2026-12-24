@@ -461,7 +461,8 @@ same entry corrects it, applied with `force: true`:
   `{"relationEdits": {"0": {"cites": {"0": {"commentary": "…"}}}}}` sets the
   commentary of the first cite of the first relation.
 - **`source`** corrects `draft.source`: `class`, `information`, `locator`,
-  `accessed`, `name` and `ref`. `null` removes `locator`, `accessed` or `ref`.
+  `accessed`, `itemUrl`, `itemTitle`, `name` and `ref`. `null` removes `locator`,
+  `accessed`, `itemUrl`, `itemTitle` or `ref`.
 - **`extractEdits`**, a list of `{replace, with}`, replaces a misread or
   unread span with the image's reading, in order, such as
   `{"replace": "[?] dwelling", "with": "my dwelling"}`. Each `replace` must
@@ -998,7 +999,7 @@ that hold these shapes are built from the same definitions.
   the major version and with it the `$id`.
 - Release notes name every schema version change.
 
-Current versions: `finding` 5.4 (an event fact may take `value` `"Y"` alone, with no date or place, for a record that says only that the event happened, request G85; 5.3: any finding may carry `search`, the search that found its record, with `hits` at least 1, request G87; 5.2: `purpose` takes `dead-end`, a search that found nothing, with its `search`, request G81; 5.1: an optional `purpose`, whose one value `biography` declares that a biography note entry cites
+Current versions: `finding` 5.6 (a source takes `itemUrl` and `itemTitle`; `finding-file` 5.8, `correlation` 1.5 and `draft-report` 4.15 follow), `changeset` 4.15 (a citation takes `url` and `urlTitle`; `createOrUpdateSource` drops `accessed`, and `allCitations` allows `title`), `finding` 5.4 (an event fact may take `value` `"Y"` alone, with no date or place, for a record that says only that the event happened, request G85; 5.3: any finding may carry `search`, the search that found its record, with `hits` at least 1, request G87; 5.2: `purpose` takes `dead-end`, a search that found nothing, with its `search`, request G81; 5.1: an optional `purpose`, whose one value `biography` declares that a biography note entry cites
 the finding, request G61; 5.0, breaking: a finding holds no `notes`; a biography is given as `draft_changeset` note entries
 that cite the findings, request G55; 4.6: an exclusion's `contradiction.field` may also be `recordPerson`, `recordDeathYear`, `aliveAfter`, `minAge` or `estimatedBirth`, request G51; 4.5: an argument's anchor may be a classed object, an
 exclusion takes `contradiction`, and an argument must give an anchor, a survey, and for
@@ -1027,8 +1028,8 @@ were addressed by naming neither. Added: the `deleteMediaLink`, `deletePerson` a
 `deleteFamily` ops; `substructures` on every structure that writes a fact, replacing the
 held values of their tag on an existing fact, an empty value removing the tag;
 `replacedCitations` on `createOrUpdateNote`; `parent` on `deleteParent`; an empty
-`auth`, `url` or `accessed` on a source, and an empty media or link `title`, clears the
-field, and a source update keeps the held `url` or `accessed` it does not name; a
+`auth` or `url` on a source, and an empty media or link `title`, clears the
+field, and a source update keeps the held `url` it does not name; a
 `marriage` no longer requires a citation, as no other fact does; 3.2: a citation takes
 `replacesPage`, and a new page of a cited source is added beside, never
 written over a held page; 3.1 let a citation take
@@ -1055,7 +1056,7 @@ It may also carry `people`, `relations`, and an identity `argument`.
 
 | Field | Content |
 |---|---|
-| `source` | `name`, `locator`, `class`, `information`; optional `ref`, `author`, `url`, `accessed`. `locator` may be omitted only as described under "Naming a source by xref". |
+| `source` | `name`, `locator`, `class`, `information`; optional `ref`, `author`, `url`, `accessed`, and `itemUrl` with `itemTitle`, the item read, which its citations link. `locator` is the location within the source and may be omitted only as described under "Naming a source by xref". |
 | `target` | `xref`; optional `card` and `name`. |
 | Each fact | `record`, `fact`, per-fact `quay`; date/place, a text `value` (NAME, SEX), an attribute's `value` with date/place (an `OCCU` date names no day), or an event's `value` `"Y"` alone; optional `excerpt`, `class`, `information`, `commentary`. A `commentaryOnly` fact takes only `commentary` and date/place. A `citeOnly` fact may take `replacesPage`, the held page its `source.locator` corrects. |
 | Each relation | `kind` and the link's people and family; `quay` unless a removal or `commentaryOnly`; optional `excerpt`, `cites`, `commentary`, `replacesPage` (the held family-citation page `source.locator` corrects). A `commentaryOnly` relation takes only the link and `commentary`. |
@@ -1997,7 +1998,12 @@ references resolve to the same allocated xref. Library callers receive
   stated citations of one source with the same page and grade are refused. A
   page is never changed unless
   the citation names the page it corrects with `replacesPage`, such as
-  `{"source": "@S1@", "page": "p. 121", "replacesPage": "p. 112"}`; naming a
+  `{"source": "@S1@", "page": "p. 121", "replacesPage": "p. 112"}`. A citation's
+  `page` is the location alone: `url` is the web address of the item read,
+  written as the citation's link to a media object, and `urlTitle` its title.
+  An empty `url` removes the link. So
+  `{"source": "@S1@", "page": "19", "replacesPage": "19, Return (https://example.org/19)", "url": "https://example.org/19", "urlTitle": "Return"}`
+  splits a held page into its parts; naming a
   page the structure does not cite is an error. `deleteCitation` can select a
   page, and with `quay` one grade of a page cited at several. With `text`, the
   citation's `DATA.TEXT` exactly as held, it removes the one citation of the
@@ -2165,7 +2171,6 @@ run of letters or digits.
 | GEN593 | With `noteEventWords`: a note speaks of an event its record does not hold. | |
 | GEN601 | A written CENS or RESI (or a `requireDate` tag) has no date. | |
 | GEN602 | A place has a level that is all digits or is a date. | |
-| GEN603 | A new source has a `url` and no `accessed`. | |
 | GEN604 | A new family has neither husband nor wife. | |
 | GEN605 | An item changes nothing. | |
 | GEN606 | A child link cites records, none of which states the child's parentage (`child-of` from the child, or `parent-of` to the child). | yes |

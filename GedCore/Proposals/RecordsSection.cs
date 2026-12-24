@@ -48,7 +48,7 @@ internal static class RecordsSection
         if (withClasses)
         {
             parts.Add($"{Json.Text(source, "class")}, {Json.Text(source, "information")}");
-            parts.Add(Json.Filled(source, "url") is { } url ? $"[online]({url})" : null);
+            parts.Add((Json.Filled(source, "itemUrl") ?? Json.Filled(source, "url")) is { } url ? $"[online]({url})" : null);
             parts.Add(Json.Filled(source, "accessed") is { } accessed ? $"accessed {accessed}" : null);
         }
         return string.Join(" · ", parts.OfType<string>());

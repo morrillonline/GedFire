@@ -23,7 +23,7 @@ public sealed record MediaDetail(string Xref, string? Title, CropDetail? Crop, I
 /// (the author's comment alone, SOUR @VOID@). Source is null for an inline
 /// note that names no source record, and for commentary.
 /// </summary>
-public sealed record CitationDetail(string Kind, string? Source, string? Page, string? DataText, int? Quay, string? Commentary = null);
+public sealed record CitationDetail(string Kind, string? Source, string? Page, string? DataText, int? Quay, string? Commentary = null, string? Url = null, string? UrlTitle = null);
 
 public sealed record EventDetail(
     string? Date,

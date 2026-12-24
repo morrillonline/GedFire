@@ -19,6 +19,15 @@ public sealed record Citation(string Source, string? Page, string? DataText, int
     /// <summary>The page of this source's existing citation on the structure that this one corrects; without it a new page is added beside.</summary>
     public string? ReplacesPage { get; init; }
 
+    /// <summary>The web address of the item cited, linked as a media object; "" unlinks the held one.</summary>
+    public string? Url { get; init; }
+
+    /// <summary>The item's title, held on the media object of <see cref="Url"/>.</summary>
+    public string? UrlTitle { get; init; }
+
+    // The media object of Url, set by ApplyState.ResolveCitations.
+    internal string? LinkXref { get; init; }
+
     /// <summary>The ids of the findings this citation was drafted from; read from the changeset only, never written to the file.</summary>
     public IReadOnlyList<string> Findings { get; init; } = [];
 
@@ -42,6 +51,8 @@ public sealed record Citation(string Source, string? Page, string? DataText, int
     {
         Commentary = JsonRead.Str(el, "commentary"),
         ReplacesPage = JsonRead.Str(el, "replacesPage"),
+        Url = JsonRead.Str(el, "url"),
+        UrlTitle = JsonRead.Str(el, "urlTitle"),
         Findings = JsonRead.StrArray(el, "findings"),
     };
 }

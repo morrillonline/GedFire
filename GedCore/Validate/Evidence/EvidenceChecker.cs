@@ -38,7 +38,6 @@ public static class EvidenceChecker
         new NoteEventWordsRule(),
         new UndatedFactRule(),
         new DateInPlaceRule(),
-        new SourceAccessDateRule(),
         new PartnerlessFamilyRule(),
         new UnchangedItemRule(),
         new StatedParentageRule(),

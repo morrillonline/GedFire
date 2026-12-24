@@ -9,8 +9,7 @@
           "xref": "@New1@",
           "auth": "Test Grave Index",
           "title": "Find a Grave Index (Allen Test, d. 1998)",
-          "url": "https://example.org/memorial/1",
-          "accessed": "2026-07-11"
+          "url": "https://example.org/memorial/1"
         }
       ]
     },
@@ -22,8 +21,7 @@
           "xref": "@New2@",
           "auth": "Test Grave Index",
           "title": "Find a Grave Index (Edna Test, d. 2001)",
-          "url": "https://example.org/memorial/2",
-          "accessed": "2026-07-11"
+          "url": "https://example.org/memorial/2"
         }
       ]
     }

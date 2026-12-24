@@ -23,6 +23,8 @@ internal sealed class SourceRefParser(PendingReferences pending)
             sref.Quay = quay;
 
         ReadAnnotation(sourRec, sref);
+        var linked = sourRec.ChildrenByTag("OBJE").Select(o => o.Value).ToList();
+        if (linked.Count > 0) pending.CitationMedia[sref] = linked;
 
         // A citation's NOTE is the author's commentary on it (GEDCOM 7 NOTE_STRUCTURE).
         sref.Commentary = sourRec.FirstChild("NOTE")?.FullValue().Trim() ?? "";
