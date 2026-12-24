@@ -23,16 +23,8 @@ public sealed class SelectTargetsTool
     public const int MaxXrefs = 500;
 
     public const string Description =
-        "Deal research cards from this server's GEDCOM. A card is a gap worth points: New parent, New spouse, New child (for a " +
-        "childless couple), Enrich person, or, for a man, Biography. Enrich person lists each birth, death and marriage lacking an " +
-        "exact date (a cited range of 12 months or less at QUAY 2 or higher counts), an exact place or a citation, one point per " +
-        "missing part. Two modes: people and surnames draws people at random from those who bear, or are married to someone who " +
-        "bears, one of the surnames, never anyone born within the last 100 years; xrefs scores exactly those people, deterministically. " +
-        "Each person brings every card that pays for them, each with its points, difficulty band, the facts to start from and possible " +
-        "duplicates. A draw seats at most one person with Legendary cards, favours people with relationship cards over those with only " +
-        "Enrich person, and deals Biography only beside another card. suppressedCards lists each withheld card and why; New spouse for " +
-        "someone who died before 17 and New child where a spouse was born within the last 40 years are neither dealt nor listed. " +
-        "validate_changeset pays every card by the same rules.";
+        "Deal research cards: gaps worth points (new parent, spouse or child, enrich a person, biography). Draw " +
+        "people at random by surname, or score given xrefs. Writes nothing.";
 
     public const string InputSchemaJson = """
         {
@@ -55,7 +47,7 @@ public sealed class SelectTargetsTool
               "minItems": 1,
               "maxItems": 500,
               "items": { "type": "string", "pattern": "^@[^@]+@$", "minLength": 3 },
-              "description": "Person xrefs to score instead of drawing, e.g. [\"@I00006@\"]. Every eligible gap becomes a target, and a named man also gets his Biography card even with no other gap; suppressedCards reports the cards withheld and why. Cannot be combined with people or surnames."
+              "description": "Score exactly these people instead of drawing. Not with people or surnames."
             },
             "maxMotherAgeAtMarriage": {
               "type": "integer",
@@ -69,31 +61,31 @@ public sealed class SelectTargetsTool
               "minimum": 0,
               "maximum": 100,
               "default": 1,
-              "description": "Withhold a childless couple's New child card when the marriage's longest possible length, to either spouse's death or burial or a divorce, is under this many years. Default 1; 0 turns the rule off."
+              "description": "Withhold New child when the marriage could not have lasted this many years. Default 1; 0 turns it off."
             },
             "includeSuppressed": {
               "type": "boolean",
               "default": false,
-              "description": "Only with xrefs: also deal the cards the anchor, never-married and childless-couple rules withhold. Out-of-scope cards and the 40-year New child floor still apply; suppressedCards then lists only the out-of-scope cards."
+              "description": "With xrefs: also deal cards the anchor, never-married and childless-couple rules withhold."
             },
             "studySurnames": {
               "type": "array",
               "minItems": 1,
               "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
-              "description": "The surnames of a surname study, e.g. [\"Ashworth\", \"Ashwirth\"]. With people or with xrefs, cards outside the study's scope are withheld and listed in suppressedCards: every card of a person who neither bears one of these nor is married to someone who does; New parent, New spouse and Biography of a spouse who does not bear one; and New child of a family whose husband does not bear one."
+              "description": "A surname study's surnames; cards outside its scope are suppressed."
             },
             "scopeXrefs": {
               "type": "array",
               "minItems": 1,
               "maxItems": 5000,
               "items": { "type": "string", "pattern": "^@[^@]+@$", "minLength": 3 },
-              "description": "Only with xrefs, in place of studySurnames: the people of a study that names them, such as an ancestor, descendant or lineage study, typically the people research_brief's generations lists and their spouses. A listed person gets every card; every card of anyone else is withheld and listed in suppressedCards with a reason starting \"out of study scope:\"."
+              "description": "With xrefs, in place of studySurnames: a study's people by xref; only they get cards."
             },
             "belowQuay": {
               "type": "integer",
               "minimum": 1,
               "maximum": 3,
-              "description": "Only with xrefs: also list on each Enrich person card every cited birth, death or marriage (an exact burial standing for the death) whose best citation QUAY is below this, a citation with no QUAY grading below every QUAY. Each scores one point for a citation that raises its grade."
+              "description": "With xrefs: also score cited facts whose best QUAY is below this."
             }
           },
           "oneOf": [
@@ -125,7 +117,7 @@ public sealed class SelectTargetsTool
                 },
                 "required": ["xref", "name", "cardType", "reason"]
               },
-              "description": "Cards withheld, with the rule and the values behind it: relationship gaps needing enrichment first, a New spouse card answered by a cited never-married fact, New child cards the couple almost certainly could not win, and, with studySurnames, cards outside the study's scope."
+              "description": "Cards withheld, with the rule and values behind each."
             },
             "xrefsWithoutGaps": {
               "type": "array",

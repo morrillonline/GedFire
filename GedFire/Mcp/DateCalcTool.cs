@@ -14,10 +14,9 @@ public sealed class DateCalcTool
     public const string Title = "Date Calculator";
 
     public const string Description =
-        "Perform exact genealogical date arithmetic without reading the bound GEDCOM. Use normalize to resolve " +
-        "a dual-dated year, add or sub to apply a y/m/d age to an exact Gregorian date, or diff to calculate " +
-        "the elapsed canonical age between two exact Gregorian dates. Qualified, partial, BCE, ranged, and " +
-        "non-Gregorian dates are rejected rather than having uncertainty or calendar semantics invented.";
+        "Exact genealogical date arithmetic, without reading the bound GEDCOM: normalize a dual-dated year, add or " +
+        "subtract an age, or take the difference of two exact Gregorian dates. Refuses partial, qualified, ranged, " +
+        "BCE and non-Gregorian dates.";
 
     public const string InputSchemaJson = """
         {

@@ -23,27 +23,8 @@ public sealed class StripFindingQuotationsTool
     public const string Title = "Strip Finding Quotations";
 
     public static readonly string Description =
-        "Draft the removal of the quoted text that findings put into the tree. Walks every citation of every person and " +
-        "family (facts and attributes, family events, names, notes, and the family's own citations) and drafts a changeset " +
-        "of deleteCitationText ops, one item per record, removing the DATA.TEXT of each citation whose text came from a " +
-        "finding: its whole text, or every part of it (split on \" … \", the separator the drafter joined quotations " +
-        "with), is in a finding's extract word for word, a line break and a period before it read as one space. The finding is sought first among those of the citation's " +
-        "source (by source.ref, or the title draft_changeset reuses) and page (rule \"title and page\"), then among those " +
-        "of its page under any source title (\"page\"), and then, for a text and parts each at least " +
-        QuotationStripper.MinTextLength + " characters long, among all findings (\"text\"). A citation of a source whose NOTE " +
-        "marks it NOCITATION (the Personal note source) is never stripped. Each citation keeps its source, page, grade and " +
-        "commentary. Left alone, with the reason: a citation with no page that no long text matches, one no finding of " +
-        "its page has (" + QuotationStripper.NoFinding + "), one whose text is not in their extracts (" +
-        QuotationStripper.NotInExtract + ", reported with the finding that follows it furthest and the words where they " +
-        "part), one shorter than minLength, one no op can select (a person's own citation, a note whose text another " +
-        "note shares, a citation that another the op searches quotes the same text as), a blank text, a QUAY " +
-        "outside 0 to 3, and garbled text. When no value, date and place pick out a fact, the op selects the citation " +
-        "by its own source, page, grade and text across the facts they match. The " +
-        "changeset carries a findings table with each named finding's extract, and validate_changeset reports it as " +
-        "stripOnly; review, validate and apply it like any other. A second run on the cleaned tree drafts no items. " +
-        "Every .json file under findingsDir, subfolders included, is read as a finding file; one with no readable " +
-        "draft is listed in unreadFindingFiles. outPath must be a new file unless overwrite is true. With reportPath " +
-        "the full result, report included, is written there and the response leaves the report out.";
+        "Draft a changeset that removes text quoted from findings out of the tree's citations, keeping source, page, " +
+        "grade and commentary, and report what was left and why. Writes only outPath and reportPath.";
 
     public const string InputSchemaJson = """
         {
@@ -52,7 +33,7 @@ public sealed class StripFindingQuotationsTool
           "properties": {
             "findingsDir": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The folder of finding files (gedfire schema finding-file), read with its subfolders." },
             "outPath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "Where to write the changeset. Refused when it is this server's GEDCOM file, or exists unless overwrite is true." },
-            "reportPath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "Write the full result, report included, to this file; the response then leaves the report out. The folder must exist; refused when it is the GEDCOM file or outPath, or exists unless overwrite is true." },
+            "reportPath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "Write the full result to this file and leave the report out of the response. The folder must exist; an existing file needs overwrite." },
             "minLength": { "type": "integer", "minimum": 0, "description": "Leave alone a quoted text shorter than this many characters. Default 0." },
             "overwrite": { "type": "boolean", "description": "Replace an existing file at outPath or reportPath. Default false." }
           },
@@ -76,7 +57,7 @@ public sealed class StripFindingQuotationsTool
             "unreadFindingFiles": { "type": "array", "items": { "type": "string" }, "description": "Why each other .json file under findingsDir was not read." },
             "report": {
               "type": "object",
-              "description": "Absent when reportPath was given. stripped lists each citation the changeset strips (record, structure, source, page, quay, the findings its text came from, characters, and rule: \"title and page\", \"page\" or \"text\"); leftAlone lists each quoted citation left alone, with its reason, and for text not in the extract a divergence: the finding of its page that follows it furthest, the words they share before they part (common), and the next words of each (citation, extract); totals counts both.",
+              "description": "Citations stripped and left alone, with reasons and totals; absent with reportPath.",
               "properties": {
                 "stripped": { "type": "array", "items": { "type": "object" } },
                 "leftAlone": { "type": "array", "items": { "type": "object" } },

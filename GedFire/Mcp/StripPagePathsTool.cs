@@ -24,19 +24,8 @@ public sealed class StripPagePathsTool
     public const string Title = "Strip Page Paths";
 
     public const string Description =
-        "Draft the removal of banned text, such as a local cache path, from citation pages. Needs a server started with " +
-        "a policy file that has bannedPatterns. Walks every citation of every person and family and, for each page a " +
-        "banned pattern matches a stretch of a local path (the match holds / or \\, in a word that is not a web address), drafts a " +
-        "deleteCitationPagePart op that removes the part of the page holding the path, with " +
-        "its separator: a parenthesis \"(…)\" around it, the segment set off by a semicolon (\"; raw cache …\" at the end, " +
-        "or a segment between two), or a trailing segment set off by a comma. Nothing else changes: the citation keeps " +
-        "its source, grade, quoted text and commentary, and the page keeps every other part. One item per record. Left " +
-        "alone, with the reason: a page whose banned text is in no local path (such as a file number), one whose path is no separable part, a page that would be left blank, one " +
-        "with banned text in more than one part, one another citation the op searches shares, one no op can select, a " +
-        "QUAY outside 0 to 3, and garbled text. validate_changeset reports the changeset as pageOnly with pagesChanged; " +
-        "review, validate and apply it like any other. A second run on the cleaned tree drafts no items. outPath must be a " +
-        "new file unless overwrite is true. With reportPath the full result, report included, is written there and the " +
-        "response leaves the report out.";
+        "Draft a changeset that removes local file paths banned by the server's policy from citation pages, keeping " +
+        "the rest of each citation, and report what was left and why. Needs a policy file with bannedPatterns.";
 
     public const string InputSchemaJson = """
         {
@@ -44,7 +33,7 @@ public sealed class StripPagePathsTool
           "additionalProperties": false,
           "properties": {
             "outPath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "Where to write the changeset. Refused when it is this server's GEDCOM file, or exists unless overwrite is true." },
-            "reportPath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "Write the full result, report included, to this file; the response then leaves the report out. The folder must exist; refused when it is the GEDCOM file or outPath, or exists unless overwrite is true." },
+            "reportPath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "Write the full result to this file and leave the report out of the response. The folder must exist; an existing file needs overwrite." },
             "overwrite": { "type": "boolean", "description": "Replace an existing file at outPath or reportPath. Default false." }
           },
           "required": ["outPath"]
@@ -64,7 +53,7 @@ public sealed class StripPagePathsTool
             "leftAlone": { "type": "object", "additionalProperties": { "type": "integer" }, "description": "The pages with banned text left in the tree, counted by reason." },
             "report": {
               "type": "object",
-              "description": "Absent when reportPath was given. rewritten lists each page the changeset rewrites (record, structure, source, page, quay, the part removed, and the new page); leftAlone lists each page with banned text left alone, with its reason; totals counts both.",
+              "description": "Pages rewritten and left alone, with reasons and totals; absent with reportPath.",
               "properties": {
                 "rewritten": { "type": "array", "items": { "type": "object" } },
                 "leftAlone": { "type": "array", "items": { "type": "object" } },

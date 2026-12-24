@@ -15,7 +15,7 @@ public static class CorrelationSchemas
         {
           "type": "object",
           "additionalProperties": false,
-          "description": "What correlation decided for one finding. A match carries its argument and the changes to the finding's draft; an unmatched entry takes only id, verdict and reason. correlate_finding refuses an entry still marked draft. The same entry corrects a finding after review: source, extract, factEdits and argumentEdits change what the finding holds, and reason says why.",
+          "description": "The decision on one finding: a match with its argument and draft changes, or unmatched. The same entry, with reason, corrects a finding after review.",
           "properties": {
             "id": { "type": "string", "minLength": 1, "description": "The finding's draft.id, which names its file (<id>.json)." },
             "draft": { "type": "boolean", "description": "true on an entry draft_correlation proposed and the agent has not finished; correlate_finding refuses it. Remove it, or set it false, once every to-do is settled." },
@@ -36,7 +36,7 @@ public static class CorrelationSchemas
               "type": "object",
               "minProperties": 1,
               "additionalProperties": false,
-              "description": "Changes to single parts of the argument the finding holds, in place of restating it in argument; never with argument. The edited argument is held to the argument's own rules.",
+              "description": "Changes to parts of the held argument; not with argument.",
               "properties": {
                 "anchors": { "type": "object", "description": "Anchors by their index as read: an anchor replaces that one, null removes it.", "propertyNames": { "pattern": "^(0|[1-9][0-9]*)$" }, "additionalProperties": {} },
                 "addAnchors": { "type": "array", "minItems": 1, "description": "Anchors added after the others; one the argument holds is not added twice.", "items": {} },
@@ -64,11 +64,11 @@ public static class CorrelationSchemas
                 "ref": { "type": ["string", "null"], "pattern": "^@[^@]+@$" }
               }
             },
-            "extract": { "type": "string", "minLength": 1, "description": "The extract with text added. It must hold every part of the extract the finding holds, the runs between ellipses (…), word for word, so a correction never drops evidence. Applied after extractEdits." },
+            "extract": { "type": "string", "minLength": 1, "description": "The extract with text added; every held part must remain word for word. Applied after extractEdits." },
             "extractEdits": {
               "type": "array",
               "minItems": 1,
-              "description": "Misread or unread spans of the extract (such as \"[?] dwelling\") replaced by the image's reading, in order. Each replace must occur in the extract exactly once. Needs reason; correlate_finding returns the extract before and after with it.",
+              "description": "Replace misread spans of the extract; each replace must occur exactly once. Needs reason.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -79,10 +79,10 @@ public static class CorrelationSchemas
                 "required": ["replace", "with"]
               }
             },
-            "search": { "description": "The search that found the finding's record, in the finding's own shape (hits at least 1): it sets draft.search, replacing any the finding holds. Needs reason. Refused, like any entry, for a dead end, whose id comes from its search." },
+            "search": { "description": "The search that found the record; replaces any held. Needs reason." },
             "factEdits": {
               "type": "object",
-              "description": "Changes to draft.facts, keyed by each fact's index as read; null removes a field, and null in place of the changes removes the fact (not with drop on a finding already correlated). cites sets the commentary of the fact's cites by their index.",
+              "description": "Changes by draft.facts index as read; null removes a field, or the whole fact.",
               "propertyNames": { "pattern": "^(0|[1-9][0-9]*)$" },
               "additionalProperties": {
                 "anyOf": [{ "type": "null" }, {
@@ -202,7 +202,7 @@ public static class CorrelationSchemas
         {
             ["type"] = "object",
             ["additionalProperties"] = false,
-            ["description"] = "A correlation edit: one entry per finding, by id. draft_correlation writes it with each entry marked draft; correlate_finding applies it once the agent has finished every entry.",
+            ["description"] = "A correlation edit: one entry per finding.",
             ["properties"] = new JsonObject
             {
                 ["entries"] = new JsonObject { ["type"] = "array", ["minItems"] = 1, ["items"] = entry },

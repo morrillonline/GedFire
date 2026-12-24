@@ -23,16 +23,9 @@ public sealed class GetRecordTool
     public const string Title = "Get Record";
 
     public const string Description =
-        "Return everything this document records about one person, family, or source, identified by its local xref: the " +
-        "identity, every event with its citations and media, notes, and every related record's xref for a follow-up call. " +
-        "Call it once a person or family is no longer ambiguous (find_person returned a single match, or the user picked a " +
-        "candidate), or when the question needs detail find_person omits: children, notes, media, or citations. Pass only an " +
-        "xref this server has returned, never one the user typed from memory. A source lookup also lists every structure that " +
-        "cites it. A media file's resolved flag says whether its path is ready to use as-is: true means open or display it " +
-        "directly (a local path, or an external URL to show as a link or image; this server makes no network requests), false " +
-        "means it could not be located. For a family, register: true also writes the family's Register-style sketch, as the " +
-        "family page prints it, to a self-contained HTML file whose path the result gives in registerWrittenTo; the GEDCOM is " +
-        "never changed.";
+        "Return everything recorded about one person, family or source by xref: facts, citations, notes, media and " +
+        "related xrefs. Use an xref this server returned. For a family, register: true also writes its Register-style" +
+        " sketch to an HTML file.";
 
     public const string InputSchemaJson = """
         {
@@ -48,18 +41,18 @@ public sealed class GetRecordTool
             "includeSources": {
               "type": "boolean",
               "default": false,
-              "description": "When true and the xref is a person or family, add a sources array with the full SourceRecord (author, title, publication, note) of every source cited on that record, each once. Citations on related records are not followed."
+              "description": "Add the full record of each source cited, once."
             },
             "register": {
               "type": "boolean",
               "default": false,
-              "description": "Only for a family xref: also write the family's Register sketch, the document a family page prints with Print Document, as one self-contained HTML file (styles shown on screen; no script, and nothing loaded from outside the file), and return its path in registerWrittenTo. By default it is written to <system temp folder>/gedfire/register/<GEDCOM file name>-<family xref without @>.html, replacing an earlier one. A person or source xref is refused."
+              "description": "Family only: also write its Register sketch as a self-contained HTML file; the path is returned in registerWrittenTo."
             },
             "registerPath": {
               "type": "string",
               "minLength": 1,
               "pattern": "\\S",
-              "description": "Only with register: write the document to this .html file instead. Its folder must exist and be inside the GEDCOM's folder; an existing file is refused unless overwrite is true."
+              "description": "With register: the .html file to write, inside the GEDCOM's folder; an existing one needs overwrite."
             },
             "registerSubject": {
               "type": "string",
@@ -113,7 +106,7 @@ public sealed class GetRecordTool
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "kind": { "enum": ["citation", "inlineNote", "personalNote", "commentary"], "description": "citation: a real source citation. inlineNote: prose carried on the citation. personalNote: the personal-note pseudo-source, which cites nothing. commentary: the author's comment alone (SOUR @VOID@), which cites no source and is never evidence." },
+                "kind": { "enum": ["citation", "inlineNote", "personalNote", "commentary"], "description": "citation, inlineNote, personalNote (cites nothing) or commentary (author's comment; never evidence)." },
                 "source": { "type": ["string", "null"], "description": "The cited source's xref; null for an inline note that names no source, and for commentary." },
                 "page": { "type": ["string", "null"] },
                 "dataText": { "type": ["string", "null"], "description": "The quoted or transcribed text recorded with the citation." },
@@ -213,7 +206,7 @@ public sealed class GetRecordTool
                 "census": { "type": "array", "items": { "$ref": "#/$defs/EventDetail" } },
                 "otherEvents": {
                   "type": "array",
-                  "description": "Other individual events (BURI, BAPM, CHR, CREM, ...), each named by its GEDCOM tag. A family event (MARR, DIV, ...) misplaced on the person also appears here; withdraw it rather than cite it.",
+                  "description": "Other individual events by tag, including any family event misplaced here.",
                   "items": {
                     "type": "object",
                     "additionalProperties": false,

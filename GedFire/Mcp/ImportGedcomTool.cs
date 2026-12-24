@@ -22,24 +22,9 @@ public sealed class ImportGedcomTool
     public const string Title = "Import GEDCOM";
 
     public const string Description =
-        "Import a family tree exported from another program (a GEDCOM 5.5 or 7 .ged file, or a .gdz/.gedzip GEDZIP archive) " +
-        "into this server's bound GEDCOM, merging it with the people already there. One call does the whole job: there is " +
-        "no changeset and no review step. The source is read and upgraded in memory (nothing is written beside it) and " +
-        "must pass the validate_document conformance checks: any Error stops the import before anything is written, and " +
-        "each diagnostic is listed. Each source person is then correlated with match_record's machinery (name, dates, " +
-        "places, and relatives already matched, repeated until no new match appears) as matched, new, or ambiguous; " +
-        "nothing is written for an ambiguous person or the new people who hang on them, and each is listed with its " +
-        "candidates and reason. Families match by their partners. A matched person or family gains only what the master " +
-        "lacks: a fact, citation, note, relationship or media link. A source value that differs from the master's value " +
-        "of the same fact is a conflict: the master's value stays and both are reported with their citations. Sources " +
-        "are reused when title, author and publication match; notes that match once case, whitespace and punctuation are " +
-        "ignored are not added again; citations keep the source's own page and grade. New records get new xrefs. Media " +
-        "files are copied flat into media/ beside the GEDCOM under descriptive names (the same bytes are reused, a " +
-        "different file with the same name gets a numeric suffix) and FILE paths are rewritten to them. Importing the " +
-        "same tree again writes nothing. The result is verified as apply_changeset verifies (byte-stable round trip, " +
-        "pointers, record counts, no uncited new source, no new conformance error) before the file is replaced. Pass " +
-        "dryRun to preview; a real run is refused under --read-only. Pass reportPath to write the full result to a " +
-        "file; the response is then only the counts, unless verbose is true.";
+        "Merge a GEDCOM or GEDZIP exported from another program into the bound GEDCOM, in one step with no review. " +
+        "Adds what the tree lacks, never overwrites a held value, and reports conflicts and ambiguous people. Preview" +
+        " with dryRun; refused under --read-only.";
 
     public const string InputSchemaJson = """
         {
@@ -47,9 +32,9 @@ public sealed class ImportGedcomTool
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "sourcePath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The tree to import: a .ged (GEDCOM 5.5 or 7), .gdz or .gedzip file. It must lie inside the GEDCOM's folder, so copy it there first; media are read only from beside it or from inside a GEDZIP." },
+            "sourcePath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "A .ged, .gdz or .gedzip file inside the GEDCOM's folder; copy it there first." },
             "dryRun": { "type": "boolean", "description": "Report what the import would do, writing nothing and copying no file. Default false." },
-            "reportPath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "Write the full result, report included, to this file; the response then carries only the counts unless verbose is true. The folder must exist; refused when it is the GEDCOM file, or exists unless overwrite is true." },
+            "reportPath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "Write the full result to this file and return only counts. The folder must exist; an existing file needs overwrite." },
             "overwrite": { "type": "boolean", "description": "Replace an existing file at reportPath. Default false." },
             "verbose": { "type": "boolean", "description": "With reportPath, return the full result as well. Default false." }
           },
@@ -68,7 +53,7 @@ public sealed class ImportGedcomTool
             "errors": { "type": "array", "items": { "type": "string" } },
             "counts": {
               "type": ["object", "null"],
-              "description": "matchedPeople, newPeople, ambiguousPeople, heldPeople, conflictingPeople, matchedFamilies, newFamilies, skippedFamilies, factsAdded, citationsAdded, notesAdded, relationshipsAdded, mediaLinksAdded, mediaObjectsAdded, sourcesAdded, filesCopied, filesMissing. Null when the source failed its check."
+              "description": "Import counts; null when the source failed its check."
             },
             "sourceDiagnostics": {
               "type": "array",
@@ -78,7 +63,7 @@ public sealed class ImportGedcomTool
             "reportWrittenTo": { "type": ["string", "null"] },
             "report": {
               "type": "object",
-              "description": "Absent when reportPath was given without verbose. matchedPeople and newPeople (source, master, name); ambiguousPeople (source, name, reason, candidates); heldPeople (source, name, reason); families (source, master, outcome matched/new/skipped, reason); conflicts (record, sourceRecord, fact, master and source each with value and citations); mediaFiles (source, destination, outcome copied/reused/missing/url)."
+              "description": "People, families, conflicts and media in detail; absent with reportPath unless verbose."
             }
           },
           "required": ["success", "dryRun", "written", "errors", "counts", "sourceDiagnostics", "reportWrittenTo"]

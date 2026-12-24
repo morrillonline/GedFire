@@ -19,14 +19,8 @@ public sealed class GetRecordsTool
     public const int MaxXrefs = 500;
 
     public const string Description =
-        "Return several people, families, or sources in one call, each in exactly the shape get_record returns, " +
-        "in the same order as the xrefs you pass. Use it instead of repeated get_record calls when you need a " +
-        "person together with parents, spouses, and children, or any other known set of records. An xref that " +
-        "does not exist comes back as a not_found record in its own slot; it never fails the whole call. Pass " +
-        "only xrefs this server has returned. At most 500 xrefs per call. Set includeSources to also receive, " +
-        "once each in a top-level sources array, the full text of every source cited by the people and " +
-        "families returned. Set fields to receive only recordType, xref, and the named fields of each record " +
-        "(for example [\"name\"]), which keeps a large lookup small.";
+        "Return several people, families or sources in one call, each as get_record does, in the order given (at most" +
+        " 500). Use it instead of repeated get_record calls.";
 
     public const string InputSchemaJson = """
         {
@@ -50,7 +44,7 @@ public sealed class GetRecordsTool
               "minItems": 1,
               "uniqueItems": true,
               "items": { "type": "string", "minLength": 1 },
-              "description": "Record field names to keep, for example [\"name\", \"birth\"]. Each returned record then holds recordType, xref, and only these fields that its type has. Omit for whole records. A name that no record type has is an error."
+              "description": "Fields to keep, e.g. [\"name\",\"birth\"]; omit for whole records."
             }
           },
           "required": ["xrefs"]

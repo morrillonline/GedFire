@@ -27,87 +27,11 @@ public sealed class DraftChangesetTool
     public const string Title = "Draft Changeset";
 
     public const string Description =
-        "Compile findings into a changeset in the op dialect, so the mechanical parts are written the same way every " +
-        "time: one source record per collection (an existing source with the same title and author is cited instead " +
-                "of minted; titles match ignoring case and punctuation, and a trailing \" - <person name>\" is dropped, so " +
-                "record-specific text belongs in the locator; source.ref names the existing source to cite when several share a title " +
-                "and author, and is refused unless it is a source whose title and author agree), one citation per (source, page, grade) in each item, " +
-                "quoting nothing of the record (the extract stays in the finding's entry of the findings table), the locator copied verbatim into the " +
-        "citation page (a finding without a locator only adds, through citeOnly facts, to a held citation of its source that has no page); and a refusal, naming the field, for a QUAY the source and information " +
-        "class cannot support, a target name that differs from the person's recorded name, or prose the server's " +
-        "policy bans. It never writes a note of its own: a person's notes hold only their life story, as a Register-style report would show it. " +
-        "You supply the judgement: each fact's record, tag, date, place (or a text value such as a NAME " +
-        "change) and QUAY, and any note text. A repeatable tag (CENS, RESI, ...) is placed by date: a date no instance " +
-        "the record holds has is added (\"mode\":\"add\", even on a record with none), a date one instance has updates it " +
-        "by match (a bare year names a fuller date in that year), and a date several have is refused, naming them. " +
-        "A spouse relation between two people who already share a family compiles onto that family instead of a new " +
-        "one (a resolved decision says so); naming another existing family, or a couple who share several, is refused. " +
-        "New people and families come from people " +
-        "(placeholder xrefs) and relations (spouse, child, parent), compiled to the dialect's relationship ops with " +
-        "the finding's citation. NAME facts may correct the target or people bound by existingPeople or relations; " +
-        "a fact's record alone is not a binding. Surname changes require allowSurnameChange=true. A NAME correction " +
-        "removes the previous name and its citations; it writes no note about them. Relations use " +
-        "the finding's citation. A new parent, spouse or child is refused when the person it attaches to already has a " +
-        "parent in that role, or a spouse or child of an agreeing name; the error names that relative's xref, to use in " +
-        "place of the placeholder or to list in the relation's notDuplicateOf. A biography is given as notes beside the findings " +
-        "(notes or notesPath), never inside a finding: each entry is one note on a person, with the author's text exactly as written " +
-        "(never joined with another; a blank line starts another paragraph of the same note) and the findings that support it (cites, " +
-        "at least one). replace, the start of a held note, rewrites that note in place, its text and cites given in full and its old " +
-        "citations dropped; after, the start of a note held or written earlier, places the note directly after it, else it goes after " +
-        "the person's other notes; withdraw (a reason) with match, the start of a held note, deletes the note and its citations. A start " +
-        "must name exactly one note, or the draft is refused listing the notes it starts; the changeset carries each named note's exact " +
-        "text. A withdrawal reaches every paragraph the biography area prints, wherever it is held: a note on the person or family, a " +
-        "shared note they point to, a note under the person's name, or citation text on the name that prints as a paragraph (a NOCITATION " +
-        "source's citation is deleted; a real source's citation loses only its text). Each paragraph the name still prints on a person " +
-        "the notes are written for is reported as an also-prints decision. " +
-        "A source that a replaced or withdrawn note's citations leave cited nowhere is deleted with them. A person's notes join the " +
-        "item of their Biography card, else another item of theirs, else an item of their own. A fact may cite other findings too " +
-        "(cites), keeping its own citation. A cite may name any finding, whatever its target: one of the draft, or one staged as " +
-        "<id>.json beside a finding file or the notes file, which lends only its source and locator and is not drafted; a finding that " +
-        "asserts nothing is only cited; a finding with purpose \"biography\" is refused unless a note entry cites it; " +
-        "a dead end (purpose \"dead-end\", a search that found nothing) drafts nothing and adds one dead-end decision naming it, " +
-        "and a fact, relation or note whose cites name a dead end is refused; " +
-        "a fact may carry substructures, a replacedCitations disposition, citeOnly to cite a fact already held, " +
-        "commentary (a sentence or two on its record's evidence, written on its citation and printed in the fact's footnote; " +
-        "every cite, on a fact or a note, takes its own; evidence discussion belongs in commentary, a note holds the life story), " +
-        "commentaryOnly with commentary to add only a comment citing no source (SOUR @VOID@) to a fact already held, with no quay, " +
-        "replaceHeld (a reason) to write over the record's value, or withdraw (a reason) to delete it. A spouse, child or parent " +
-        "relation takes cites and commentary the same way, on its family's citations, and commentaryOnly on a link the tree " +
-        "already holds. Media are given as media entries (media or mediaPath), each drafted as one createOrUpdateMedia op in an " +
-        "item of its own: a new object (a @New<token>@ xref, or none, with its files) or an existing one by xref, whose held files are " +
-        "restated when files is omitted; attachTo links it to people and families; title sets its title; portrait true marks its " +
-        "images MEDI _PORTRAIT, the one image the family page shows on the person's card, and false clears the mark (every other " +
-        "media object prints in the biography section, a landscape image at its full width and a tall one narrower and centered). A record's date gives " +
-        "way to a finding's date or bound that contradicts it only when uncited or every citation is graded below the finding; " +
-        "a citation without a QUAY holds it. Otherwise the record's date is kept and an open decision names it, its citations " +
-        "(source and page) and the finding's conflicting date, so you can write a conflict note or pass replaceHeld; a more " +
-        "detailed place from the finding is still added beside it. Hard bounds " +
-        "(BEF, AFT, BET) narrow one another into one range. " +
-        "Findings aimed at the same target become one item. Returns the changeset, a " +
-        "decisions list (what was reused, minted, kept, or left open for you), and errors; the changeset follows the " +
-        "changeset contract (describe_schemas, changeset): it gives every citation in a " +
-        "citations array (familyCitations on a relationship op), and declares each new person once in its item's people. " +
-        "It also carries a " +
-        "findings table (each finding's extract, source, classes, grades, search and identity argument, the search and argument carried unchanged; no GEDCOM line comes from either) and each op names the findings it rests on, " +
-        "which is what draft_package presents; with outPath it also " +
-        "writes the changeset to a new file, replacing an existing one only when overwrite is true. Findings may be " +
-        "given inline or by inputPath, a file holding {\"findings\": [...]}, to re-draft a saved input without " +
-        "passing it back, or by findingPaths, finding files (see describe_schemas, finding-file) whose \"draft\" entries are compiled " +
-        "as one set. Pass reportPath to write the full result JSON to a file a script can read; the response is then " +
-        "only a digest (per item its number, target and op count, plus the decisions counted by kind), unless verbose " +
-        "is true. With outFolder in place of outPath it writes one changeset per person in one call: the findings are sorted by " +
-        "draft.target.xref, each person's changeset goes to its own file, a note joins the changeset of the person it is on, and " +
-        "changesets reports each file with its person, its difficulty (the highest argument.difficulty among its findings) and its " +
-        "cards (the findings' target.card). There a finding that is not ready (validate_finding's readyToDraft is false) is set " +
-        "aside as an open decision naming it and the rest are drafted, and a finding with purpose \"biography\" that no note cites " +
-        "yet is an open decision (\"biography owed\"), not a refusal: its facts are drafted without the biography, briefs gives, for " +
-        "each such person, what the biography findings record and the notes the tree already holds, and the same call with the " +
-        "notes added owes nothing. With check: true each changeset drafted is also validated and checked as validate_changeset " +
-        "(with cards or cardsPath, and studySurnames) and check_plausibility (with the findings drafted and cited) do it, and its " +
-        "check reports whether it validates, each error, each card closed or left open, and each plausibility finding, so no " +
-        "second call is needed; the two tools stay for the reviewer's re-check and for apply. Each changeset written also reports " +
-        "the sha256 of its file and of the draft and argument of each finding it rests on, the values a review lock compares. Reads the " +
-        "document for existing sources and names, writes nothing to it; without check, run validate_changeset on the result.";
+        "Compile research findings, biography notes and media into a changeset for review. You supply the judgement " +
+        "(facts, dates, grades, note text); it places them in the tree, reuses sources and builds the ops, refusing " +
+        "unsupported grades, name mismatches and likely duplicate people. Returns the changeset, decisions (some left" +
+        " open) and errors. outPath or outFolder writes changeset files; the GEDCOM is not changed. Run " +
+        "validate_changeset next, or pass check.";
 
     public static readonly string InputSchemaJson = SchemaComposer.Compose("""
         {
@@ -124,28 +48,28 @@ public sealed class DraftChangesetTool
               "type": "string",
               "minLength": 1,
               "pattern": "\\S",
-              "description": "Path to a JSON file holding {\"findings\": [...]}, the same array as findings, so a saved input can be re-drafted without passing it back inline. Give findings or inputPath, not both."
+              "description": "A file holding {\"findings\": [...]}, in place of findings."
             },
             "findingPaths": {
               "type": "array",
               "minItems": 1,
               "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
-              "description": "Paths to finding files (gedfire schema finding-file). Each holds the finding's complete entry under \"draft\" (the same shape as one findings item); an optional \"argument\" object beside \"draft\" holds the finding's identity argument, which is carried unchanged into the changeset. The caller's own \"meta\" and the \"record\" slot are never compiled; any other top-level key, or a draft.id that differs from the file's name (<id>.json), is refused.               The entries are compiled as one set. A file with no draft or a non-empty draftGaps is reported by name instead of being compiled. A file whose verdict is unmatched is about nobody in the tree, so nothing is drafted from it. A consumed file (apply_changeset has written its claims to the tree) is refused, naming its id and first changeset. Give findingPaths, or findings or inputPath, not both."
+              "description": "Finding files (describe_schemas finding-file) compiled as one set, from each file's draft and argument. Unready or unmatched files are skipped; consumed ones refused."
                           },
                           "notes": {
                             "type": "array",
-                            "description": "The person's biography as note entries, in the order they are written: each the author's own text citing the findings that support it, or the withdrawal of a held note. A finding no longer holds notes. Give notes or notesPath, not both.",
+                            "description": "Biography notes and withdrawals, in order. Give notes or notesPath.",
                             "items": {}
                           },
                           "notesPath": {
                             "type": "string",
                             "minLength": 1,
                             "pattern": "\\S",
-                            "description": "Path to a JSON file holding {\"notes\": [...]}, the same array as notes. A note may cite a finding staged as <id>.json beside this file, which is cited and not drafted. Give notes or notesPath, not both."
+                            "description": "A file holding {\"notes\": [...]}, in place of notes."
             },
             "media": {
               "type": "array",
-              "description": "Media objects to create or update, link to people and families, and mark or unmark as a portrait, each drafted as a createOrUpdateMedia op in an item of its own. Give media or mediaPath, not both.",
+              "description": "Media objects to create or update, link and mark as portraits. Give media or mediaPath.",
               "items": {}
             },
             "mediaPath": {
@@ -158,13 +82,13 @@ public sealed class DraftChangesetTool
               "type": "string",
               "minLength": 1,
               "pattern": "\\S",
-              "description": "Where to write the changeset, one file for every finding given. Refused when it is this server's GEDCOM file, when the file already exists, unless overwrite is true, or when the draft has errors. Give outPath or outFolder, not both."
+              "description": "Changeset file to write. An existing file needs overwrite. Give outPath or outFolder."
             },
             "reportPath": {
               "type": "string",
               "minLength": 1,
               "pattern": "\\S",
-              "description": "Write the full result JSON to this file and return only a digest inline (pass verbose: true for both), so a script can read the exact result without it also filling the caller's context. The folder must exist. Refused, before any work is done, when it is this server's GEDCOM file, when the file already exists unless overwrite is true, or when it is outPath."
+              "description": "Write the full result to this file and return a digest (verbose: true for both). The folder must exist; an existing file needs overwrite."
             },
             "overwrite": {
               "type": "boolean",
@@ -172,7 +96,7 @@ public sealed class DraftChangesetTool
             },
             "verbose": {
               "type": "boolean",
-              "description": "With reportPath, return the full result inline as well as writing the file, instead of the digest. With outFolder, list every decision of each changeset, not only the open ones. Default false."
+              "description": "Return the full result too; with outFolder, list every decision."
             }
           }
         }
@@ -191,11 +115,11 @@ public sealed class DraftChangesetTool
           "additionalProperties": false,
           "description": "The full result, or -- when reportPath was given without verbose -- a digest, with the full result in the report file.",
           "properties": {
-            "success": { "type": "boolean", "description": "false when errors is non-empty; the changeset is then not written. Also false when a changeset of changesets has errors or, with check, its check finds one; a changeset that was written stays written, to be drafted again from corrected findings." },
-            "changeset": { "type": ["object", "null"], "description": "The drafted changeset; null when the findings could not be compiled, and with outFolder, whose changesets are in their files. Absent from the digest; the report file holds it." },
+            "success": { "type": "boolean", "description": "False on any error, including a failed check." },
+            "changeset": { "type": ["object", "null"], "description": "The changeset; null on failure or with outFolder. Not in the digest." },
             "decisions": {
               "type": "array",
-              "description": "Absent from the digest; the report file holds it. With outFolder: the decisions that belong to no one changeset, always given in full: each finding set aside as not ready, a biography owed to a person who has no changeset yet, and a card no changeset was priced against.",
+              "description": "With outFolder: decisions belonging to no one changeset. Not in the digest.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,

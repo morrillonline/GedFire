@@ -25,12 +25,10 @@ public sealed class ApplyChangesetTool
     public const string Title = "Apply Changeset";
 
     public const string Description =
-        "Apply a proposal changeset to this server's bound GEDCOM document: validate the selected ops, apply them to a " +
-        "copy, verify the result and only then write the file. validate_changeset previews the same arguments. Refused " +
-        "under --read-only, on a policy violation or on a contract error. reportPath writes the full result to a file " +
-        "and returns a digest unless verbose. findingPaths marks the drafted findings consumed, which closes them to " +
-        "correlate_finding and draft_changeset; findingsMarked lists them. plan applies several approved changesets in " +
-        "order with one write: any failure stops it with nothing written. earned adds the cards the apply earns.";
+        "Apply an approved changeset to the bound GEDCOM. The result is verified before the file is replaced; any " +
+        "error writes nothing. Preview with validate_changeset. Refused under --read-only or on a policy violation. " +
+        "findingPaths marks the drafted findings consumed, closing them to correction and redrafting; plan applies " +
+        "several changesets in one write.";
 
     public static readonly string InputSchemaJson = SchemaComposer.Compose(ChangesetToolSchemas.InputSchemaWithEarnedJson, schema =>
     {

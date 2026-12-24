@@ -19,16 +19,8 @@ public sealed class DescribeSchemasTool
     public const string Title = "Describe Schemas";
 
     public const string Description =
-        "Return the versioned JSON Schemas (draft 2020-12) of GedFire's file contracts: finding (one draft_changeset " +
-        "findings entry), finding-file (the file findingPaths and validate_finding read: draft, argument, verdict, draftGaps, " +
-        "record and the caller's meta), record (match_record's persons, relationships and event), argument (a " +
-        "finding's identity argument), changeset (the file validate_changeset and apply_changeset read and " +
-        "draft_changeset writes), cards (validate_changeset's cardsPath " +
-        "file), changeset-report (the reportPath file of validate_changeset and apply_changeset), draft-report (the " +
-        "reportPath file of draft_changeset) and correlation (the edit draft_correlation writes and correlate_finding applies). " +
-        "Each carries its $id and x-schemaVersion: a new optional field or enum value " +
-        "bumps the minor version; a removal, rename, new required field or tighter constraint bumps the major. " +
-        "Pass name for one schema. Never reads the bound document.";
+        "Return the versioned JSON Schemas of GedFire's file contracts: finding, finding-file, record, argument, " +
+        "changeset, cards, changeset-report, draft-report and correlation. Pass name for one. Reads nothing.";
 
     public static readonly string InputSchemaJson = $$"""
         {

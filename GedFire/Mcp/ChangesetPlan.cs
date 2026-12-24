@@ -20,14 +20,14 @@ sealed class ChangesetPlan
         {
           "type": "array",
           "minItems": 1,
-          "description": "Approved changesets to apply in this order, each to the document as the ones before it leave it. The GEDCOM is written once, only when every entry applies; the first entry that fails stops the plan and nothing is written. Give plan, or changesetPath and items, not both.",
+          "description": "Changesets to apply in order, each on top of the ones before. One write, only if all succeed. Give plan, or changesetPath and items.",
           "items": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
               "changesetPath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "Path to the changeset file." },
               "items": { "type": "string", "minLength": 1, "pattern": "^(all|[0-9]+(,[0-9]+)*)$", "description": "Which of its items to apply: \"all\" or a comma-separated list of item numbers." },
-              "reportPath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "Write this entry's full result here, in the shape a single apply writes, once the plan has been written. The folder must exist; refused when it is the GEDCOM file, when another entry names it, or when it exists unless overwrite is true." },
+              "reportPath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "Write this entry's full result here. The folder must exist; an existing file needs overwrite." },
               "findingPaths": {{ConsumedFindings.SchemaJson}}
             },
             "required": ["changesetPath", "items"]

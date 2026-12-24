@@ -22,14 +22,8 @@ public sealed class PriceCardsTool
     public const string Title = "Price Cards";
 
     public const string Description =
-        "Price research cards against a surname study's scope, without a changeset: for each card, in input order, whether " +
-        "the scope deals it (inScope) and, when it does not, the reason validate_changeset gives for the same card with the same " +
-        "studySurnames (\"out of study scope: …\"). The scope is judged on the bound document, by the rule select_targets and " +
-        "validate_changeset use: someone who bears a study surname gets every card; the spouse of such a person gets only " +
-        "Enrich person, and New child for a family whose husband bears one; anyone else gets none. A New child card is judged " +
-        "on its family when it names one. points repeats the card's points when it is in scope (for an Enrich person card " +
-        "with no single named fact, the points per gap; bonus is not added) and is 0 when it is not. A card whose xref is not " +
-        "a person in the document fails the call. Writes nothing.";
+        "Say which research cards a surname study's scope deals, and why not for the others, without a changeset. " +
+        "Writes nothing.";
 
     public static readonly string InputSchemaJson = SchemaComposer.Compose("""
         {

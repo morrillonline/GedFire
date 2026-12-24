@@ -20,15 +20,8 @@ public sealed class DescribeChangesetOpsTool
     public const string Title = "Describe Changeset Operations";
 
     public const string Description =
-        "Return the changeset contract that validate_changeset and apply_changeset both consume and draft_changeset " +
-        "writes: the envelope (proposal/newSources/items/findings), every structure an op or the " +
-        "envelope holds (citation, people entry, marriage, fact match…), and every op in the dialect (createOrUpdate/" +
-        "delete x Vital|Spouse|Child|Parent|Source|Citation|Note|Media, plus mergePerson and mergeFamily), each with its required and " +
-        "optional fields and one worked example. Generated from the same table as the published changeset schema " +
-        "(describe_schemas, changeset), so the two cannot drift. Call this before composing a changeset from scratch, " +
-        "or whenever unsure which fields an op takes -- it is cheaper and more reliable than guessing and reading " +
-        "validate_changeset's error text. Takes no arguments and never reads the bound document; the dialect " +
-        "is the same for every gedfire mcp server.";
+        "Return the changeset contract: the envelope, every structure and every op, with required and optional fields" +
+        " and an example of each. Call it before writing or editing a changeset by hand. Reads nothing.";
 
     public const string InputSchemaJson = """
         {
