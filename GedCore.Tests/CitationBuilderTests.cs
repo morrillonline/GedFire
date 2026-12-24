@@ -11,6 +11,19 @@ namespace GedCore.Tests;
 public class CitationBuilderTests
 {
     [Fact]
+    public void AFindingsItemUrlAndTitle_AreDraftedOnItsCitation_NotInThePage()
+    {
+        var source = Memorial("Memorial #1") with { ItemUrl = "https://example.org/1", ItemTitle = "Memorial of Vale" };
+
+        var result = new ChangesetDrafter(new FakeLookup()).Draft(
+            [Finding("F-1", source, "x", [Fact("DEAT", "26 MAR 2013", null, 2)])]);
+
+        var citation = Assert.Single(Ops(result)[0].GetProperty("citations").EnumerateArray());
+        Assert.Equal(("Memorial #1", "https://example.org/1", "Memorial of Vale"),
+            (citation.GetProperty("page").GetString(), citation.GetProperty("url").GetString(), citation.GetProperty("urlTitle").GetString()));
+    }
+
+    [Fact]
     public void TheLocator_IsCopiedVerbatimIntoThePage()
     {
         string locator = "Memorial #108658590, Knox Lutheran Cemetery, Knox, Benson County, North Dakota (created by contributor 'High Plains')";

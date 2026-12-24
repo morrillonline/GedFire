@@ -62,6 +62,8 @@ internal static class EditFields
         ["publication"] = Text,
         ["locator"] = Text,
         ["accessed"] = Text,
+        ["itemUrl"] = Text,
+        ["itemTitle"] = Text,
         ["name"] = Required(Text),
         ["ref"] = Xref,
     };

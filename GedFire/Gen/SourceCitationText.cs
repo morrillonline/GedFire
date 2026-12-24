@@ -1,41 +1,57 @@
 using System.Text.RegularExpressions;
+using GedCore;
 
 namespace GedFire.Gen;
 
-/// <summary>A citation's text, and the title in it that is set in italics (a published work's), if any.</summary>
-internal sealed record CitationText(string Text, string? ItalicTitle);
+/// <summary>A citation's parts: the description of its source, the title in it set in italics (a published work's), the location and the link.</summary>
+internal sealed record CitationText(string Head, string? ItalicTitle, string Page, string Url = "")
+{
+    /// <summary>The reference as far as the link, the parts joined by commas.</summary>
+    public string Lead => Join(Head, Page);
+
+    /// <summary>What follows the location, closing the sentence; empty when the citation says nothing.</summary>
+    public string Tail
+    {
+        get
+        {
+            string text = Join(Lead, Url);
+            if (text.Length > 0 && !text.EndsWith('.')) text += ".";
+            return text[Lead.Length..];
+        }
+    }
+
+    static string Join(string first, string second) =>
+        first.Length == 0 ? second : second.Length == 0 ? first : first + ", " + second;
+}
 
 /// <summary>
 /// Builds the bibliographic text of a citation, as Chicago writes notes: the full reference the first time a source is
-/// cited on a page, and a short form (the source's ABBR, else author and short title, then page) after that.
+/// cited on a page, and a short form (the source's ABBR, else surname and short title, then location) after that.
 /// </summary>
 internal static partial class SourceCitationText
 {
-    public static CitationText Reference(GedSourceRef sref) =>
-        new(sref.Note.Length > 0 ? FromPreformattedNote(sref) : FromFields(sref), PublishedTitle(sref, sref.Title));
+    public static CitationText Reference(GedSourceRef sref)
+    {
+        bool fromFields = sref.Note.Length == 0 || ComposedSourceNote.Restates(sref.Note, sref.Title, sref.Publication);
+        string url = sref.Url.Length > 0 || !fromFields ? sref.Url : SourceNoteUrl.Find(sref.Note) ?? "";
+        return new(fromFields ? FromFields(sref) : FromPreformattedNote(sref), PublishedTitle(sref, sref.Title), BarePage(sref.Page), url);
+    }
 
     /// <summary>The short form of a later citation of the source, or null when the source has no title to shorten.</summary>
     public static CitationText? Short(GedSourceRef sref)
     {
         string page = BarePage(sref.Page);
         if (sref.Abbreviation.Trim().TrimEnd('.') is { Length: > 0 } abbreviation)
-            return new(WithPage(abbreviation, page), PublishedTitle(sref, TitleWithin(abbreviation, sref.Title)));
+            return new(abbreviation, PublishedTitle(sref, TitleWithin(abbreviation, sref.Title)), page);
         if (sref.ShortCitation.Length > 0)
-            return new(WithPage(sref.ShortCitation.Trim().TrimEnd('.'), page), null);
+            return new(sref.ShortCitation.Trim().TrimEnd('.'), null, page);
         if (sref.Title.Length == 0) return null;
 
         string title = ShortTitle(sref.Title);
-        string author = sref.Author.Trim().TrimEnd('.', ',');
         // The author is named only when the full reference opens with them; an imported note that words them otherwise is followed.
-        if (!Reference(sref).Text.StartsWith(author + ",", StringComparison.Ordinal)) author = "";
-        return new(WithPage(author.Length > 0 ? author + ", " + title : title, page), PublishedTitle(sref, title));
-    }
-
-    /// <summary>The page alone, as a sentence of its own; empty when the citation names none.</summary>
-    public static string Locator(GedSourceRef sref)
-    {
-        string page = BarePage(sref.Page);
-        return page.Length == 0 || page.EndsWith('.') ? page : page + ".";
+        bool named = Reference(sref).Head.StartsWith(sref.Author.Trim() + ",", StringComparison.Ordinal);
+        string surname = named ? AuthorSurname.Of(sref.Author) : "";
+        return new(surname.Length > 0 ? surname + ", " + title : title, PublishedTitle(sref, title), page);
     }
 
     // The longest ending of the abbreviation, taken at a comma, that begins the title; empty when none does.
@@ -66,13 +82,17 @@ internal static partial class SourceCitationText
     static string? PublishedTitle(GedSourceRef sref, string title) =>
         sref.Publication.Length > 0 && title.Length > 0 ? title : null;
 
-    static string WithPage(string reference, string page) => page.Length > 0 ? reference + ", " + page + "." : reference + ".";
-
-    // A subtitle or a parenthetical is dropped.
+    // The leading article, a subtitle, a parenthetical and a trailing place are dropped.
     static string ShortTitle(string title)
     {
-        int cut = title.IndexOfAny([':', '(']);
-        return (cut > 0 ? title[..cut] : title).Trim().TrimEnd('.', ',', ';').Trim();
+        string text = WithoutArticle(title);
+        int cut = text.IndexOfAny([':', '(']);
+        if (cut > 0) text = text[..cut];
+        int comma = text.IndexOf(',');
+        // A comma after fewer than three words separates a list, not a place.
+        if (comma > 0 && text[..comma].Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 3) text = text[..comma];
+        text = text.Trim().TrimEnd('.', ',', ';').Trim();
+        return text.Length > 0 ? char.ToUpperInvariant(text[0]) + text[1..] : text;
     }
 
     // The source's NOTE is a pre-formatted citation from FTM, cleaner than rebuilding from PUBL
@@ -84,30 +104,23 @@ internal static partial class SourceCitationText
         int medIdx = note.IndexOf(", Source Medium:", StringComparison.OrdinalIgnoreCase);
         if (medIdx > 0) note = note[..medIdx];
         // Drop the trailing "." and the CONT "." artifact ("\n.") from GEDCOM.
-        note = note.Trim().TrimEnd('.').Trim();
-        // A note a changeset composes from the title alone does not name the author.
-        if (sref.Author.Length > 0 && sref.Title.Length > 0
-            && note.StartsWith(sref.Title, StringComparison.Ordinal)
-            && !note.Contains(sref.Author, StringComparison.OrdinalIgnoreCase))
-            note = sref.Author + ", " + note;
-
-        return WithPage(note, BarePage(sref.Page));
+        return note.Trim().TrimEnd('.').Trim();
     }
 
     static string FromFields(GedSourceRef sref)
     {
-        string citation = "";
-        if (sref.Author.Length > 0)      citation += sref.Author + ", ";
-        if (sref.Title.Length > 0)       citation += sref.Title;
-        if (sref.Publication.Length > 0) citation += " (" + sref.Publication + ")";
+        string citation = sref.Author.Length > 0 ? sref.Author + ", " : "";
+        citation += sref.Title + Imprint(sref.Publication);
+        return citation.Trim().TrimEnd(',');
+    }
 
-        string page = BarePage(sref.Page);
-        if (page.Length > 0) citation += ", " + page;
-
-        citation = citation.Trim();
-        if (citation.Length > 0 && !citation.EndsWith('.'))
-            citation += ".";
-        return citation;
+    // "Series 30; Place: Publisher, 1900" names the series outside the parentheses.
+    static string Imprint(string publication)
+    {
+        if (publication.Length == 0) return "";
+        return SeriesAndImprint().Match(publication) is { Success: true } match
+            ? $", {match.Groups["series"].Value} ({match.Groups["imprint"].Value})"
+            : $" ({publication})";
     }
 
     // "p. 12" reads "12", and "vol. 2, p. 114" reads "2:114", as Chicago writes a volume and page.
@@ -122,4 +135,7 @@ internal static partial class SourceCitationText
 
     [GeneratedRegex(@"^vol\. (\d+), pp?\. (\d+(?:[-–]\d+)?)$", RegexOptions.IgnoreCase)]
     private static partial Regex VolumeAndPage();
+
+    [GeneratedRegex(@"^(?<series>[^;]*\bSeries\b[^;]*); (?<imprint>.+)$")]
+    private static partial Regex SeriesAndImprint();
 }

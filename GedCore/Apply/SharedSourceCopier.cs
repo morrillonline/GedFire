@@ -42,7 +42,7 @@ internal static class SharedSourceCopier
             if (item.Ops.Any(o => o.CitedSources.Contains(op.Xref))) continue;
             errors.Add($"{op.Kind} {op.Xref}: cited by {citers} structures, so updating it would change what every " +
                        $"one of them says; cite {op.Xref} in this item on the fact that needs the change and the " +
-                       "update is applied to a copy used only there, or set allCitations to change auth, publ or abbr for all of them");
+                       "update is applied to a copy used only there, or set allCitations to change auth, title, publ or abbr for all of them");
         }
     }
 

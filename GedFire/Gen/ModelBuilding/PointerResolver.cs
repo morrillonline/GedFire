@@ -17,6 +17,19 @@ internal sealed class PointerResolver(PendingReferences pending)
         ResolveMediaLinks(model, pending.EventMedia, e => e.Media);
 
         ResolveSources(model);
+        ResolveCitationLinks(model);
+    }
+
+    void ResolveCitationLinks(GedModel model)
+    {
+        foreach (var (sref, xrefs) in pending.CitationMedia)
+        {
+            var linked = xrefs
+                .SelectMany(xref => model.Media.TryGetValue(xref, out var media) ? media.Files : [])
+                .FirstOrDefault(file => WebAddress.Is(file.Path));
+            sref.Url = linked?.Path ?? "";
+            sref.UrlTitle = linked?.Title ?? "";
+        }
     }
 
     // A dangling pointer keeps its literal value (legacy behavior).

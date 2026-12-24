@@ -53,7 +53,7 @@ public class SourceReuseTests : ApplyTestBase
         string before = SourceText("@S00002@");
 
         RunExpectSuccess(NewSourceChangeset("1850 Census", "US Census Bureau",
-            ", \"url\": \"https://example.test/census\", \"accessed\": \"1 Jan 2026\""));
+            ", \"url\": \"https://example.test/census\""));
 
         Assert.Equal(before, SourceText("@S00002@"));
     }

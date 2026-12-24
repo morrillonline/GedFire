@@ -114,7 +114,7 @@ public sealed partial class DraftFindingReader
     DraftSource? ReadSource(JsonElement? el, string path)
     {
         if (el is not { } source
-            || !IsObject(source, path, "ref", "name", "author", "publication", "url", "locator", "accessed", "class", "information")) return null;
+            || !IsObject(source, path, "ref", "name", "author", "publication", "url", "itemUrl", "itemTitle", "locator", "accessed", "class", "information")) return null;
         string? sourceRef = Text(source, "ref", path);
         string? name = Text(source, "name", path, required: true);
         string? locator = Locator(source, path);
@@ -122,11 +122,19 @@ public sealed partial class DraftFindingReader
         string? info = Choice(source, "information", path, InformationClasses, required: true);
         if (sourceRef is not null && (!IsXref(sourceRef) || Placeholder.IsPlaceholder(sourceRef) || sourceRef == DraftReferences.Void))
             _errors.Add($"{path}.ref must be the xref of a source the document holds, such as \"@S1@\", got \"{sourceRef}\".");
+        string? itemUrl = Text(source, "itemUrl", path);
+        string? itemTitle = Text(source, "itemTitle", path);
+        if (itemUrl is not null && !WebAddress.Is(itemUrl))
+            _errors.Add($"{path}.itemUrl must be an http or https address, got \"{itemUrl}\".");
+        if (itemTitle is not null && itemUrl is null)
+            _errors.Add($"{path}.itemTitle titles itemUrl; give itemUrl too.");
         if (name is null || cls is null || info is null) return null;
         return new DraftSource(name, Text(source, "author", path), Text(source, "url", path), locator, Text(source, "accessed", path), cls, info)
         {
             Ref = sourceRef,
             Publication = Text(source, "publication", path),
+            ItemUrl = itemUrl,
+            ItemTitle = itemTitle,
         };
     }
 

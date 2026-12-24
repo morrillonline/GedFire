@@ -101,6 +101,7 @@ internal static class NodeBuilder
             Attach(sour, data);
         }
         if (cit.Quay is not null) Attach(sour, NewNode(level + 1, "QUAY", cit.Quay.Value.ToString()));
+        if (cit.LinkXref is not null) Attach(sour, NewNode(level + 1, "OBJE", cit.LinkXref));
         if (cit.Commentary is not null) Attach(sour, NoteNode(level + 1, cit.Commentary));
         return sour;
     }
@@ -211,6 +212,8 @@ internal static class NodeBuilder
             UpsertSub(existing, "QUAY", cit.Quay.Value.ToString(), at: null, changes);
         if (cit.Commentary is not null)
             UpsertCommentary(existing, cit.Commentary, changes);
+        if (cit.Url is not null && CitationLinks.Relink(state.Doc, existing, cit.LinkXref))
+            changes.Add(cit.Url.Length > 0 ? $"linked {cit.Url}" : "web link removed");
 
         if (changes.Count == 0) return null;
         state.Mutated();
@@ -247,6 +250,7 @@ internal static class NodeBuilder
         if (cit.Quay is not null)
             state.RecordCitationField(citation, cit.Source, "QUAY", cit.Quay.Value.ToString());
         if (cit.Commentary is not null) state.RecordCitationField(citation, cit.Source, "NOTE", cit.Commentary);
+        if (cit.Url is not null) state.RecordCitationField(citation, cit.Source, "OBJE", cit.Url);
     }
 
     private static void UpsertSub(GedRecord parent, string tag, string value,
@@ -345,6 +349,7 @@ internal static class OpChecks
                            "flatten it to a single line (join phrases with '. ')");
             if (cit.ReplacesPage is not null && (cit.Page is null || cit.Page == cit.ReplacesPage))
                 errors.Add($"{context}: citation {cit.Source} replacesPage names the page to correct, so it needs a different \"page\"");
+            LinkValid(context, cit, errors);
         }
         foreach (var dup in citations.Where(c => !c.IsCommentaryOnly).GroupBy(c => (c.Source, Page: c.Page ?? "", c.Quay)).Where(g => g.Count() > 1))
             errors.Add($"{context}: source {dup.Key.Source} cited twice on one structure" +
@@ -355,12 +360,23 @@ internal static class OpChecks
             errors.Add($"{context}: the same commentary is given twice on one structure");
     }
 
+    private static void LinkValid(string context, Citation cit, List<string> errors)
+    {
+        if (cit.Url is { Length: > 0 } && (!WebAddress.Is(cit.Url) || cit.Url.Any(char.IsWhiteSpace)))
+            errors.Add($"{context}: citation {cit.Source} url must be an http or https address with no spaces");
+        if (cit.UrlTitle is not null && string.IsNullOrEmpty(cit.Url))
+            errors.Add($"{context}: citation {cit.Source} urlTitle titles the url; give the url too");
+        ProseXrefGuard.Check(context, $"citation {cit.Source} urlTitle", cit.UrlTitle, errors);
+        if (HasLineBreak(cit.UrlTitle))
+            errors.Add($"{context}: citation {cit.Source} urlTitle contains a line break");
+    }
+
     // A citation of no source holds only the author's commentary: there is no page, extract or grade to give.
     private static void CommentaryOnlyValid(string context, Citation cit, List<string> errors)
     {
         if (cit.Commentary is null)
             errors.Add($"{context}: a {GedRecord.VoidPointer} citation cites no source, so it needs \"commentary\"");
-        if (cit.Page is not null || cit.DataText is not null || cit.Quay is not null || cit.ReplacesPage is not null)
+        if (cit.Page is not null || cit.DataText is not null || cit.Quay is not null || cit.ReplacesPage is not null || cit.Url is not null)
             errors.Add($"{context}: a {GedRecord.VoidPointer} citation holds only commentary; page, replacesPage, dataText and quay belong to a cited source");
     }
 

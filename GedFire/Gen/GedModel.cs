@@ -39,6 +39,9 @@ public sealed class GedSourceRef
     public bool   NoCitation    { get; set; }
     // From the inline reference itself:
     public string Page     { get; set; } = "";
+    // The web address of the media object the citation links to; "" when it links none.
+    public string Url      { get; set; } = "";
+    public string UrlTitle { get; set; } = "";
     public string DataText { get; set; } = "";  // 3 DATA / 4 TEXT, after ParsePropertyList
     // The text DataText was read from, exactly as held: the DATA.TEXT with its markers, or a name note's own text.
     public string HeldText { get; set; } = "";

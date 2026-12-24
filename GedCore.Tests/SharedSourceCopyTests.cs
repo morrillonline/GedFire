@@ -58,13 +58,25 @@ public class SharedSourceCopyTests : ApplyTestBase
     }
 
     [Fact]
-    public void AnUpdateForAllCitations_CannotRetitleTheSource()
+    public void AnUpdateForAllCitations_CannotMoveTheSourcesUrl()
     {
         WriteFile(Lines());
 
-        var result = Run(Item(RetitleCensus.Replace(" }", ", \"allCitations\": true }")));
+        var result = Run(Item("""{ "op": "createOrUpdateSource", "xref": "@S00002@", "url": "https://example.org/x", "allCitations": true }"""));
 
-        Assert.Contains(result.Errors, e => e.Contains("allCitations sets only auth, publ and abbr"));
+        Assert.Contains(result.Errors, e => e.Contains("allCitations sets only auth, title, publ and abbr"));
+    }
+
+    [Fact]
+    public void AnUpdateForAllCitations_RetitlesTheSourceForEveryCitation()
+    {
+        WriteFile(Lines());
+
+        var result = Run(Item("""{ "op": "createOrUpdateSource", "xref": "@S00002@", "title": "Census, 1850", "allCitations": true }"""));
+
+        Assert.True(result.Success, string.Join("; ", result.Errors));
+        Assert.Equal("Census, 1850", ReadDoc().ByXref["@S00002@"].FirstChild("TITL")!.Value);
+        Assert.False(result.Deltas.ContainsKey("SOUR"));
     }
 
     [Fact]

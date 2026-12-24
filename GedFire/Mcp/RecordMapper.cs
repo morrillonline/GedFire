@@ -218,7 +218,9 @@ public sealed class RecordMapper
                 OrNull(s.Page),
                 OrNull(s.DataText),
                 s.Quay,
-                OrNull(s.Commentary)))];
+                OrNull(s.Commentary),
+                OrNull(s.Url),
+                OrNull(s.UrlTitle)))];
 
     List<MediaDetail> MapMediaList(IEnumerable<GedMediaLink> links) =>
         [.. links.Select(MapMedia)];

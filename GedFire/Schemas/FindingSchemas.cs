@@ -113,7 +113,9 @@ public static class FindingSchemas
                 "author": { "type": "string" },
                 "publication": { "type": "string", "minLength": 1, "description": "Place, publisher and year, written on a new source record only when every finding of the collection that gives them agrees. Keep them out of the locator." },
                 "url": { "type": "string", "description": "Written on the source record only when every finding of the collection gives the same one." },
-                "locator": { "type": "string", "minLength": 1, "description": "Copied into each citation's page. Omit only to add to a held page-less citation with citeOnly." },
+                "itemUrl": { "type": "string", "description": "Web address of the item read, linked from the citation. Keep it out of the locator." },
+                "itemTitle": { "type": "string", "minLength": 1, "description": "The item's title or description, held with itemUrl; not printed." },
+                "locator": { "type": "string", "minLength": 1, "description": "The location within the source, copied into each citation's page. Omit only to add to a held page-less citation with citeOnly." },
                 "accessed": { "type": "string" },
                 "class": { "type": "string", "enum": ["original", "image copy", "derivative", "authored", "user-contributed"] },
                 "information": { "type": "string", "enum": ["primary", "secondary", "undetermined"] }
@@ -255,7 +257,7 @@ public static class FindingSchemas
           "if": { "properties": { "purpose": { "const": "dead-end" } }, "required": ["purpose"] },
           "then": {
             "required": ["search"],
-            "properties": { "source": { "required": ["locator", "accessed"], "not": { "anyOf": [{ "required": ["ref"] }, { "required": ["author"] }, { "required": ["publication"] }, { "required": ["url"] }] } }, "target": { "not": { "required": ["name"] } } },
+            "properties": { "source": { "required": ["locator", "accessed"], "not": { "anyOf": [{ "required": ["ref"] }, { "required": ["author"] }, { "required": ["publication"] }, { "required": ["url"] }, { "required": ["itemUrl"] }, { "required": ["itemTitle"] }] } }, "target": { "not": { "required": ["name"] } } },
             "not": { "anyOf": [{ "required": ["facts"] }, { "required": ["relations"] }, { "required": ["people"] }, { "required": ["existingPeople"] }, { "required": ["argument"] }] }
           },
           "else": { "properties": { "search": { "properties": { "hits": { "minimum": 1 } } } } }
