@@ -95,7 +95,8 @@ GedFire must always comply with the [Anthropic Software Directory Policy](https:
 
 - Every tool advertises a `title`, `readOnlyHint` and `destructiveHint` that match what it does, and its name is at most 64 characters.
 - A tool description states narrowly what the tool does and when to call it, and matches the behavior exactly: no unexpected functionality, no undelivered promises. Keep it crisp; detail belongs in the input schema's field descriptions.
-- Beware description creep: each patch is tempted to append a long, wordy explanation of its change to a tool description, and over many patches the descriptions bloat. Resist it. When a change touches a description, rewrite the whole description to stay crisp and to the point rather than adding to it, and put option detail in the field it belongs to.
+- MCP documentation strings (tool and field descriptions) must be helpful but concise. Their tokens are paid for on every turn, so add words only when the clarity spares an agent enough confusion to be worth that cost.
+- Never recount a change's origin story in them. When a change touches a description, rewrite the whole string rather than appending to it, and put option detail in the field it belongs to.
 - Descriptions describe; they do not instruct. No hidden or encoded instructions, no directions to call outside software the user did not request, to avoid other tools, or to fetch behavioral instructions from elsewhere.
 - Errors are specific and actionable, never generic. Responses are sized to the task; optional detail is opt-in.
 - Collect only what a tool needs, never conversation data, chat history or Claude's memory, and send nothing to any third party.

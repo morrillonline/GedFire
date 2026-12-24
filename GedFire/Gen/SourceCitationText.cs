@@ -7,7 +7,7 @@ internal sealed record CitationText(string Text, string? ItalicTitle);
 
 /// <summary>
 /// Builds the bibliographic text of a citation, as Chicago writes notes: the full reference the first time a source is
-/// cited on a page, and a short form (author, short title, page) after that.
+/// cited on a page, and a short form (the source's ABBR, else author and short title, then page) after that.
 /// </summary>
 internal static partial class SourceCitationText
 {
@@ -18,6 +18,8 @@ internal static partial class SourceCitationText
     public static CitationText? Short(GedSourceRef sref)
     {
         string page = BarePage(sref.Page);
+        if (sref.Abbreviation.Trim().TrimEnd('.') is { Length: > 0 } abbreviation)
+            return new(WithPage(abbreviation, page), PublishedTitle(sref, TitleWithin(abbreviation, sref.Title)));
         if (sref.ShortCitation.Length > 0)
             return new(WithPage(sref.ShortCitation.Trim().TrimEnd('.'), page), null);
         if (sref.Title.Length == 0) return null;
@@ -28,6 +30,37 @@ internal static partial class SourceCitationText
         if (!Reference(sref).Text.StartsWith(author + ",", StringComparison.Ordinal)) author = "";
         return new(WithPage(author.Length > 0 ? author + ", " + title : title, page), PublishedTitle(sref, title));
     }
+
+    /// <summary>The page alone, as a sentence of its own; empty when the citation names none.</summary>
+    public static string Locator(GedSourceRef sref)
+    {
+        string page = BarePage(sref.Page);
+        return page.Length == 0 || page.EndsWith('.') ? page : page + ".";
+    }
+
+    // The longest ending of the abbreviation, taken at a comma, that begins the title; empty when none does.
+    static string TitleWithin(string abbreviation, string title)
+    {
+        string full = WithoutArticle(title);
+        for (int start = 0; start >= 0; start = NextPart(abbreviation, start))
+        {
+            string part = abbreviation[start..];
+            string bare = WithoutArticle(part);
+            if (full.StartsWith(bare, StringComparison.OrdinalIgnoreCase)
+                && (full.Length == bare.Length || !char.IsLetterOrDigit(full[bare.Length])))
+                return part;
+        }
+        return "";
+    }
+
+    static int NextPart(string text, int from)
+    {
+        int comma = text.IndexOf(", ", from, StringComparison.Ordinal);
+        return comma < 0 ? -1 : comma + 2;
+    }
+
+    static string WithoutArticle(string title) =>
+        title.StartsWith("The ", StringComparison.OrdinalIgnoreCase) ? title[4..] : title;
 
     // A published work's title is italic; an unpublished record's stays roman.
     static string? PublishedTitle(GedSourceRef sref, string title) =>

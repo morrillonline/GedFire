@@ -90,6 +90,7 @@ internal sealed class PointerResolver(PendingReferences pending)
             sref.Author      = source.Author;
             sref.Title       = source.Title;
             sref.Publication = source.Publication;
+            sref.Abbreviation = source.Abbreviation;
 
             ReadDirectives(sref, source);
         }

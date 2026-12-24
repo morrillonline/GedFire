@@ -25,26 +25,12 @@ public sealed class ApplyChangesetTool
     public const string Title = "Apply Changeset";
 
     public const string Description =
-        "Apply a proposal changeset to this server's bound GEDCOM document: validate every selected op, apply " +
-        "it to an in-memory copy, verify the result (byte-stable round-trip, pointer resolution, record-count " +
-        "deltas, no newly created source left uncited), and only then write the file -- there is no window " +
-        "where a bad state exists on disk. Call validate_changeset first with the same arguments to preview " +
-        "without writing. Refuses to run at all when this server was started with --read-only, and refuses a " +
-        "changeset that violates the server's policy file. A changeset the changeset contract refuses is refused with " +
-        "the same errors validate_changeset gives. Pass reportPath to write the full result JSON to a " +
-        "file a script can read; the response is then only a digest of its counts, unless verbose is true. " +
-        "Pass findingPaths, the finding files of the changeset (one for each id in its findings table, and no other, " +
-        "or nothing is applied), to mark them consumed: after a successful apply each file's consumed array gains " +
-        "{on, changeset, report} (the day, changesetPath and reportPath as given) and no other byte of it changes; a " +
-        "failed apply marks none, and findingsMarked lists the files marked. correlate_finding and draft_changeset then " +
-        "refuse a consumed finding. Pass plan, an ordered list of {changesetPath, items, reportPath?, findingPaths?}, " +
-        "in place of changesetPath and items to apply several approved changesets in one call: each is applied to the " +
-        "document as the ones before it leave it, the GEDCOM is written once, only when every entry applied, and the " +
-        "first entry that fails stops the plan, named in errors, with nothing written (no GEDCOM, report or mark). " +
-        "On success each entry's report is written in the shape a single apply writes, and plan lists each entry's " +
-        "result (its digest when its report was written, unless verbose). Pass earned: true (with studySurnames or " +
-        "scopeXrefs) to add earned and earnedTotal, every card the apply earns, as validate_changeset reports them; with " +
-        "plan, each entry's result carries its own.";
+        "Apply a proposal changeset to this server's bound GEDCOM document: validate the selected ops, apply them to a " +
+        "copy, verify the result and only then write the file. validate_changeset previews the same arguments. Refused " +
+        "under --read-only, on a policy violation or on a contract error. reportPath writes the full result to a file " +
+        "and returns a digest unless verbose. findingPaths marks the drafted findings consumed, which closes them to " +
+        "correlate_finding and draft_changeset; findingsMarked lists them. plan applies several approved changesets in " +
+        "order with one write: any failure stops it with nothing written. earned adds the cards the apply earns.";
 
     public static readonly string InputSchemaJson = SchemaComposer.Compose(ChangesetToolSchemas.InputSchemaWithEarnedJson, schema =>
     {

@@ -29,7 +29,7 @@ public sealed class CorrelateFindingTool
         "finding, matched to a file in findingPaths by its id (<id>.json). The edit is checked strictly first: an unknown " +
         "key, a malformed value, or an entry still marked draft: true refuses the whole call, listing every fault by path, " +
         "before any finding is read. A match sets the finding's verdict and argument and edits its draft in this order: " +
-        "source (class, information, locator, accessed, name, ref), extract, search (the search that found the record, set in " +
+        "source (class, information, locator, accessed, name, author, publication, ref), extract, search (the search that found the record, set in " +
         "place of any the finding holds; it needs reason), " +
         "factEdits (by draft.facts index as read; null removes a field), facts, target, bind (the placeholder becomes the " +
         "tree xref everywhere in the draft; a bound person no relation names joins existingPeople), rename, drop (the " +
@@ -46,8 +46,8 @@ public sealed class CorrelateFindingTool
         "the same edit applied again writes the same files, except that factEdits with a drop are refused, as the drop " +
         "may have moved the indexes, and a fact removed by a null factEdits entry is removed by its index, so such an edit is not applied twice. The same entry corrects a finding after review, with force: a factEdits entry also " +
         "sets a fact's quay, class, information, excerpt, date, place, value and record, and null in place of its changes removes the " +
-        "fact (refused with a drop on a finding already correlated); factEdits and relationEdits (by draft.relations index as read) set " +
-        "commentary, and their cites ({\"<j>\": {commentary}}) set a cite's commentary, null removing it; source corrects draft.source; " +
+        "fact (refused with a drop on a finding already correlated); relationEdits (by draft.relations index as read) sets a relation's quay; " +
+        "factEdits and relationEdits set commentary, and their cites ({\"<j>\": {commentary}}) set a cite's commentary, null removing it; source corrects draft.source; " +
         "extractEdits [{replace, with}] replace a misread or unread span (replace must occur in the extract exactly once; needs reason) " +
         "and the result gives the extract before and after; " +
         "extract corrects the extract only by adding text (it must hold every part of the old one, the runs between " +

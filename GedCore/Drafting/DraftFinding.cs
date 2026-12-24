@@ -12,6 +12,9 @@ public sealed record DraftSource(
 {
     /// <summary>An existing source record named by xref, cited instead of the one its title and author would find.</summary>
     public string? Ref { get; init; }
+
+    /// <summary>The place, publisher and year, written as a new source's PUBL.</summary>
+    public string? Publication { get; init; }
 }
 
 /// <summary>

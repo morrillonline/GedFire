@@ -38,6 +38,20 @@ public class RelativeDuplicateCheckTests
 
     static readonly DocumentRelatives Tree = new(Ged70Parser.Read(new MemoryStream(Encoding.UTF8.GetBytes(Document))));
 
+    const string UnlinkWife = """{ "op": "deleteSpouse", "person": "@I1@", "spouse": "@I3@" }""";
+    const string UnlinkFather = """{ "op": "deleteParent", "person": "@I1@", "role": "father" }""";
+    const string UnlinkChild = """{ "op": "deleteChild", "family": "@F2@", "child": "@I4@" }""";
+
+    [Theory]
+    [InlineData("Eula M /Hicks/", UnlinkWife, Spouse)]
+    [InlineData("Nathaniel /Morrill/", UnlinkFather, Father)]
+    [InlineData("Donald D /Morrell/", UnlinkChild, ChildOfFamily)]
+    public void ARelativeAnEarlierOpUnlinks_IsNotHeldAgainstTheReplacement(string name, string unlink, string op)
+    {
+        Assert.Empty(Check(name, $"{unlink}, {op}"));
+        Assert.Single(Check(name, $"{op}, {unlink}"));
+    }
+
     static IReadOnlyList<string> Check(string name, string op)
     {
         var changeset = Changeset.Parse($$"""

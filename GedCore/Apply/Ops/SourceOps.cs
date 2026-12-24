@@ -4,7 +4,7 @@ namespace GedCore.Apply;
 
 /// <summary>
 /// CreateOrUpdate for the Source noun. Key: xref. Absent → create a SOUR
-/// record (AUTH, TITL, and a composed provenance NOTE). Present → compare the
+/// record (AUTH, TITL, PUBL, ABBR and a composed provenance NOTE). Present → compare the
 /// provided fields and update only those that differ; fields the request
 /// omits are left alone.
 /// </summary>
@@ -15,6 +15,8 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
     public required string Xref { get; init; }
     public string? Auth { get; init; }
     public string? Title { get; init; }
+    public string? Publ { get; init; }
+    public string? Abbr { get; init; }
     public string? Url { get; init; }
     public string? Accessed { get; init; }
 
@@ -23,6 +25,8 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
         Xref = JsonRead.Req(el, "xref", "createOrUpdateSource"),
         Auth = JsonRead.Str(el, "auth"),
         Title = JsonRead.Str(el, "title"),
+        Publ = JsonRead.Str(el, "publ"),
+        Abbr = JsonRead.Str(el, "abbr"),
         Url = JsonRead.Str(el, "url"),
         Accessed = JsonRead.Str(el, "accessed"),
     };
@@ -31,6 +35,8 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
     {
         ProseXrefGuard.Check($"{Kind} {Xref}", "title", Title, errors);
         ProseXrefGuard.Check($"{Kind} {Xref}", "auth", Auth, errors);
+        ProseXrefGuard.Check($"{Kind} {Xref}", "publ", Publ, errors);
+        ProseXrefGuard.Check($"{Kind} {Xref}", "abbr", Abbr, errors);
         if (OpChecks.RejectVoid(Kind, Xref, errors)) return;
         if (Placeholder.RejectRealRecordCollision(ctx, Xref) is string collision)
         { errors.Add($"{Kind} {Xref}: {collision}"); return; }
@@ -61,7 +67,7 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
             errors.Add($"{Kind} {Xref}: not a SOUR record");
     }
 
-    internal bool UpdatesAnything => Auth is not null || Title is not null || Url is not null || Accessed is not null;
+    internal bool UpdatesAnything => Auth is not null || Title is not null || Publ is not null || Abbr is not null || Url is not null || Accessed is not null;
 
     internal override void Apply(ApplyState state, List<string> log)
     {
@@ -73,7 +79,7 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
             return;
         }
         if (existing is null && Placeholder.IsPlaceholder(xref) &&
-            SourceMatcher.FindExact(state.Doc, Title!, Auth, null) is { } sameDocument)
+            SourceMatcher.FindExact(state.Doc, Title!, Auth, Publ) is { } sameDocument)
         {
             state.MintedXrefs[xref] = sameDocument.Xref!;
             log.Add($"{Kind} {xref}: already recorded as {sameDocument.Xref}; reused, not created");
@@ -85,7 +91,10 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
             var rec = new GedRecord(0, realXref, "SOUR", "");
             if (Auth is { Length: > 0 }) NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "AUTH", Auth));
             NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "TITL", Title!));
-            NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "NOTE", ComposedNote(Title!, NullIfEmpty(Url), NullIfEmpty(Accessed))));
+            if (Publ is { Length: > 0 }) NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "PUBL", Publ));
+            if (Abbr is { Length: > 0 }) NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "ABBR", Abbr));
+            NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "NOTE",
+                ComposedNote(Title!, NullIfEmpty(Publ), NullIfEmpty(Url), NullIfEmpty(Accessed))));
             state.AddRecord("SOUR", rec);
             log.Add($"{Kind} {realXref}: created");
             return;
@@ -102,34 +111,43 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
 
     /// <summary>
     /// Write the fields this op supplies onto <paramref name="existing"/>, listing what changed. An empty
-    /// auth, url or accessed clears the field; url and accessed live in the source's composed NOTE, so each
-    /// keeps the other's held value.
+    /// auth, publ, abbr, url or accessed clears the field; url and accessed live in the source's composed NOTE, so each
+    /// keeps the other's held value. publ alone rewrites only a NOTE composed here, never one worded otherwise.
     /// </summary>
     internal void ApplyFields(GedRecord existing, List<string> changes)
     {
-        if (Auth is not null) UpsertAuth(existing, changes);
+        string held = existing.FirstChild("NOTE")?.FullValue() ?? "";
+        bool composedNote = held.Length == 0 || held == HeldComposedNote(existing, held);
+        string? heldPubl = existing.FirstChild("PUBL")?.FullValue();
+
+        if (Auth is not null) UpsertOptional(existing, "AUTH", Auth, at: 0, changes);
         if (Title is not null)
             UpsertField(existing, "TITL", Title, at: existing.FirstChild("AUTH") is null ? 0 : 1, changes);
-        if (Url is not null || Accessed is not null)
+        if (Publ is not null) UpsertOptional(existing, "PUBL", Publ, at: null, changes);
+        if (Abbr is not null) UpsertOptional(existing, "ABBR", Abbr, at: null, changes);
+        if (Url is not null || Accessed is not null || (Publ is not null && composedNote))
         {
             string? title = Title ?? existing.FirstChild("TITL")?.Value;
             if (title is not null)
             {
-                string held = existing.FirstChild("NOTE")?.FullValue() ?? "";
+                string? publ = Publ is null ? heldPubl : NullIfEmpty(Publ);
                 string? url = Url is null ? SourceNoteUrl.Find(held) : NullIfEmpty(Url);
                 string? accessed = Accessed is null ? HeldAccessed(held) : NullIfEmpty(Accessed);
-                UpsertField(existing, "NOTE", ComposedNote(title, url, accessed), at: null, changes);
+                UpsertField(existing, "NOTE", ComposedNote(title, publ, url, accessed), at: null, changes);
             }
         }
     }
 
-    private void UpsertAuth(GedRecord source, List<string> changes)
+    private static string HeldComposedNote(GedRecord source, string note) => ComposedNote(
+        source.FirstChild("TITL")?.Value ?? "", source.FirstChild("PUBL")?.FullValue(), SourceNoteUrl.Find(note), HeldAccessed(note));
+
+    // An empty value removes the field.
+    private static void UpsertOptional(GedRecord source, string tag, string value, int? at, List<string> changes)
     {
-        var held = source.FirstChild("AUTH");
-        if (Auth!.Length > 0) { UpsertField(source, "AUTH", Auth, at: 0, changes); return; }
-        if (held is null) return;
+        if (value.Length > 0) { UpsertField(source, tag, value, at, changes); return; }
+        if (source.FirstChild(tag) is not { } held) return;
         source.Children.Remove(held);
-        changes.Add($"AUTH '{held.Value}' removed");
+        changes.Add($"{tag} '{held.Value}' removed");
     }
 
     private static string? NullIfEmpty(string? text) => string.IsNullOrEmpty(text) ? null : text;
@@ -137,9 +155,9 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
     private static string? HeldAccessed(string note) =>
         Regex.Match(note, @"\(accessed ([^)]+)\)") is { Success: true } match ? match.Groups[1].Value : null;
 
-    private static string ComposedNote(string title, string? url, string? accessed)
+    private static string ComposedNote(string title, string? publ, string? url, string? accessed)
     {
-        string note = title;
+        string note = publ is null ? title : $"{title} ({publ})";
         if (url is not null) note += $", online at {url}";
         if (accessed is not null) note += $" (accessed {accessed})";
         return note + ".";

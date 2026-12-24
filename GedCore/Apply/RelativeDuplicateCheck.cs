@@ -6,18 +6,20 @@ namespace GedCore.Apply;
 /// Refuses a new person a changeset creates as the relative of someone already in the tree, when that person already has
 /// the relative: a parent in the same role (by any name: one of the same name is a duplicate, another name a conflicting
 /// second parent), a spouse, or a child (of the family, or of an existing partner of a family the changeset creates)
-/// whose name agrees by <see cref="NameAgreement.SharesAGivenName"/>. An existing person the op lists in notDuplicateOf
-/// is passed over.
+/// whose name agrees by <see cref="NameAgreement.SharesAGivenName"/>. An existing person the op lists in notDuplicateOf,
+/// or a relative an earlier op unlinks, is passed over.
 /// </summary>
 public static class RelativeDuplicateCheck
 {
-    public static IReadOnlyList<string> Check(IEnumerable<ChangeOp> ops, IExistingRelatives tree)
+    public static IReadOnlyList<string> Check(IEnumerable<ChangeOp> ops, IExistingRelatives held)
     {
         var list = ops.ToList();
-        var newFamilyPartners = NewFamilyPartners(list, tree);
+        var newFamilyPartners = NewFamilyPartners(list, held);
+        var tree = new RelativesAfterUnlinks(held);
         var errors = new List<string>();
         foreach (var op in list)
         {
+            tree.Observe(op);
             switch (op)
             {
                 case CreateOrUpdateParentOp parent when IsNew(parent.Parent) && tree.Person(parent.Person) is { } child:

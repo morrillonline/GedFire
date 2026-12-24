@@ -15,21 +15,21 @@ public sealed class ConsumedFindings
         {
           "type": "array",
           "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
-          "description": "The finding files of the changeset, one for each id in its findings table and no other. Checked before anything is applied; after a successful apply each gains one entry in its consumed array, {on, changeset, report}, and no other byte of it changes. A failed apply marks none."
+          "description": "The finding files of the changeset, one for each id in its findings table and no other, checked before anything is applied. After a successful apply, each drafted finding (its table entry has an item) gains {on, changeset, report} in its consumed array; one only cited stays open. A failed apply marks none."
         }
         """;
 
     readonly string _changeset;
     readonly string? _report;
 
-    ConsumedFindings(IReadOnlyList<string> paths, string changeset, string? report)
+    ConsumedFindings(IReadOnlyList<string> drafted, string changeset, string? report)
     {
-        Paths = paths;
+        Paths = drafted;
         _changeset = changeset;
         _report = report;
     }
 
-    /// <summary>The full path of each finding file, in the order given.</summary>
+    /// <summary>The full path of each drafted finding's file, in the order given: the files an apply marks.</summary>
     public IReadOnlyList<string> Paths { get; }
 
     /// <summary>
@@ -61,10 +61,10 @@ public sealed class ConsumedFindings
                 faults.Add($"{at}[{index}] {path} names finding {file.Id} a second time.");
         }
 
-        var table = TableIds(changesetJson);
-        faults.AddRange(ids.Keys.Where(id => !table.Contains(id))
+        var table = Table(changesetJson);
+        faults.AddRange(ids.Keys.Where(id => !table.ContainsKey(id))
             .Select(id => $"{at}: {ids[id]} is finding {id}, which is not in the findings of {changesetPath}."));
-        faults.AddRange(table.Where(id => !ids.ContainsKey(id))
+        faults.AddRange(table.Keys.Where(id => !ids.ContainsKey(id))
             .Select(id => $"{at}: finding {id} of {changesetPath} has no file in {at}."));
         if (faults.Count > 0)
         {
@@ -72,7 +72,8 @@ public sealed class ConsumedFindings
             return false;
         }
 
-        read = new ConsumedFindings(fullPaths, changesetPath, reportPath);
+        var drafted = ids.Where(f => table[f.Key]).Select(f => f.Value).ToHashSet();
+        read = new ConsumedFindings([.. fullPaths.Where(drafted.Contains)], changesetPath, reportPath);
         return true;
     }
 
@@ -118,10 +119,10 @@ public sealed class ConsumedFindings
             : null;
     }
 
-    // The ids of the changeset's findings table.
-    static HashSet<string> TableIds(string changesetJson)
+    // Each id of the changeset's findings table, and whether it was drafted: a finding only cited has no item.
+    static Dictionary<string, bool> Table(string changesetJson)
     {
-        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var ids = new Dictionary<string, bool>(StringComparer.Ordinal);
         try
         {
             using var document = JsonDocument.Parse(changesetJson);
@@ -129,7 +130,7 @@ public sealed class ConsumedFindings
                 && document.RootElement.TryGetProperty("findings", out var table) && table.ValueKind == JsonValueKind.Array)
                 foreach (var entry in table.EnumerateArray())
                     if (entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String)
-                        ids.Add(id.GetString()!);
+                        ids[id.GetString()!] = entry.TryGetProperty("item", out _);
         }
         catch (JsonException)
         {

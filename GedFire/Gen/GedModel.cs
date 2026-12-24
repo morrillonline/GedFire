@@ -14,6 +14,7 @@ public sealed class GedSourceRecord
     public string Author      { get; set; } = "";
     public string Title       { get; set; } = "";
     public string Publication { get; set; } = "";
+    public string Abbreviation { get; set; } = "";
     // Raw NOTE FullValue() from the GEDCOM — contains embedded pipe-delimited
     // properties (SHORTCITATION, NOCITATION, INLINE) that each inline ref
     // extracts when it resolves the pointer.
@@ -32,6 +33,8 @@ public sealed class GedSourceRef
     public string Publication { get; set; } = "";
     public string Note        { get; set; } = "";  // note AFTER ParseSourceNote
     public string ShortCitation { get; set; } = "";
+    // The source's ABBR, which outranks a short citation held in a note.
+    public string Abbreviation { get; set; } = "";
     public bool   IsNote  { get; set; }
     public bool   NoCitation    { get; set; }
     // From the inline reference itself:

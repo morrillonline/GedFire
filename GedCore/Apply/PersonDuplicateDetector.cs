@@ -36,7 +36,7 @@ internal static class PersonDuplicateDetector
         var evidence = new Dictionary<string, PersonEvidence>(StringComparer.Ordinal);
         foreach (var token in tokens)
         {
-            var (gathered, conflict) = GatherEvidence(ctx, selectedOps, token);
+            var (gathered, conflict) = GatherEvidence(ctx, selectedOps, token, new DocumentRelatives(doc));
             if (conflict is not null) { errors.Add(conflict); continue; }
             evidence[token] = gathered;
         }
@@ -91,14 +91,23 @@ internal static class PersonDuplicateDetector
         }
     }
 
+    static bool Creates(ChangeOp op, string token) => op switch
+    {
+        CreateOrUpdateSpouseOp spouse => spouse.Spouse.Xref == token,
+        CreateOrUpdateChildOp child => child.Child.Xref == token,
+        CreateOrUpdateParentOp parent => parent.Parent.Xref == token,
+        _ => false,
+    };
+
     // Evidence gathering: the inline name is the query; a supplied birth
     // fact contributes year/place; relationship ops collect spouse/parent
     // names that resolve in the pre-apply document, kept only when exactly
     // one distinct name was found for that slot.
 
     static (PersonEvidence Evidence, string? ConflictError) GatherEvidence(
-        ResolutionContext ctx, IReadOnlyList<ChangeOp> selectedOps, string token)
+        ResolutionContext ctx, IReadOnlyList<ChangeOp> selectedOps, string token, IExistingRelatives held)
     {
+        var tree = new RelativesAfterUnlinks(held);
         string? name = null;
         string? sex = null;
         int? birthYear = null;
@@ -173,6 +182,8 @@ internal static class PersonDuplicateDetector
 
         foreach (var op in selectedOps)
         {
+            tree.Observe(op);
+            if (Creates(op, token)) excludedXrefs.UnionWith(tree.Replaced(op));
             switch (op)
             {
                 case CreateOrUpdateSpouseOp spouseOp:
@@ -256,7 +267,7 @@ internal static class PersonDuplicateDetector
 /// <see cref="PersonNameNormalizer"/>; <see cref="BirthPlace"/> is raw free
 /// text, normalized the same way <see cref="MatchHints"/> place hints are.
 /// <see cref="ExcludedRealXrefs"/> are real xrefs that can never be a
-/// duplicate candidate for this token (its own already-linked parent);
+/// duplicate candidate for this token (its own already-linked parent, or the relative it replaces);
 /// <see cref="NotDuplicateOf"/> are real xrefs the changeset itself
 /// acknowledged, via <c>notDuplicateOf</c>, are a different person despite
 /// scoring as a match.

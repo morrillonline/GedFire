@@ -37,10 +37,10 @@ public class SourceCitationTextTests
     {
         string html = AllHtml(Generate55(SiteFixtures.RegisterGed));
 
-        // The generator drops a leading "p. " from a page, so p. 40 reads ", 40." (or ", 40;" before another source).
+        // The generator drops a leading "p. " from a page, and the second page of the source follows the first alone.
         int page40 = Count(html, ", 40.") + Count(html, ", 40;");
         Assert.True(page40 > 0, "page 40 is not rendered");
-        Assert.Equal(page40, Count(html, ", 41.") + Count(html, ", 41;"));
+        Assert.Equal(page40, Count(html, "; 41.") + Count(html, "; 41;"));
     }
 
     [Theory]
@@ -73,6 +73,47 @@ public class SourceCitationTextTests
     [Fact]
     public void ASourceWithoutANote_IsBuiltFromItsAuthorTitlePublicationAndPage() =>
         Assert.Contains("John Author, <i>Some Book</i> (New York 1900), 12.", BirthCitedWith("3 PAGE 12"));
+
+    [Theory]
+    [InlineData("1 PUBL New York 1900", "Author, History of Vale.", "Author, <i>History of Vale</i>, 13.")]
+    [InlineData("1 PUBL New York 1900", "Author, Vale Book", "Author, Vale Book, 13.")]
+    [InlineData("1 REPO @VOID@", "Author, History of Vale", "Author, History of Vale, 13.")]
+    public void ALaterCitation_PrintsTheSourcesAbbreviation_ItalicWhereItBeginsAPublishedTitle(
+        string publication, string abbreviation, string expected)
+    {
+        string html = AllHtml(Generate55($"""
+            0 @S1@ SOUR
+            1 AUTH John Author
+            1 TITL The history of Vale, New Hampshire
+            1 ABBR {abbreviation}
+            {publication}
+            0 @I1@ INDI
+            1 NAME Abraham /Test/
+            1 SEX M
+            1 BIRT
+            2 DATE 1 JAN 1800
+            2 SOUR @S1@
+            3 PAGE 12
+            1 DEAT
+            2 DATE 1 JAN 1860
+            2 SOUR @S1@
+            3 PAGE 13
+            1 FAMS @F1@
+            0 @F1@ FAM
+            1 HUSB @I1@
+            1 WIFE @I2@
+            1 CHIL @I3@
+            0 @I2@ INDI
+            1 NAME Mary /Test/
+            1 SEX F
+            1 FAMS @F1@
+            0 @I3@ INDI
+            1 NAME Child /Test/
+            1 FAMC @F1@
+            """));
+
+        Assert.Contains(expected, html);
+    }
 
     [Fact]
     public void AnImportedNoteThatAlreadyNamesTheAuthorAnotherWay_IsNotGivenTheAuthorAgain()

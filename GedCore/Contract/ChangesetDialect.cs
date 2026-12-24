@@ -35,7 +35,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "4.12";
+    public const string SchemaVersion = "4.13";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -142,6 +142,8 @@ public static class ChangesetDialect
             Xref("xref", "An existing source's xref, or a new @New<token>@ placeholder to create one.", required: true),
             Str("auth", "Author. On an existing source an empty string removes it."),
             Str("title", "Title; required when xref creates a new source."),
+            Str("publ", "Publication facts: place, publisher and year, such as \"Boston: Ames Press, 1890\". On an existing source an empty string removes it."),
+            Str("abbr", "The short form later citations print, without a page, such as \"Author, Short Title\". On an existing source an empty string removes it."),
             Str("url", "Online location, folded into the source's composed NOTE. On an existing source an empty string removes it; leaving it out keeps the held one."),
             Str("accessed", "Access date, folded into the source's composed NOTE. On an existing source an empty string removes it; leaving it out keeps the held one.")),
         OpShape("deleteSource",
@@ -222,7 +224,12 @@ public static class ChangesetDialect
             Xref("survivor", "The xref to keep.", required: true),
             Xref("duplicate", "The xref to fold in and delete.", required: true),
             Objs("facts", "mergeFact", "How each conflicting fact is resolved."),
-            Str("survivorNote", "The merge-audit NOTE text left on the survivor. Must not contain a record id.")),
+            Str("survivorNote", "A NOTE to leave on the survivor, which prints on its page; without it none is written. Must not contain a record id.")),
+        OpShape("mergeFamily",
+            Xref("survivor", "The family xref to keep.", required: true),
+            Xref("duplicate", "The second record of the same couple, to fold in and delete.", required: true),
+            Objs("facts", "mergeFact", "How each conflicting family fact is resolved."),
+            Str("survivorNote", "A NOTE to leave on the survivor, which prints on its page; without it none is written. Must not contain a record id.")),
     ];
 
     public static readonly IReadOnlyList<DialectShape> Structures =
@@ -262,7 +269,7 @@ public static class ChangesetDialect
         new("citation", "One source citation, or the author's commentary alone.",
         [
             Xref("source", "The cited source: an existing xref, or a @New<token>@ placeholder a newSources group defines. @VOID@ cites no source: the citation then holds only commentary, and never counts as evidence.", required: true),
-            Str("page", "Where in the source: the locator, copied verbatim. A held citation of this source with the same page and grade is updated; failing that, one with the same page; any other page adds a citation beside the others."),
+            Str("page", "Where in the source, copied verbatim; not the source's author or title. A held citation of this source with the same page and grade is updated; failing that, one with the same page; any other page adds a citation beside the others."),
             Str("replacesPage", "The page of this source's existing citation on the structure that this one corrects; its page becomes page. Without it, a page is never changed."),
             Str("dataText", "A verbatim extract, written as the citation's DATA.TEXT. draft_changeset writes none: a drafted citation says where the record is, and the extract stays in the finding. A held citation's text is left alone when this is omitted."),
             new("quay", DialectType.Integer, "The GEDCOM QUAY assessment, 0 to 3.") { Minimum = 0, Maximum = 3 },
@@ -341,8 +348,9 @@ public static class ChangesetDialect
             Str("ref", "The source xref or placeholder the citations name."),
             Str("name", "The collection."),
             Str("author", "The author."),
+            Str("publication", "The place, publisher and year."),
             Str("url", "The online location."),
-            Str("locator", "The locator, copied into each citation's page."),
+            Str("locator", "Where in the source, not its name or author; copied into each citation's page."),
             Str("accessed", "The access date."),
             Str("class", "The source class."),
             Str("information", "The information class."),

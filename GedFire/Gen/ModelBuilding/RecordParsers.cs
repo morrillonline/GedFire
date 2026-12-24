@@ -15,6 +15,7 @@ internal static class RecordParsers
                 case "AUTH": src.Author      = child.Value; break;
                 case "TITL": src.Title       = child.FullValue(); break;
                 case "PUBL": src.Publication = child.FullValue(); break;
+                case "ABBR": src.Abbreviation = child.FullValue(); break;
                 case "NOTE": src.NoteRaw     = child.FullValue(); break;
             }
         }
