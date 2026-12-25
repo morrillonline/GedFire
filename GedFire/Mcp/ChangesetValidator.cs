@@ -13,23 +13,27 @@ namespace GedFire.Mcp;
 
 sealed class ChangesetValidator(string documentPath, ChangesetPolicy? policy)
 {
-    public IReadOnlyList<string> Check(string name, string json, PriorChangesets after, CancellationToken cancellationToken)
+    public ValidationRun Check(string name, string json, PriorChangesets after, CancellationToken cancellationToken)
     {
         var reading = Changeset.Read(json);
         if (reading.Changeset is not { } changeset)
-            return [$"{name} is not a readable changeset: {string.Join("; ", reading.Errors)}"];
+            return new([$"{name} is not a readable changeset: {string.Join("; ", reading.Errors)}"], null);
 
         var errors = (policy?.Check(json, document: ChangesetToolSupport.PolicyDocument(() => after.DocumentAfter(documentPath, cancellationToken))) ?? []).ToList();
+        ApplyResult? run = null;
         try
         {
             var request = new ChangesetRequest(json, changeset, [.. changeset.Items.Select(i => i.Number)]);
-            var result = after.DryRun(documentPath, request, cancellationToken);
-            errors.AddRange(result.Errors);
+            run = after.DryRun(documentPath, request, cancellationToken);
+            errors.AddRange(run.Errors);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             errors.Add($"Could not open '{documentPath}': {ex.Message}");
         }
-        return [.. errors.Select(e => $"{name}: {e}")];
+        return new([.. errors.Select(e => $"{name}: {e}")], run);
     }
 }
+
+/// <summary>What the check found, and the dry run it made; null when the changeset never ran.</summary>
+sealed record ValidationRun(IReadOnlyList<string> Errors, ApplyResult? Run);

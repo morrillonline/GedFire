@@ -47,10 +47,14 @@ internal static class CitationLinks
 
     public static void DeleteUnused(ApplyState state, List<string> log)
     {
-        foreach (string xref in state.CitationLinkCandidates)
+        // One pass over the tree: there can be thousands of candidates.
+        var linked = state.Doc.Records.SelectMany(Descendants)
+            .Where(n => n.Tag == "OBJE" && n.Level > 0)
+            .Select(n => n.Value)
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (string xref in state.CitationLinkCandidates.Where(x => !linked.Contains(x)))
         {
             if (state.Doc.ByXref.GetValueOrDefault(xref) is not { Tag: "OBJE" } media) continue;
-            if (state.Doc.Records.SelectMany(Descendants).Any(n => n.Tag == "OBJE" && n.Level > 0 && n.Value == xref)) continue;
             state.RemoveRecord(media);
             log.Add($"media object {xref} deleted: no citation links it now");
         }
