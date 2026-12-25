@@ -6,6 +6,7 @@ using GedCore.Apply;
 using GedCore.Drafting;
 using GedCore.Packages;
 using GedCore.Policy;
+using GedCore.Proposals;
 using GedFire.Gen;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -167,27 +168,30 @@ public sealed class DraftPackageTool
         if (!_paths.TryWrite(request!.ProposalPath, "proposal", out _, out error, extension: ".md"))
             return CallToolResults.Error(error!);
 
+        // The tree each changeset is checked and presented against: the document as the earlier changesets leave it.
+        var tree = new Lazy<GedDocument>(() =>
+            request.After.DocumentAfter(_documentPath, cancellationToken) ?? GedReader.ReadFile(_documentPath));
+        var model = new Lazy<GedModel>(() => ModelBuilder.Build(tree.Value));
+        var printed = new Lazy<Func<GedModel, IReadOnlyList<PrintedBlock>>>(() => FamilyPageText.ChangesFrom(model.Value));
+
         var ready = new List<ProposalChangeset>();
         var read = new List<PackageChangeset>();
         var changesets = new List<PackageChangesetResult>();
         foreach (var (path, index) in request!.ChangesetPaths.Select((p, i) => (p, i + 1)))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            changesets.Add(Check(index, path, request.After, ready, read, cancellationToken));
+            changesets.Add(Check(index, path, request.After, printed, ready, read, cancellationToken));
         }
 
-        // The tree each changeset is checked and presented against: the document as the earlier changesets leave it.
-        GedDocument Tree() => request.After.DocumentAfter(_documentPath, cancellationToken) ?? GedReader.ReadFile(_documentPath);
-        var sources = new DocumentSources(Tree);
+        var sources = new DocumentSources(() => tree.Value);
         var errors = new List<string>(PackageChecks.Check(read, sources, new PackageOptions(request.SameNamePeople)));
         var warnings = PackageChecks.Warnings(read, sources);
         string? proposalPath = null;
         string? proposalSha = null;
         if (changesets.All(c => c.Success) && errors.Count == 0)
         {
-            var tree = new ModelProposalTree(ModelBuilder.Build(Tree()));
-            var printed = WithPrintedPages(ready, request.After.BytesAfter(_documentPath, cancellationToken), cancellationToken);
-            var document = ProposalWriter.Write(request.Proposal, printed, tree, request.Replaces, request.DeadEnds);
+            var document = ProposalWriter.Write(
+                request.Proposal, ready, new ModelProposalTree(model.Value), request.Replaces, request.DeadEnds);
             errors.AddRange(document.Errors);
             if (document.Success) (proposalPath, proposalSha) = WriteProposal(request, document.Markdown!, errors);
         }
@@ -197,24 +201,9 @@ public sealed class DraftPackageTool
             CallToolResults.JsonOptions);
     }
 
-    // Each changeset is applied in memory to the document it was checked against, and the family pages compared.
-    static List<ProposalChangeset> WithPrintedPages(
-        IReadOnlyList<ProposalChangeset> changesets, byte[] document, CancellationToken cancellationToken)
-    {
-        var before = ModelBuilder.Build(GedReader.Read(document));
-        return [.. changesets.Select(changeset =>
-        {
-            var parsed = Changeset.Read(changeset.Json).Changeset!;
-            var applied = ChangesetApplier.Run(
-                document, parsed, [.. parsed.Items.Select(i => i.Number)], dryRun: false, cancellationToken: cancellationToken);
-            var after = ModelBuilder.Build(GedReader.Read(applied.OutputBytes ?? document));
-            return changeset with { Printed = FamilyPageText.Changes(before, after) };
-        })];
-    }
-
     PackageChangesetResult Check(
-        int number, string path, PriorChangesets after, List<ProposalChangeset> ready, List<PackageChangeset> read,
-        CancellationToken cancellationToken)
+        int number, string path, PriorChangesets after, Lazy<Func<GedModel, IReadOnlyList<PrintedBlock>>> printed,
+        List<ProposalChangeset> ready, List<PackageChangeset> read, CancellationToken cancellationToken)
     {
         byte[] bytes;
         try
@@ -229,10 +218,14 @@ public sealed class DraftPackageTool
         string sha = Sha256Hex(bytes);
         using var reader = new StreamReader(new MemoryStream(bytes));
         string json = reader.ReadToEnd();
-        var errors = _validator.Check(path, json, after, cancellationToken);
+        var (errors, run) = _validator.Check(path, json, after, cancellationToken);
         if (errors.Count == 0)
         {
-            ready.Add(new ProposalChangeset(path, sha, json));
+            // The dry run's document gives the pages; a run that changed nothing leaves none.
+            ready.Add(new ProposalChangeset(path, sha, json)
+            {
+                Printed = run?.After is { } applied ? printed.Value(ModelBuilder.Build(applied)) : [],
+            });
             read.Add(new PackageChangeset(number, json));
         }
         return new PackageChangesetResult(number, path, sha, errors.Count == 0, errors);

@@ -11,10 +11,13 @@ namespace GedFire.Gen;
 public static partial class FamilyPageText
 {
     /// <summary>The lines each family page of <paramref name="after"/> prints that <paramref name="before"/>'s did not.</summary>
-    public static IReadOnlyList<PrintedBlock> Changes(GedModel before, GedModel after)
+    public static IReadOnlyList<PrintedBlock> Changes(GedModel before, GedModel after) => ChangesFrom(before)(after);
+
+    /// <summary><see cref="Changes"/> against one <paramref name="before"/>, whose pages are written only once.</summary>
+    public static Func<GedModel, IReadOnlyList<PrintedBlock>> ChangesFrom(GedModel before)
     {
         var held = Pages(before).ToDictionary(block => block.Key, block => block.Lines);
-        return [.. Pages(after)
+        return after => [.. Pages(after)
             .Select(block => new PrintedBlock(block.Heading, Added(held.GetValueOrDefault(block.Key, []), block.Lines)))
             .Where(block => block.Lines.Count > 0)];
     }
