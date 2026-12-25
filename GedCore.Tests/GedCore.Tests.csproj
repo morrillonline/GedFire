@@ -32,6 +32,8 @@
     <EmbeddedResource Include="TestData\Extensions-7.0.ged" />
     <EmbeddedResource Include="TestData\Changesets\*.json" />
     <EmbeddedResource Include="TestData\Findings\*.json" />
+    <EmbeddedResource Include="..\docs\demo\ash-whitfield.ged" LogicalName="demo.ged" />
+    <EmbeddedResource Include="..\docs\demo\proposed-findings.json" LogicalName="demo-changeset.json" />
   </ItemGroup>
 
 </Project>
