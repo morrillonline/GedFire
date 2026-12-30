@@ -8,7 +8,7 @@ namespace GedCore.Apply;
 /// state is created, differing state is replaced unconditionally with the
 /// replacement logged), delete (absent target is a no-op), and merge
 /// (fold a duplicate person into a survivor; idempotent by consumption —
-/// once the duplicate is gone, a re-run is a no-op). Nouns: Vital, Spouse,
+/// once the duplicate is gone, a re-run is a no-op), plus orderFamilies. Nouns: Vital, Spouse,
 /// Child, Parent, Source, Citation, Note, Media, and Person (created only as
 /// the first person of an empty tree, deleted, or merged). Media's delete is the one deliberate exception to "absent target
 /// is a no-op": a missing xref fails validation (see <c>MediaOps.cs</c>).
@@ -64,11 +64,12 @@ public abstract class ChangeOp
             "deleteMediaLink"        => DeleteMediaLinkOp.Read(el),
             "deletePerson"           => DeletePersonOp.Read(el),
             "deleteFamily"           => DeleteFamilyOp.Read(el),
+            "orderFamilies"          => OrderFamiliesOp.Read(el),
             "mergePerson"            => MergePersonOp.Read(el),
             "mergeFamily"            => MergeFamilyOp.Read(el),
             _ => throw new JsonException(
                 $"unsupported op '{kind}' — dialect v2 ops are createOrUpdate/delete × " +
-                "Vital|Spouse|Child|Parent|Source|Citation|Note|Media, plus createOrUpdatePerson, deleteCitationText, deleteCitationPagePart, deleteMediaLink, deletePerson, deleteFamily, mergePerson and mergeFamily " +
+                "Vital|Spouse|Child|Parent|Source|Citation|Note|Media, plus createOrUpdatePerson, deleteCitationText, deleteCitationPagePart, deleteMediaLink, deletePerson, deleteFamily, orderFamilies, mergePerson and mergeFamily " +
                 "(see the gedcom-editing skill)"),
         };
     }

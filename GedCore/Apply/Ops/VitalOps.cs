@@ -31,6 +31,9 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
     /// existing"). "add" forbids "match".</summary>
     public string Mode { get; init; } = "upsert";
 
+    /// <summary>The fields to take off the held fact: "value", "date", "place".</summary>
+    public IReadOnlyList<string> Remove { get; init; } = [];
+
     public IReadOnlyList<SubStructure> Substructures { get; init; } = [];
     public IReadOnlyList<Citation> Citations { get; init; } = [];
 
@@ -70,7 +73,9 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
         Record = JsonRead.Req(el, "record", "createOrUpdateVital"),
         Fact = JsonRead.Req(el, "fact", "createOrUpdateVital"),
         Value = EventValue.ReadFact(el)
-                ?? throw new JsonException("createOrUpdateVital: one of 'value', 'date' or 'place' is required"),
+                ?? (el.TryGetProperty("remove", out _) ? new EventValue(null, null, null)
+                    : throw new JsonException("createOrUpdateVital: one of 'value', 'date', 'place' or 'remove' is required")),
+        Remove = JsonRead.StrArray(el, "remove"),
         Match = FactMatch.Read(el, "match"),
         Mode = JsonRead.Str(el, "mode") ?? "upsert",
         Substructures = SubStructure.ReadList(el, "substructures"),
@@ -102,6 +107,8 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
         foreach (var sub in Substructures.Where(s => s.Value.Length == 0 && s.Tag is "DATE" or "PLAC" or "SOUR"))
             errors.Add($"{Context}: substructure {sub.Tag} cannot be removed here; it is written by its own field");
 
+        RemovalsValid(errors);
+
         var target = ctx.Existing(Record);
         if (target is null) return;   // created by an earlier op; nothing to inspect yet
 
@@ -112,6 +119,8 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
             errors.Add($"{Context}: ambiguous — {res.MatchCount} {Fact} facts match; refine \"match\"");
         else if (res.Fact is null && Match is not null && FactSatisfyingRequest(target) is null)
             errors.Add($"{Context}: no {Fact} matches \"match\"");
+        else if (Remove.Count > 0 && res.Fact is null && FactSatisfyingRequest(target) is null)
+            errors.Add($"{Context}: no {Fact} to remove {string.Join(" or ", Remove)} from");
         else if (Match is null && res.Fact is not null && !SingleValuedFacts.Contains(Fact)
                  && PendingValueUpdates(res.Fact).Any(u => u.Replaces))
             errors.Add(
@@ -119,6 +128,16 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
                 $"{Record}; a no-match createOrUpdateVital would overwrite an existing value. Add " +
                 $"\"match\" to update a specific instance, or \"mode\":\"add\" to add a new one");
     }
+
+    private void RemovalsValid(List<string> errors)
+    {
+        if (Remove.Count == 0) return;
+        if (Mode == "add") errors.Add($"{Context}: mode \"add\" creates a fact, which has nothing to remove");
+        foreach (var field in Remove.Where(f => Given(f) is not null))
+            errors.Add($"{Context}: {field} is both given and removed; do one");
+    }
+
+    private string? Given(string field) => field switch { "value" => Value.Text, "date" => Value.Date, _ => Value.Place };
 
     /// <summary>
     /// A fact instance already in the requested state. When the match
@@ -130,13 +149,36 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
         target.ChildrenByTag(Fact).FirstOrDefault(f =>
             (Value.Text is null || f.Value == GedRecord.EscapeAtSign(Value.Text)) &&
             (Value.Date is null || f.FirstChild("DATE")?.Value == NodeBuilder.PadDay(Value.Date)) &&
-            (Value.Place is null || f.FirstChild("PLAC")?.Value == Value.Place));
+            (Value.Place is null || f.FirstChild("PLAC")?.Value == Value.Place) &&
+            Remove.All(field => Held(f, field) is null));
+
+    private static string? Held(GedRecord fact, string field) => field switch
+    {
+        "value" => fact.Value.Length > 0 ? fact.PayloadValue : null,
+        "date" => fact.FirstChild("DATE")?.Value,
+        _ => fact.FirstChild("PLAC")?.Value,
+    };
+
+    private IEnumerable<string> RemoveFields(ApplyState state, GedRecord target, GedRecord fact)
+    {
+        foreach (var field in Remove)
+        {
+            if (Held(fact, field) is not { } held) continue;
+            if (field == "value") fact.SetValue("");
+            else fact.Children.Remove(fact.FirstChild(field == "date" ? "DATE" : "PLAC")!);
+            state.Mutated();
+            state.Touch(target);
+            yield return $"{field} '{held}' removed";
+        }
+    }
 
     internal override void Apply(ApplyState state, List<string> log)
     {
         var target = state.Doc.ByXref[state.Resolve(Record)];
         var citations = state.ResolveCitations(Citations);
         var res = Resolve.Fact(target, Fact, Match);
+        if (Remove.Count > 0 && res.Fact is null && FactSatisfyingRequest(target) is null)
+            throw new InvalidOperationException($"{Context}: no {Fact} to remove {string.Join(" or ", Remove)} from");
         var existingFact = Mode == "add"
             ? FactSatisfyingRequest(target)   // add: create unless an identical instance is already present (re-run)
             : res.Fact ?? (Match is not null ? FactSatisfyingRequest(target) : null);
@@ -197,8 +239,9 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
                             IReadOnlyList<Citation> citations, List<string> log, FactUpdate style)
     {
         var updates = PendingValueUpdates(existingFact);
-        var removed = updates.Count > 0 && ReplacedCitations == "drop" ? HeldCitations(existingFact) : [];
-        string? disposition = updates.Count > 0
+        bool changesValue = updates.Count > 0 || Remove.Any(field => Held(existingFact, field) is not null);
+        var removed = changesValue && ReplacedCitations == "drop" ? HeldCitations(existingFact) : [];
+        string? disposition = changesValue
             ? NodeBuilder.DisposeCitations(state, target, existingFact, ReplacedCitations)
             : null;
         foreach (var update in updates)
@@ -214,8 +257,8 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
 
         var changes = updates.Select(u => u.Description).ToList();
         if (disposition is not null) changes.Add(disposition);
-        foreach (var change in ReconcileSubstructures(state, target, existingFact))
-            changes.Add(change);
+        changes.AddRange(RemoveFields(state, target, existingFact));
+        changes.AddRange(ReconcileSubstructures(state, target, existingFact));
         changes.AddRange(CitationReconciler.Upsert(state, existingFact, citations, Context));
 
         log.Add(changes.Count > 0

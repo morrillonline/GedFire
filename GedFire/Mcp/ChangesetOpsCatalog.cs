@@ -85,7 +85,8 @@ public static class ChangesetOpsCatalog
             "\"mode\":\"add\". A proven never-married answer is fact NMR with value \"0\" and its citations: pages print it, select_targets " +
             "withholds the person's New spouse card, and the points preview closes that card. A family event (" + string.Join("/", GedCore.FamilyEvents.Tags.Order(StringComparer.Ordinal)) +
             ") is refused on a person; record it on the couple's family. On an existing fact, \"substructures\" replace the held values of " +
-            "each tag they name, and an empty value removes that tag. draft_changeset writes only these tags: " + string.Join(", ", GedCore.Apply.CreateOrUpdateVitalOp.Facts) + ".",
+            "each tag they name, and an empty value removes that tag. \"remove\" takes value, date or place off a held " +
+            "fact and keeps the rest. draft_changeset writes only these tags: " + string.Join(", ", GedCore.Apply.CreateOrUpdateVitalOp.Facts) + ".",
             """
             { "op": "createOrUpdateVital", "record": "@I2@", "fact": "DEAT",
               "date": "19 JAN 1870", "place": "Salisbury, New Hampshire",
@@ -141,9 +142,9 @@ public static class ChangesetOpsCatalog
             "page the fact cites updates that citation, its grade among its fields; an entry on any other page is added beside the " +
             "others. A page is never changed unless the entry names the page it corrects in \"replacesPage\" (an error when " +
             "the fact cites no such page of the source; a finding asks for it with a citeOnly fact's \"replacesPage\", or a " +
-            "draft_changeset note cite's, the corrected page being its source.locator, and repeating the correction is a no-op). Name exactly one of " +
-            "\"fact\", \"note\" and \"recordLevel\": \"note\" (its exact text) addresses the " +
-            "citations under one of the record's notes instead of a fact, and \"recordLevel\": true addresses the " +
+            "draft_changeset note cite's, the corrected page being its source.locator, and repeating the correction is a no-op). Name a \"fact\", a \"note\" " +
+            "or \"recordLevel\": \"note\" (its exact text) addresses the citations under one of the record's notes, or " +
+            "with \"fact\" under a note of that fact, and \"recordLevel\": true addresses the " +
             "person or family record's own citations (on a family, the relationship provenance written by " +
             "createOrUpdateSpouse/Child/Parent). A citation may carry \"commentary\": a sentence or two of the author's " +
             "own comment, written as the citation's NOTE and printed after the source in the footnote; a new commentary " +
@@ -156,7 +157,7 @@ public static class ChangesetOpsCatalog
             """),
         new("deleteCitation", "delete", "Citation",
             "Remove one source's citation from a fact, from a note (named by its exact text via \"note\"), or — with " +
-            "\"recordLevel\": true — from the person or family record's own citations; name exactly one of the three. " +
+            "\"recordLevel\": true — from the person or family record's own citations; a note under a fact takes \"fact\" too. " +
             "When the structure cites the source on several pages, \"page\" says which; when it cites one page at several " +
             "grades, \"quay\" too. \"text\", the citation's DATA.TEXT exactly as held, selects the one citation of the source " +
             "that holds it, sought across every fact the selector matches; a text two selected citations hold is refused. " +
@@ -190,7 +191,8 @@ public static class ChangesetOpsCatalog
             """),
         new("createOrUpdateNote", "createOrUpdate", "Note",
             "Attach research reasoning or conflict analysis to a record (never a dated fact assertion — use " +
-            "createOrUpdateVital for those). A note with the exact requested text → no-op; \"note\" naming an existing " +
+            "createOrUpdateVital for those). \"fact\" writes a note under that fact, such as NAME. A shared note held in several " +
+            "places changes only with \"allRecords\": true. A note with the exact requested text → no-op; \"note\" naming an existing " +
             "note's exact text rewrites it in place (its citations are kept unless \"replacedCitations\" is \"drop\"); otherwise a new note is created " +
             "after the record's other notes, or directly after the note whose exact text \"after\" gives. With \"deleteUncitedSources\" a source " +
             "whose dropped citation was its last in the file, once every op has applied, is deleted too. With \"purpose\": \"biography\" the note is a " +
@@ -241,6 +243,10 @@ public static class ChangesetOpsCatalog
             "links, ASSO). A family left with no partners or children is deleted. Absent → no-op. To fold a duplicate into " +
             "another person instead, use mergePerson.",
             """{ "op": "deletePerson", "person": "@I9@" }"""),
+        new("orderFamilies", "order", "Families",
+            "Reorder a person's marriages. \"families\" names every family the person is a partner in, once each; the " +
+            "links themselves are unchanged.",
+            """{ "op": "orderFamilies", "person": "@I1@", "families": [ "@F2@", "@F1@" ] }"""),
         new("deleteFamily", "delete", "Family",
             "Remove a FAM record, with its facts, notes and citations, and every link to it. The partners and children " +
             "stay in the file. Absent → no-op. To unlink one member, use deleteSpouse, deleteChild or deleteParent.",

@@ -41,7 +41,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "4.16";
+    public const string SchemaVersion = "4.17";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -69,6 +69,9 @@ public static class ChangesetDialect
 
     static DialectField Strs(string name, string description) => new(name, DialectType.StringArray, description);
 
+    static DialectField Removals(string description, params string[] values) =>
+        new("remove", DialectType.StringArray, description) { Values = values, MinItems = 1 };
+
     static DialectField Citations(string description) =>
         Objs("citations", "citation", "Source citations, always an array; omit or leave empty for none. " + description);
 
@@ -88,13 +91,13 @@ public static class ChangesetDialect
         "Extra GEDCOM substructures written under the fact, such as TYPE. A merge resolution writes them only with keep \"value\".");
 
     static readonly DialectField CitedFact = Str("fact",
-        "The fact's GEDCOM tag. A citation op names exactly one of fact, note and recordLevel.");
+        "The fact's GEDCOM tag. A citation op names a fact, a note (with fact when the note is under one) or recordLevel.");
 
     static readonly DialectField CitedNote = Blankable(Str("note",
-        "The exact current text of one of the record's notes, to address that note's citations. A citation op names exactly one of fact, note and recordLevel."));
+        "A note's exact current text, to address its citations: a note of the record, or with fact one under that fact."));
 
     static readonly DialectField RecordLevel = new("recordLevel", DialectType.Boolean,
-        "true to address the own citations of a person or family record (on a family, the relationship provenance). A citation op names exactly one of fact, note and recordLevel.");
+        "true to address the own citations of a person or family record (on a family, the relationship provenance). Not with fact or note.");
 
     static readonly DialectField Match = Obj("match", "factMatch",
         "Selects which same-tag fact instance this op targets when the record carries more than one. Omit when the tag occurs at most once, or to always target the sole or created instance.");
@@ -119,6 +122,7 @@ public static class ChangesetDialect
             Value, Date, Place, Match,
             Enum("mode", "\"upsert\" (default) updates a matched or sole instance or creates one; \"add\" creates a new instance unless one with the same value, date and place exists, which gains the citations instead. \"add\" forbids match.", "upsert", "add"),
             Substructures,
+            Removals("Fields to take off the held fact. A field named here cannot also be given.", "value", "date", "place"),
             Citations("They cite the fact this op writes."),
             Enum("replacedCitations", "What happens to the citations already on a fact whose value this op replaces: \"keep\" (default) or \"drop\".", "keep", "drop")),
         OpShape("deleteVital",
@@ -153,7 +157,8 @@ public static class ChangesetDialect
             Blankable(Str("publ", "Publication facts: place, publisher and year, such as \"Boston: Ames Press, 1890\". On an existing source an empty string removes it.")),
             Blankable(Str("abbr", "The short form later citations print, without a page, such as \"Author, Short Title\". On an existing source an empty string removes it.")),
             Blankable(Str("url", "The collection's online location, kept in the source's composed NOTE and not printed; a footnote prints the citation's url. An empty string removes it.")),
-            new DialectField("allCitations", DialectType.Boolean, "Write auth, title, publ or abbr on a source several structures cite, changing all their citations, instead of copying it. Not with url.")),
+            Blankable(Str("note", "The source's whole NOTE, replacing the composed one. An empty string removes it. Not with url.")),
+            new DialectField("allCitations", DialectType.Boolean, "Write auth, title, publ, abbr or note on a source several structures cite, changing all their citations, instead of copying it. Not with url.")),
         OpShape("deleteSource",
             Xref("xref", "The source's xref. Absent is a no-op. Refused while any structure still cites it: delete those citations first, so provenance is never silently lost.", required: true)),
         OpShape("createOrUpdateCitation",
@@ -188,6 +193,9 @@ public static class ChangesetDialect
             Blankable(Str("part", "The text to remove from the page, its separator included. It must occur in the page exactly once, and the page must not be left blank.", required: true))),
         OpShape("createOrUpdateNote",
             Xref("record", "Target person or family xref; a person for purpose biography.", required: true),
+            Str("fact", "The tag of the fact the note is under, such as NAME for a note on a person's name; omit it for a note of the record itself."),
+            Match,
+            new DialectField("allRecords", DialectType.Boolean, "Change a shared note held in several places, for all of them."),
             Str("text", "The note's full text. Refer to people and sources by name; text containing a record id such as @S1@ is refused.", required: true),
             Blankable(Str("note", "An existing note's exact current text, to rewrite instead of creating a new one. The rewritten note keeps its place.")),
             Str("after", "The exact text of the note this one then stands directly after: one the record holds, or one an earlier op writes. Without it a new note goes after the record's other notes."),
@@ -224,6 +232,9 @@ public static class ChangesetDialect
             Enum("role", "\"father\" or \"mother\".", "father", "mother") with { Required = true },
             Xref("parent", "The parent's xref to unlink; when given, nothing is removed unless that person holds the role."),
             Xref("family", "Which parent family, when the person has more than one.")),
+        OpShape("orderFamilies",
+            Xref("person", "The person whose marriages are reordered.", required: true),
+            Strs("families", "Every family the person is a partner in, each once, in the new order. A family page numbers undated marriages in this order and dated ones by date.") with { Required = true, MinItems = 1 }),
         OpShape("deletePerson",
             Xref("person", "The person's xref. Absent is a no-op. The record and every link to it are removed, and a family left with no partners or children goes too.", required: true)),
         OpShape("deleteFamily",
@@ -284,6 +295,7 @@ public static class ChangesetDialect
             Blankable(Str("url", "The web address of the item cited, not part of page. Linked as a media object and printed after the page in the full note. An empty string removes the held link.")),
             Blankable(Str("urlTitle", "The item's title or description, printed before the url in the full note only; needs url.")),
             Str("commentary", "A sentence or two of the author's own comment on what this source says, written as the citation's NOTE and printed after the source in the footnote. Required, and the only field, when source is @VOID@."),
+            Removals("Fields to take off the held citation of this source that page (and quay, at several grades) selects; give the page it holds. Refused when it names no held citation.", "page", "quay", "commentary"),
             Strs("findings", "The ids of the findings this citation was drafted from, each an entry of the changeset's findings table; draft_changeset writes it on every citation it drafts from a finding. check_plausibility reads each finding's extract and record through it. Read from the changeset only; nothing extra is written to the file.") with { MinItems = 1 },
         ]),
         new("marriage", "The MARR fact a createOrUpdateSpouse writes on the family.",

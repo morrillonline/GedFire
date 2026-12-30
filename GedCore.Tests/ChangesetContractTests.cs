@@ -40,6 +40,7 @@ public class ChangesetContractTests
         [
             "createOrUpdateCitation.note", "createOrUpdateNote.note", "createOrUpdateMedia.title",
             "createOrUpdateSource.abbr", "createOrUpdateSource.auth", "createOrUpdateSource.publ", "createOrUpdateSource.url",
+            "createOrUpdateSource.note",
             "deleteCitation.commentary", "deleteCitation.note", "deleteCitation.page", "deleteCitation.text",
             "deleteCitationPagePart.note", "deleteCitationPagePart.page", "deleteCitationPagePart.part",
             "deleteCitationText.note", "deleteCitationText.page", "deleteCitationText.text", "deleteNote.note",
@@ -232,7 +233,7 @@ public class ChangesetContractTests
     {
         var report = CheckOps("""{ "op": "createOrUpdateVital", "record": "@I1@", "fact": "BIRT" }""");
 
-        Assert.Contains("items[0].ops[0]: createOrUpdateVital needs value, date or place", report.Errors);
+        Assert.Contains("items[0].ops[0]: createOrUpdateVital needs value, date, place or remove", report.Errors);
     }
 
     // R4: each new person is declared once in its item's people and named by xref.

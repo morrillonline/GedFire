@@ -76,6 +76,17 @@ public class CitationLinkTests : ApplyTestBase
         Assert.Equal(media.Xref, Assert.Single(Citation().ChildrenByTag("OBJE")).Value);
     }
 
+    [Fact]
+    public void ANewTitleForAHeldLink_IsLogged()
+    {
+        WriteCited("19");
+        RunExpectSuccess(Linked);
+
+        var result = RunExpectSuccess(Cite($"\"page\": \"19\", \"url\": \"{Url}\", \"urlTitle\": \"Vale return\""));
+
+        Assert.Contains(result.Log, l => l.Contains("'Return of Vale' → 'Vale return', for every citation of it"));
+    }
+
     [Theory]
     [InlineData("\"page\": \"19\", \"url\": \"\"")]
     [InlineData("\"page\": \"20\", \"replacesPage\": \"19\", \"url\": \"\"")]

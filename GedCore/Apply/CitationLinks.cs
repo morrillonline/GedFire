@@ -69,6 +69,7 @@ internal static class CitationLinks
     {
         var held = file.FirstChild("TITL");
         if ((held?.Value ?? "") == title) return;
+        state.RetitledLinks[file.Value] = $"title of {file.Value} '{held?.Value}' → '{title}', for every citation of it";
         if (title.Length == 0) file.Children.Remove(held!);
         else if (held is null) NodeBuilder.Attach(file, NodeBuilder.NewNode(2, "TITL", title));
         else held.SetValue(title);

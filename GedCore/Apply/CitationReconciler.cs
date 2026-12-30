@@ -58,12 +58,15 @@ internal static class CitationReconciler
             var citation = stated[i];
             if (matches[i] is not null) continue;
             matches[i] = citation.ReplacesPage is { } replaced
-                ? Take(unmatched, node => PageOf(node) == replaced, citation.Quay)
+                ? Take(unmatched, node => (PageOf(node) ?? "") == replaced, citation.Quay)
                   ?? Take(unmatched, node => PageOf(node) == citation.Page, citation.Quay)
                   ?? throw new InvalidOperationException(
                       $"{context}: citation {source}: replacesPage \"{replaced}\" names no citation of {source} on the structure " +
                       $"(pages: {DescribePages(existing)})")
                 : Take(unmatched, node => SamePage(node, citation), citation.Quay);
+            if (citation.Remove.Count > 0 && matches[i] is null)
+                matches[i] = TakeAlreadyRemoved(unmatched, citation) ?? throw new InvalidOperationException(
+                    $"{context}: citation {source}: \"remove\" names no held citation (pages: {DescribePages(existing)})");
         }
         return [.. matches.Zip(stated)];
     }
@@ -75,6 +78,10 @@ internal static class CitationReconciler
         if (node is not null) unmatched.Remove(node);
         return node;
     }
+
+    // A repeated removal of the page finds the citation with none.
+    static GedRecord? TakeAlreadyRemoved(List<GedRecord> unmatched, Citation citation) =>
+        citation.Remove.Contains("page") ? Take(unmatched, node => PageOf(node) is null, citation.Quay) : null;
 
     internal static int? QuayOf(GedRecord node) => int.TryParse(node.FirstChild("QUAY")?.Value, out int quay) ? quay : null;
 

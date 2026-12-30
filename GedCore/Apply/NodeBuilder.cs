@@ -92,6 +92,9 @@ internal static class NodeBuilder
 
     public static GedRecord CitationNode(int level, Citation cit)
     {
+        if (cit.Remove.Count > 0)
+            throw new InvalidOperationException($"citation {cit.Source}: \"remove\" names no held citation; a new citation has nothing to remove");
+
         var sour = NewNode(level, "SOUR", cit.Source);
         if (cit.Page is not null) Attach(sour, NewNode(level + 1, "PAGE", cit.Page));
         if (cit.DataText is not null)
@@ -195,7 +198,7 @@ internal static class NodeBuilder
             changes.Add($"source {existing.Value} → {cit.Source}");
             existing.SetValue(cit.Source);
         }
-        if (cit.Page is not null)
+        if (cit.Page is not null && !cit.Remove.Contains("page"))
             UpsertSub(existing, "PAGE", cit.Page, at: 0, changes);
         if (cit.DataText is not null)
         {
@@ -208,17 +211,31 @@ internal static class NodeBuilder
             }
             UpsertSub(data, "TEXT", GedRecord.EscapeAtSign(cit.DataText), at: 0, changes);
         }
-        if (cit.Quay is not null)
+        if (cit.Quay is not null && !cit.Remove.Contains("quay"))
             UpsertSub(existing, "QUAY", cit.Quay.Value.ToString(), at: null, changes);
         if (cit.Commentary is not null)
             UpsertCommentary(existing, cit.Commentary, changes);
         if (cit.Url is not null && CitationLinks.Relink(state.Doc, existing, cit.LinkXref))
             changes.Add(cit.Url.Length > 0 ? $"linked {cit.Url}" : "web link removed");
+        if (cit.Url is { Length: > 0 } url && state.RetitledLinks.Remove(url, out var retitled))
+            changes.Add(retitled);
+        RemoveCitationFields(existing, cit.Remove, changes);
 
         if (changes.Count == 0) return null;
         state.Mutated();
         state.Touch(structure);
         return $"updated citation {cit.Source} ({string.Join("; ", changes)})";
+    }
+
+    private static void RemoveCitationFields(GedRecord citation, IReadOnlyList<string> fields, List<string> changes)
+    {
+        foreach (var field in fields)
+        {
+            string tag = field switch { "page" => "PAGE", "quay" => "QUAY", _ => "NOTE" };
+            if (citation.FirstChild(tag) is not { } held) continue;
+            citation.Children.Remove(held);
+            changes.Add($"{field} '{held.FullValue()}' removed");
+        }
     }
 
     // A citation carries one commentary NOTE; a new commentary replaces its text.
@@ -245,9 +262,9 @@ internal static class NodeBuilder
     /// </summary>
     private static void RecordCitationFields(ApplyState state, GedRecord citation, Citation cit)
     {
-        if (cit.Page is not null) state.RecordCitationField(citation, cit.Source, "PAGE", cit.Page);
+        if (cit.Page is not null && !cit.Remove.Contains("page")) state.RecordCitationField(citation, cit.Source, "PAGE", cit.Page);
         if (cit.DataText is not null) state.RecordCitationField(citation, cit.Source, "DATA.TEXT", cit.DataText);
-        if (cit.Quay is not null)
+        if (cit.Quay is not null && !cit.Remove.Contains("quay"))
             state.RecordCitationField(citation, cit.Source, "QUAY", cit.Quay.Value.ToString());
         if (cit.Commentary is not null) state.RecordCitationField(citation, cit.Source, "NOTE", cit.Commentary);
         if (cit.Url is not null) state.RecordCitationField(citation, cit.Source, "OBJE", cit.Url);
@@ -370,6 +387,8 @@ internal static class OpChecks
             if (cit.ReplacesPage is not null && (cit.Page is null || cit.Page == cit.ReplacesPage))
                 errors.Add($"{context}: citation {cit.Source} replacesPage names the page to correct, so it needs a different \"page\"");
             LinkValid(context, cit, errors);
+            if (cit.Remove.Contains("commentary") && cit.Commentary is not null)
+                errors.Add($"{context}: citation {cit.Source} gives commentary and removes it; do one");
         }
         foreach (var dup in citations.Where(c => !c.IsCommentaryOnly).GroupBy(c => (c.Source, Page: c.Page ?? "", c.Quay)).Where(g => g.Count() > 1))
             errors.Add($"{context}: source {dup.Key.Source} cited twice on one structure" +
@@ -396,7 +415,7 @@ internal static class OpChecks
     {
         if (cit.Commentary is null)
             errors.Add($"{context}: a {GedRecord.VoidPointer} citation cites no source, so it needs \"commentary\"");
-        if (cit.Page is not null || cit.DataText is not null || cit.Quay is not null || cit.ReplacesPage is not null || cit.Url is not null)
+        if (cit.Page is not null || cit.DataText is not null || cit.Quay is not null || cit.ReplacesPage is not null || cit.Url is not null || cit.Remove.Count > 0)
             errors.Add($"{context}: a {GedRecord.VoidPointer} citation holds only commentary; page, replacesPage, dataText and quay belong to a cited source");
     }
 
