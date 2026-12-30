@@ -8,7 +8,7 @@ namespace GedCore.Drafting.ItemDrafting;
 /// Drafts the relationship ops of an item: the links that create new people and families, and the removals of
 /// existing links. A person the changeset creates is declared once in the item's people; every op names it by xref.
 /// </summary>
-internal sealed class RelationOpDrafter(IReadOnlyDictionary<string, DraftPerson> newPeople)
+internal sealed class RelationOpDrafter(IReadOnlyDictionary<string, DraftPerson> newPeople, IExistingRelatives tree)
 {
     readonly HashSet<string> _plannedFamilies = new(StringComparer.Ordinal);
 
@@ -41,7 +41,13 @@ internal sealed class RelationOpDrafter(IReadOnlyDictionary<string, DraftPerson>
         foreach (var finding in group)
             foreach (var relation in finding.Relations.Where(r => r.IsRemoval || r.From is not null))
             {
-                var op = RemovalOp(relation);
+                if (RemovalOp(relation) is not { } op)
+                {
+                    decisions.Add(new DraftDecision(DraftDecisionKinds.Open,
+                        $"the tree holds no single {relation.Role} of {relation.Person} to remove, so nothing was drafted; " +
+                        "name the family if the person is a child of more than one", [finding.Id]));
+                    continue;
+                }
                 if (removals.TryGetValue(op.ToJsonString(), out var known))
                 {
                     known.Findings.Add(finding.Id);
@@ -159,14 +165,22 @@ internal sealed class RelationOpDrafter(IReadOnlyDictionary<string, DraftPerson>
         return xref;
     }
 
-    static JsonObject RemovalOp(DraftRelation relation)
+    JsonObject? RemovalOp(DraftRelation relation)
     {
         if (relation.Kind != DraftRelation.UnlinkParent)
             return new JsonObject { ["op"] = "deleteChild", ["family"] = relation.Kind == DraftRelation.UnlinkChild ? relation.Family : relation.From, ["child"] = relation.Other };
 
-        var op = new JsonObject { ["op"] = "deleteParent", ["person"] = relation.Person, ["role"] = relation.Role };
+        // Without the parent named, the op would remove whoever an earlier op of the item has just linked in the role.
+        if (HeldParent(relation) is not { } parent) return null;
+        var op = new JsonObject { ["op"] = "deleteParent", ["person"] = relation.Person, ["role"] = relation.Role, ["parent"] = parent };
         if (relation.Family is not null) op["family"] = relation.Family;
         return op;
+    }
+
+    string? HeldParent(DraftRelation relation)
+    {
+        string? family = relation.Family ?? (tree.FamiliesAsChild(relation.Person) is [var only] ? only : null);
+        return family is null ? null : tree.Partner(family, relation.Role == "father" ? "HUSB" : "WIFE")?.Xref;
     }
 
     static string DescribeRemoval(DraftRelation relation) => relation.Kind == DraftRelation.UnlinkParent

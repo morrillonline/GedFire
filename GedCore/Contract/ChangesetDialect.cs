@@ -20,12 +20,18 @@ public sealed record DialectField(string Name, DialectType Type, string Descript
 
     /// <summary>The string is written to the file as a DATE payload, so it must be a GEDCOM 7 date.</summary>
     public bool GedcomDate { get; init; }
+
+    /// <summary>A blank string is meaningful: it removes what the field names, selects a blank value, or is never written.</summary>
+    public bool MayBeBlank { get; init; }
 }
 
 /// <summary>One object of the changeset dialect: an op, or a structure an op or the envelope holds.</summary>
 public sealed record DialectShape(string Name, string Description, IReadOnlyList<DialectField> Fields)
 {
     public DialectField? Field(string name) => Fields.FirstOrDefault(f => f.Name == name);
+
+    /// <summary>A shape no op writes to the file, so any of its strings may be blank.</summary>
+    public DialectShape NeverWritten() => this with { Fields = [.. Fields.Select(f => f with { MayBeBlank = true })] };
 }
 
 /// <summary>
@@ -35,7 +41,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "4.15";
+    public const string SchemaVersion = "4.16";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -46,6 +52,8 @@ public static class ChangesetDialect
 
     static DialectField Str(string name, string description, bool required = false) =>
         new(name, DialectType.String, description) { Required = required };
+
+    static DialectField Blankable(DialectField field) => field with { MayBeBlank = true };
 
     static DialectField Xref(string name, string description, bool required = false) =>
         new(name, DialectType.String, description) { Required = required, Pattern = XrefPattern };
@@ -82,11 +90,11 @@ public static class ChangesetDialect
     static readonly DialectField CitedFact = Str("fact",
         "The fact's GEDCOM tag. A citation op names exactly one of fact, note and recordLevel.");
 
-    static readonly DialectField CitedNote = Str("note",
-        "The exact current text of one of the record's notes, to address that note's citations. A citation op names exactly one of fact, note and recordLevel.");
+    static readonly DialectField CitedNote = Blankable(Str("note",
+        "The exact current text of one of the record's notes, to address that note's citations. A citation op names exactly one of fact, note and recordLevel."));
 
     static readonly DialectField RecordLevel = new("recordLevel", DialectType.Boolean,
-        "true to address a family record's own citations (the relationship provenance), family records only. A citation op names exactly one of fact, note and recordLevel.");
+        "true to address the own citations of a person or family record (on a family, the relationship provenance). A citation op names exactly one of fact, note and recordLevel.");
 
     static readonly DialectField Match = Obj("match", "factMatch",
         "Selects which same-tag fact instance this op targets when the record carries more than one. Omit when the tag occurs at most once, or to always target the sole or created instance.");
@@ -115,7 +123,7 @@ public static class ChangesetDialect
             Enum("replacedCitations", "What happens to the citations already on a fact whose value this op replaces: \"keep\" (default) or \"drop\".", "keep", "drop")),
         OpShape("deleteVital",
             Xref("record", "Target person or family xref.", required: true),
-            Str("fact", "The GEDCOM tag to remove, with its citations.", required: true),
+            Str("fact", "The fact or attribute tag to remove, with its citations; not a link, citation, note or media tag.", required: true),
             Match),
         OpShape("createOrUpdateSpouse",
             Xref("person", "The already-known partner's xref.", required: true),
@@ -140,48 +148,48 @@ public static class ChangesetDialect
             PersonRef("person", "The person; a new one only as the first person of a tree that holds none. Every later person is added by a spouse, child or parent op.")),
         OpShape("createOrUpdateSource",
             Xref("xref", "An existing source's xref, or a new @New<token>@ placeholder to create one.", required: true),
-            Str("auth", "Author. On an existing source an empty string removes it."),
+            Blankable(Str("auth", "Author. On an existing source an empty string removes it.")),
             Str("title", "Title; required when xref creates a new source."),
-            Str("publ", "Publication facts: place, publisher and year, such as \"Boston: Ames Press, 1890\". On an existing source an empty string removes it."),
-            Str("abbr", "The short form later citations print, without a page, such as \"Author, Short Title\". On an existing source an empty string removes it."),
-            Str("url", "The collection's online location, kept in the source's composed NOTE and not printed; a footnote prints the citation's url. An empty string removes it."),
+            Blankable(Str("publ", "Publication facts: place, publisher and year, such as \"Boston: Ames Press, 1890\". On an existing source an empty string removes it.")),
+            Blankable(Str("abbr", "The short form later citations print, without a page, such as \"Author, Short Title\". On an existing source an empty string removes it.")),
+            Blankable(Str("url", "The collection's online location, kept in the source's composed NOTE and not printed; a footnote prints the citation's url. An empty string removes it.")),
             new DialectField("allCitations", DialectType.Boolean, "Write auth, title, publ or abbr on a source several structures cite, changing all their citations, instead of copying it. Not with url.")),
         OpShape("deleteSource",
             Xref("xref", "The source's xref. Absent is a no-op. Refused while any structure still cites it: delete those citations first, so provenance is never silently lost.", required: true)),
         OpShape("createOrUpdateCitation",
-            Xref("record", "The fact's person or family xref, or the family whose own citations are addressed.", required: true),
+            Xref("record", "The person or family xref: the fact's record, or the record whose own citations are addressed.", required: true),
             CitedFact, CitedNote, RecordLevel,
             Match,
             Citations("At least one is required.") with { Required = true, MinItems = 1 }),
         OpShape("deleteCitation",
-            Xref("record", "The fact's person or family xref, or the family whose own citations are addressed.", required: true),
+            Xref("record", "The person or family xref: the fact's record, or the record whose own citations are addressed.", required: true),
             CitedFact, CitedNote, RecordLevel,
             Match,
             Xref("source", "The cited source's xref to remove, or @VOID@ to remove commentary named by commentary.", required: true),
-            Str("page", "Which citation to remove when the fact cites the source on several pages; required only then."),
+            Blankable(Str("page", "Which citation to remove when the fact cites the source on several pages; required only then.")),
             new DialectField("quay", DialectType.Integer, "Which citation to remove when the structure cites the source's page at several grades; required only then.") { Minimum = 0, Maximum = 3 },
-            Str("commentary", "With source @VOID@: the exact text of the commentary to remove."),
-            Str("text", "The citation's DATA.TEXT exactly as held, to remove the one citation of the source that holds it; it is sought across every fact the selector matches. A text two selected citations hold is refused.")),
+            Blankable(Str("commentary", "With source @VOID@: the exact text of the commentary to remove.")),
+            Blankable(Str("text", "The citation's DATA.TEXT exactly as held, to remove the one citation of the source that holds it; it is sought across every fact the selector matches. A text two selected citations hold is refused."))),
         OpShape("deleteCitationText",
             Xref("record", "The person or family xref holding the citation.", required: true),
             CitedFact, CitedNote, RecordLevel,
             Match,
             Xref("source", "The cited source's xref.", required: true),
-            Str("page", "The citation's page; omit it to select a citation with no page."),
+            Blankable(Str("page", "The citation's page; omit it to select a citation with no page.")),
             new DialectField("quay", DialectType.Integer, "The citation's QUAY; omit it to select a citation with none.") { Minimum = 0, Maximum = 3 },
-            Str("text", "The citation's current DATA.TEXT, exactly as held. Refused when it differs from the held text.", required: true)),
+            Blankable(Str("text", "The citation's current DATA.TEXT, exactly as held. Refused when it differs from the held text.", required: true))),
         OpShape("deleteCitationPagePart",
             Xref("record", "The person or family xref holding the citation.", required: true),
             CitedFact, CitedNote, RecordLevel,
             Match,
             Xref("source", "The cited source's xref.", required: true),
-            Str("page", "The citation's current page, exactly as held.", required: true),
+            Blankable(Str("page", "The citation's current page, exactly as held.", required: true)),
             new DialectField("quay", DialectType.Integer, "The citation's QUAY; omit it to select a citation with none.") { Minimum = 0, Maximum = 3 },
-            Str("part", "The text to remove from the page, its separator included. It must occur in the page exactly once, and the page must not be left blank.", required: true)),
+            Blankable(Str("part", "The text to remove from the page, its separator included. It must occur in the page exactly once, and the page must not be left blank.", required: true))),
         OpShape("createOrUpdateNote",
             Xref("record", "Target person or family xref; a person for purpose biography.", required: true),
             Str("text", "The note's full text. Refer to people and sources by name; text containing a record id such as @S1@ is refused.", required: true),
-            Str("note", "An existing note's exact current text, to rewrite instead of creating a new one. The rewritten note keeps its place."),
+            Blankable(Str("note", "An existing note's exact current text, to rewrite instead of creating a new one. The rewritten note keeps its place.")),
             Str("after", "The exact text of the note this one then stands directly after: one the record holds, or one an earlier op writes. Without it a new note goes after the record's other notes."),
             Str("mime", "\"text/plain\" (default) or \"text/html\"."),
             Str("purpose", "\"biography\" to claim biography credit for the new information this note adds: a citation, or text, none of the person's notes carried. Read from the changeset only; nothing extra is written to the file."),
@@ -190,12 +198,12 @@ public static class ChangesetDialect
             new DialectField("deleteUncitedSources", DialectType.Boolean, "Delete each source a dropped citation named that nothing in the file cites once every op has applied. A source uncited before the changeset is not touched.")),
         OpShape("deleteNote",
             Xref("record", "Target person or family xref.", required: true),
-            Str("note", "The note's exact current text, to remove. Its citations go with it. A note the record holds as a pointer to a shared note loses the pointer, and the shared note is deleted once nothing in the file points to it.", required: true),
+            Blankable(Str("note", "The note's exact current text, to remove. Its citations go with it. A note the record holds as a pointer to a shared note loses the pointer, and the shared note is deleted once nothing in the file points to it.", required: true)),
             Str("fact", "The tag of the fact that holds the note, such as NAME for a note on a person's name; omit it for a note of the record itself. Refused when two notes under the record's facts of the tag have the text."),
             new DialectField("deleteUncitedSources", DialectType.Boolean, "Delete each source the note's citations named that nothing in the file cites once every op has applied. A source uncited before the changeset is not touched.")),
         OpShape("createOrUpdateMedia",
             Xref("xref", "An existing media object's xref, or a new @New<token>@ placeholder to create one; omit to key by files instead."),
-            Str("title", "The OBJE record's own title. On an existing object an empty string removes it."),
+            Blankable(Str("title", "The OBJE record's own title. On an existing object an empty string removes it.")),
             Objs("files", "mediaFile", "At least one file. On an existing object, the same paths in the same order update each FILE in place (substructures the op does not name stay); any other differing list replaces the files wholesale.", required: true, minItems: 1),
             Objs("attachTo", "mediaLink", "The people and families to link the object to.")),
         OpShape("deleteMedia",
@@ -236,7 +244,7 @@ public static class ChangesetDialect
     [
         new(Envelope, "A changeset: numbered items of ops, the new sources they cite, and the findings they rest on.",
         [
-            Str("proposal", "A free-text label for the proposal."),
+            Blankable(Str("proposal", "A free-text label for the proposal.")),
             Objs("newSources", "sourceGroup", "Sources the items cite, each group keyed by the xref its ops define. A group some item cites is applied only when a selected item cites it."),
             Objs("items", "item", "The numbered items validate_changeset and apply_changeset select from.", required: true),
             Objs("findings", "finding", "The findings table draft_changeset writes: the evidence each op's findings names."),
@@ -249,7 +257,7 @@ public static class ChangesetDialect
         new("item", "One numbered item.",
         [
             new("item", DialectType.Integer, "The item's number, which the items argument selects.") { Required = true },
-            Str("target", "A free-text label for a human reviewer; never read."),
+            Blankable(Str("target", "A free-text label for a human reviewer; never read.")),
             Objs("people", "person", "The new people this item's ops create, each declared once and named by its placeholder xref in a spouse, child or parent field, or in createOrUpdatePerson's person."),
             Objs("ops", Op, "The item's ops, applied in order.", required: true),
         ]),
@@ -270,11 +278,11 @@ public static class ChangesetDialect
         [
             Xref("source", "The cited source: an existing xref, or a @New<token>@ placeholder a newSources group defines. @VOID@ cites no source: the citation then holds only commentary, and never counts as evidence.", required: true),
             Str("page", "Where in the source, copied verbatim; not the source's author or title. A held citation of this source with the same page and grade is updated; failing that, one with the same page; any other page adds a citation beside the others."),
-            Str("replacesPage", "The page of this source's existing citation on the structure that this one corrects; its page becomes page. Without it, a page is never changed."),
+            Blankable(Str("replacesPage", "The page of this source's existing citation on the structure that this one corrects; its page becomes page. Without it, a page is never changed.")),
             Str("dataText", "A verbatim extract, written as the citation's DATA.TEXT. draft_changeset writes none: a drafted citation says where the record is, and the extract stays in the finding. A held citation's text is left alone when this is omitted."),
             new("quay", DialectType.Integer, "The GEDCOM QUAY assessment, 0 to 3.") { Minimum = 0, Maximum = 3 },
-            Str("url", "The web address of the item cited, not part of page. Linked as a media object and printed after the page in the full note. An empty string removes the held link."),
-            Str("urlTitle", "The item's title or description, printed before the url in the full note only; needs url."),
+            Blankable(Str("url", "The web address of the item cited, not part of page. Linked as a media object and printed after the page in the full note. An empty string removes the held link.")),
+            Blankable(Str("urlTitle", "The item's title or description, printed before the url in the full note only; needs url.")),
             Str("commentary", "A sentence or two of the author's own comment on what this source says, written as the citation's NOTE and printed after the source in the footnote. Required, and the only field, when source is @VOID@."),
             Strs("findings", "The ids of the findings this citation was drafted from, each an entry of the changeset's findings table; draft_changeset writes it on every citation it drafts from a finding. check_plausibility reads each finding's extract and record through it. Read from the changeset only; nothing extra is written to the file.") with { MinItems = 1 },
         ]),
@@ -283,16 +291,16 @@ public static class ChangesetDialect
             Date, Place, Substructures,
             Citations("They cite the MARR fact."),
         ]),
-        new("factMatch", "A fact selector: the instance whose fields equal every field given.",
+        new DialectShape("factMatch", "A fact selector: the instance whose fields equal every field given.",
         [
             Str("value", "The instance's text payload, for a text fact or an attribute; \"Y\" for an event held undated and unplaced."),
             Str("date", "The instance's date, for an event or a dated attribute."),
             Str("place", "The instance's place, for an event or a placed attribute."),
-        ]),
+        ]).NeverWritten(),
         new("substructure", "A GEDCOM substructure under a fact.",
         [
             Str("tag", "The substructure's tag, e.g. TYPE.", required: true),
-            Str("value", "Its payload. On an existing fact, the values given for a tag replace the fact's others of that tag; an empty value removes the tag. DATE, PLAC and SOUR are written by their own fields and cannot be removed this way.", required: true),
+            Blankable(Str("value", "Its payload. On an existing fact, the values given for a tag replace the fact's others of that tag; an empty value removes the tag. DATE, PLAC and SOUR are written by their own fields and cannot be removed this way.", required: true)),
         ]),
         new("mediaFile", "One file of a media object.",
         [
@@ -305,7 +313,7 @@ public static class ChangesetDialect
         [
             Xref("person", "A person's xref."),
             Xref("family", "A family's xref."),
-            Str("title", "The link's title, overriding the object's. On an existing link an empty string removes it."),
+            Blankable(Str("title", "The link's title, overriding the object's. On an existing link an empty string removes it.")),
             new("portrait", DialectType.Boolean, "Move this link first among the target's media links. The family page's portrait is chosen by medium, not order: an image file whose medium is _PORTRAIT."),
         ]),
         new("mergeFact", "How one conflicting fact is resolved in a merge.",
@@ -315,7 +323,7 @@ public static class ChangesetDialect
             Value, Date, Place, Substructures,
             Citations("They cite the fact that survives."),
         ]),
-        new("finding", "One findings-table entry: the evidence a reviewer weighs.",
+        new DialectShape("finding", "One findings-table entry: the evidence a reviewer weighs.",
         [
             Str("id", "The finding's id, which ops name in their findings.", required: true),
             new("item", DialectType.Integer, "The item the finding was drafted into; absent for a finding that is only cited, not drafted."),
@@ -325,27 +333,27 @@ public static class ChangesetDialect
             Objs("grades", "grade", "Each text of the extract the changeset cites, once, with the one QUAY it carries; draft_package compares grades through it."),
             Obj("search", "search", "The search that found the finding's record, carried unchanged; never applied."),
             Obj("argument", "argument", "The finding's identity argument, carried unchanged."),
-        ]),
-        new("search", "The search that found a finding's record, as it was run.",
+        ]).NeverWritten(),
+        new DialectShape("search", "The search that found a finding's record, as it was run.",
         [
             Str("query", "The search as typed, or the part of a film or register read page by page."),
             Strs("filters", "Each filter as set."),
             new("hits", DialectType.Integer, "The results the search returned.") { Minimum = 0 },
             Obj("coverage", "searchCoverage", "The place and years the search covered."),
             Strs("spellings", "Every spelling of the name searched."),
-        ]),
-        new("searchCoverage", "The place and years a search covered.",
+        ]).NeverWritten(),
+        new DialectShape("searchCoverage", "The place and years a search covered.",
         [
             Str("place", "The place searched."),
             new("from", DialectType.Integer, "The first year searched.") { Minimum = 1, Maximum = 9999 },
             new("to", DialectType.Integer, "The last year searched.") { Minimum = 1, Maximum = 9999 },
-        ]),
-        new("grade", "One text of a finding's extract the changeset cites, and its grade.",
+        ]).NeverWritten(),
+        new DialectShape("grade", "One text of a finding's extract the changeset cites, and its grade.",
         [
             new("quay", DialectType.Integer, "The QUAY the text is cited at.") { Required = true, Minimum = 0, Maximum = 3 },
             Str("excerpt", "The part of the extract cited; absent when the whole extract is."),
-        ]),
-        new("findingSource", "The source of a finding.",
+        ]).NeverWritten(),
+        new DialectShape("findingSource", "The source of a finding.",
         [
             Str("ref", "The source xref or placeholder the citations name."),
             Str("name", "The collection."),
@@ -358,8 +366,8 @@ public static class ChangesetDialect
             Str("accessed", "The access date."),
             Str("class", "The source class."),
             Str("information", "The information class."),
-        ]),
-        new("claim", "One graded claim of a finding: a fact, or a relation.",
+        ]).NeverWritten(),
+        new DialectShape("claim", "One graded claim of a finding: a fact, or a relation.",
         [
             Str("record", "The fact's record."),
             Str("fact", "The fact's tag."),
@@ -378,16 +386,16 @@ public static class ChangesetDialect
             Str("other", "The relation's other person."),
             Str("family", "The relation's family."),
             Str("role", "The relation's role."),
-        ]),
-        new("argument", "A finding's identity argument.",
+        ]).NeverWritten(),
+        new DialectShape("argument", "A finding's identity argument.",
         [
             new("anchors", DialectType.StringOrObjectArray, "Why him: the anchoring facts, each a sentence or a classed anchor.") { Shape = "anchor" },
             Str("identity", "How the identity was resolved."),
             Objs("exclusions", "exclusion", "One entry per excluded rival."),
             Str("cautions", "Conflicts weighed."),
             Enum("difficulty", "How hard the identity was.", "low", "medium", "high"),
-        ]),
-        new("anchor", "One classed anchor.",
+        ]).NeverWritten(),
+        new DialectShape("anchor", "One classed anchor.",
         [
             new("class", DialectType.String, "A1 a stated relationship to a matched person; A2 the household maps onto a known family; A3 a spouse's name matches, with one party known; A4 name, place and date alone.")
             {
@@ -395,16 +403,16 @@ public static class ChangesetDialect
             },
             Str("text", "The anchor sentence.", required: true),
             Str("finding", "The finding whose record states the anchor, when it is not this finding."),
-        ]),
-        new("exclusion", "One excluded rival.",
+        ]).NeverWritten(),
+        new DialectShape("exclusion", "One excluded rival.",
         [
             Str("name", "The rival's name."),
             Str("xref", "The rival's xref."),
             Obj("contradiction", "contradiction", "The fact that excludes the rival, as match_record reports it."),
             Str("fact", "The fact that excludes the rival."),
             Str("finding", "The finding that shows it."),
-        ]),
-        new("contradiction", "A fact of the rival's tree record that conflicts with what the record states.",
+        ]).NeverWritten(),
+        new DialectShape("contradiction", "A fact of the rival's tree record that conflicts with what the record states.",
         [
             new("field", DialectType.String, "The fact compared.")
             {
@@ -412,7 +420,7 @@ public static class ChangesetDialect
             },
             Str("record", "The record's side.", required: true),
             Str("tree", "The tree's side.", required: true),
-        ]),
+        ]).NeverWritten(),
     ];
 
     static readonly Dictionary<string, DialectShape> ByName =

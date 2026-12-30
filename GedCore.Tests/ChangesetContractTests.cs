@@ -17,6 +17,39 @@ public class ChangesetContractTests
 
     const string Cite = """{ "source": "@S1@", "page": "p. 1", "quay": 2 }""";
 
+    [Theory]
+    [InlineData("""{ "op": "createOrUpdateVital", "record": "@I1@", "fact": "BIRT", "place": "" }""", "place")]
+    [InlineData("""{ "op": "createOrUpdateSource", "xref": "@S1@", "title": "" }""", "title")]
+    [InlineData("""{ "op": "createOrUpdateNote", "record": "@I1@", "text": "  " }""", "text")]
+    [InlineData("""{ "op": "createOrUpdateCitation", "record": "@I1@", "fact": "BIRT", "citations": [ { "source": "@S1@", "page": "" } ] }""", "citations[0].page")]
+    [InlineData("""{ "op": "createOrUpdateCitation", "record": "@I1@", "fact": "BIRT", "citations": [ { "source": "@S1@", "dataText": "" } ] }""", "citations[0].dataText")]
+    public void ABlankStringThatWouldBeWritten_IsRefused(string op, string field) =>
+        Assert.Contains(CheckOps(op).Errors, e => e.StartsWith($"items[0].ops[0].{field}: blank"));
+
+    [Theory]
+    [InlineData("""{ "op": "createOrUpdateSource", "xref": "@S1@", "auth": "", "publ": "", "abbr": "", "url": "" }""")]
+    [InlineData("""{ "op": "createOrUpdateCitation", "record": "@I1@", "fact": "BIRT", "citations": [ { "source": "@S1@", "replacesPage": "", "page": "p. 1", "url": "" } ] }""")]
+    [InlineData("""{ "op": "createOrUpdateVital", "record": "@I1@", "fact": "BIRT", "date": "1900", "substructures": [ { "tag": "TYPE", "value": "" } ] }""")]
+    public void ABlankStringThatRemovesOrSelects_IsAccepted(string op) => Assert.Empty(CheckOps(op).Errors);
+
+    // A new field refuses blank unless it is listed here: each of these removes, selects, or is never written.
+    [Fact]
+    public void OnlyTheListedFieldsOfOps_MayBeBlank()
+    {
+        string[] expected =
+        [
+            "createOrUpdateCitation.note", "createOrUpdateNote.note", "createOrUpdateMedia.title",
+            "createOrUpdateSource.abbr", "createOrUpdateSource.auth", "createOrUpdateSource.publ", "createOrUpdateSource.url",
+            "deleteCitation.commentary", "deleteCitation.note", "deleteCitation.page", "deleteCitation.text",
+            "deleteCitationPagePart.note", "deleteCitationPagePart.page", "deleteCitationPagePart.part",
+            "deleteCitationText.note", "deleteCitationText.page", "deleteCitationText.text", "deleteNote.note",
+        ];
+
+        var blankable = ChangesetDialect.Ops.SelectMany(op => op.Fields.Where(f => f.MayBeBlank).Select(f => $"{op.Name}.{f.Name}"));
+
+        Assert.Equal(expected.Order(StringComparer.Ordinal), blankable.Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void ACitationNamingAFindingTheTableHolds_HasNoErrors()
     {

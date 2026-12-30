@@ -185,7 +185,7 @@ internal static class DraftChecks
                 else if (fact.Record != findings[f].Target.Xref && !Placeholder.IsPlaceholder(fact.Record)
                          && lookup?.HasPerson(fact.Record) == false)
                     yield return $"{path}.record {fact.Record} is not an existing person in the document.";
-                if (fact.Value is null || fact.CiteOnly || fact.Withdraw is not null) continue;
+                if (fact.Value is null || fact.CiteOnly || fact.Withdraw is not null || fact.IsAlternateName) continue;
                 if (fact.ReplacedCitations is "keep")
                     yield return $"{path}.replacedCitations cannot be keep for a NAME correction: the previous name's citations would then attest the new name. Leave it out to remove them.";
                 string? heldSurname = lookup?.PersonSurname(fact.Record);

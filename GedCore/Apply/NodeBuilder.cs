@@ -314,6 +314,26 @@ internal static class OpChecks
         return true;
     }
 
+    /// <summary>
+    /// The generic fact ops write and remove facts of people and families only; anything else there is a link or an
+    /// attachment whose other half they would leave behind.
+    /// </summary>
+    public static bool RejectNonFact(ResolutionContext ctx, string context, string record, string fact, List<string> errors)
+    {
+        int before = errors.Count;
+        RejectNonFactTag(context, fact, errors);
+        if (!ctx.HoldsFacts(record))
+            errors.Add($"{context}: {record} is not a person or family; facts are written on those records only");
+        return errors.Count > before;
+    }
+
+    public static void RejectNonFactTag(string context, string tag, List<string> errors)
+    {
+        if (!CreateOrUpdateVitalOp.IsFactTag(tag))
+            errors.Add($"{context}: {tag} is not a fact tag; change family links with the spouse, child and parent ops, " +
+                       "and citations, notes and media with their own ops");
+    }
+
     /// <summary>A family event may not be written or cited on a person; deleting one stays allowed.</summary>
     public static void RejectFamilyEventOnPerson(ResolutionContext ctx, string context, string record, string? fact,
                                                  List<string> errors)
@@ -390,6 +410,7 @@ internal static class OpChecks
     {
         foreach (var fact in person.Facts)
         {
+            RejectNonFactTag($"{context}: inline fact on {person.Xref}", fact.Fact, errors);
             CitationsValid(ctx, $"{context}: inline {fact.Fact} on {person.Xref}", fact.Citations, errors);
         }
     }

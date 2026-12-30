@@ -999,7 +999,7 @@ that hold these shapes are built from the same definitions.
   the major version and with it the `$id`.
 - Release notes name every schema version change.
 
-Current versions: `finding` 5.6 (a source takes `itemUrl` and `itemTitle`; `finding-file` 5.8, `correlation` 1.5 and `draft-report` 4.15 follow), `changeset` 4.15 (a citation takes `url` and `urlTitle`; `createOrUpdateSource` drops `accessed`, and `allCitations` allows `title`), `finding` 5.4 (an event fact may take `value` `"Y"` alone, with no date or place, for a record that says only that the event happened, request G85; 5.3: any finding may carry `search`, the search that found its record, with `hits` at least 1, request G87; 5.2: `purpose` takes `dead-end`, a search that found nothing, with its `search`, request G81; 5.1: an optional `purpose`, whose one value `biography` declares that a biography note entry cites
+Current versions: `finding` 5.6 (a source takes `itemUrl` and `itemTitle`; `finding-file` 5.8, `correlation` 1.5 and `draft-report` 4.16 follow), `changeset` 4.16 (a blank string is refused wherever it would be written to the file, the generic fact ops take only fact tags on people and families, and `recordLevel` addresses a person's own citations as well as a family's; 4.15: a citation takes `url` and `urlTitle`; `createOrUpdateSource` drops `accessed`, and `allCitations` allows `title`), `finding` 5.4 (an event fact may take `value` `"Y"` alone, with no date or place, for a record that says only that the event happened, request G85; 5.3: any finding may carry `search`, the search that found its record, with `hits` at least 1, request G87; 5.2: `purpose` takes `dead-end`, a search that found nothing, with its `search`, request G81; 5.1: an optional `purpose`, whose one value `biography` declares that a biography note entry cites
 the finding, request G61; 5.0, breaking: a finding holds no `notes`; a biography is given as `draft_changeset` note entries
 that cite the findings, request G55; 4.6: an exclusion's `contradiction.field` may also be `recordPerson`, `recordDeathYear`, `aliveAfter`, `minAge` or `estimatedBirth`, request G51; 4.5: an argument's anchor may be a classed object, an
 exclusion takes `contradiction`, and an argument must give an anchor, a survey, and for
@@ -1904,8 +1904,11 @@ or more detailed replacement is not flagged, and nothing is blocked.
 `validate_document` checks whole-file
 GEDCOM 7 conformance separately; `warningsAsErrors` promotes warnings. It
 reports every `DATE` or `SDATE` that is not a GEDCOM 7 date as an error
-(GED017), so a file holding one does not pass. Apply runs the same checks on
-its result and refuses a changeset that would add such an error.
+(GED017), so a file holding one does not pass. It warns of a structure with no
+payload and no substructures (GED018) and of a family link recorded on one side
+only (GED019). Apply runs the same checks on its result and refuses a changeset
+that would add an error, an empty structure or a one-sided link; ones the file
+already holds do not block it.
 
 `validate_changeset` and `check_plausibility` accept an optional `after`: a
 list of `{changesetPath, items}` applied in memory, in order, before the

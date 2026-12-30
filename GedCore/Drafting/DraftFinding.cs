@@ -61,6 +61,10 @@ public sealed record DraftFact(
 
     /// <summary>Whether this finding's own source is cited on the fact.</summary>
     public bool CitesFinding => Withdraw is null && !CommentaryOnly;
+
+    /// <summary>A NAME typed as other than the birth name is added beside the primary name, never written over it.</summary>
+    public bool IsAlternateName => Tag == "NAME" && Substructures.Any(s =>
+        s.Tag == "TYPE" && s.Value.Length > 0 && !s.Value.Equals("BIRTH", StringComparison.OrdinalIgnoreCase));
 }
 
 /// <summary>An extra line under a fact, such as the TYPE of an EVEN.</summary>

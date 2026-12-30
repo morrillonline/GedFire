@@ -47,6 +47,9 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
     private static readonly HashSet<string> SingleValuedFacts = new(StringComparer.OrdinalIgnoreCase)
     { "BIRT", "DEAT", "CHR", "BAPM", "BURI", "CREM", "SEX", "NAME", "MARR", "DIV" };
 
+    /// <summary>A standard fact or an extension tag; a link, citation, note or media tag has ops of its own.</summary>
+    internal static bool IsFactTag(string tag) => tag.StartsWith('_') || Facts.Contains(tag);
+
     internal static bool IsSingleValued(string tag) => SingleValuedFacts.Contains(tag);
 
     /// <summary>
@@ -87,6 +90,7 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
         ProseXrefGuard.Check(Context, "value", Value.Text, errors);
         if (OpChecks.RejectVoid(Context, Record, errors)) return;
         if (!ctx.Known(Record)) { errors.Add($"{Context}: target not in file"); return; }
+        if (OpChecks.RejectNonFact(ctx, Context, Record, Fact, errors)) return;
         OpChecks.RejectFamilyEventOnPerson(ctx, Context, Record, Fact, errors);
         OpChecks.CitationsValid(ctx, Context, Citations, errors);
         if (ReplacedCitations is not ("keep" or "drop"))
@@ -306,6 +310,7 @@ public sealed class DeleteVitalOp : ChangeOp
     internal override void Validate(ResolutionContext ctx, List<string> errors)
     {
         if (!ctx.Known(Record)) { errors.Add($"{Kind} {Fact} on {Record}: target not in file"); return; }
+        if (OpChecks.RejectNonFact(ctx, $"{Kind} {Fact} on {Record}", Record, Fact, errors)) return;
         var target = ctx.Existing(Record);
         if (target is not null && Resolve.Fact(target, Fact, Match).Ambiguous)
             errors.Add($"{Kind} {Fact} on {Record}: ambiguous — multiple {Fact} facts match; refine \"match\"");

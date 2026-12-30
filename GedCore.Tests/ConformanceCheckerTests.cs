@@ -4,7 +4,7 @@ using GedCore.Validate;
 namespace GedCore.Tests;
 
 /// <summary>
-/// One test per GED001-GED017 rule, each built from a minimal in-memory
+/// One test per GED001-GED019 rule, each built from a minimal in-memory
 /// document exhibiting exactly that
 /// violation, plus two "clean document" tests proving the checker doesn't
 /// false-positive on real, valid GEDCOM 7 content.
@@ -12,6 +12,41 @@ namespace GedCore.Tests;
 public class ConformanceCheckerTests
 {
     private static GedDocument Parse(string ged) => Ged70Parser.Parse(ged.Replace("\r\n", "\n"));
+
+    [Fact]
+    public void GED018_AStructureWithNothingInIt_IsWarned()
+    {
+        var doc = Parse("""
+            0 HEAD
+            1 GEDC
+            2 VERS 7.0
+            0 @I1@ INDI
+            1 NAME Asa /Thorne/
+            1 BIRT
+            2 PLAC
+            1 NOTE first
+            2 CONT
+            2 CONT third
+            0 TRLR
+            """);
+
+        var diag = Assert.Single(ConformanceChecker.Check(doc), d => d.Code == "GED018");
+        Assert.Equal(("PLAC", GedDiagnosticSeverity.Warning), (diag.Tag, diag.Severity));
+    }
+
+    [Theory]
+    [InlineData("1 FAMS @F1@", "", "FAMS")]
+    [InlineData("1 FAMC @F1@", "", "FAMC")]
+    [InlineData("", "1 HUSB @I1@", "HUSB")]
+    [InlineData("", "1 CHIL @I1@", "CHIL")]
+    public void GED019_AFamilyLinkOnOneSide_IsWarned(string onPerson, string onFamily, string tag)
+    {
+        var doc = Parse(string.Join('\n',
+            new[] { "0 HEAD", "1 GEDC", "2 VERS 7.0", "0 @I1@ INDI", "1 NAME Asa /Thorne/", onPerson,
+                    "0 @F1@ FAM", onFamily, "1 RESN LOCKED", "0 TRLR" }.Where(l => l.Length > 0)));
+
+        Assert.Equal(tag, Assert.Single(ConformanceChecker.Check(doc), d => d.Code == "GED019").Tag);
+    }
 
     [Fact]
     public void APortraitMediumExtension_IsNotFlagged()

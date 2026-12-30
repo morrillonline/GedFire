@@ -44,6 +44,14 @@ internal static class RelationDraftFixtures
         public string? FindSource(string title, string? author) => null;
         public string? PersonName(string xref) => null;
 
+        public IReadOnlyList<string> FamiliesAsChild(string person) => person == "@I4@" ? ["@F1@"] : [];
+        public Relative? Partner(string family, string tag) => (family, tag) switch
+        {
+            ("@F1@", "HUSB") => new Relative("@I1@", "George /Test/"),
+            ("@F1@", "WIFE") => new Relative("@I2@", "Josephine /Other/"),
+            _ => null,
+        };
+
         public bool? IsChildOf(string child, string family) => (child, family) switch
         {
             ("@I4@", "@F1@") => true,

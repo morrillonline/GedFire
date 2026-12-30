@@ -383,17 +383,20 @@ public static class ChangesetApplier
         newDiags.AddRange(state.Advisories);
         result.NewDiagnostics = newDiags;
 
-        var newErrors = newDiags.Where(d => d.Severity == GedDiagnosticSeverity.Error).ToList();
+        var newErrors = newDiags.Where(Blocks).ToList();
         if (newErrors.Count > 0)
         {
             foreach (var d in newErrors)
                 result.Errors.Add($"conformance regression: {d.Code} {d.Xref} {d.Tag}: {d.Message}");
             return false;
         }
-        foreach (var d in newDiags.Where(d => d.Severity != GedDiagnosticSeverity.Error))
+        foreach (var d in newDiags.Where(d => !Blocks(d)))
             result.Log.Add($"conformance note: {d.Code} {d.Xref} {d.Tag}: {d.Message}");
         return true;
     }
+
+    private static bool Blocks(GedDiagnostic d) =>
+        d.Severity == GedDiagnosticSeverity.Error || ConformanceChecker.IsDamage(d);
 
     /// <summary>
     /// Conformance and plausibility diagnostics together, for the before/after

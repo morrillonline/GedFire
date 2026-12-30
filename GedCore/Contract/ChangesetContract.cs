@@ -201,6 +201,8 @@ public static class ChangesetContract
                     ? $"{path}: must be an xref such as \"@I1@\", not \"{text}\""
                     : $"{path}: \"{text}\" does not match {pattern}";
             if (field.GedcomDate) return DateFault(text, path);
+            if (!field.MayBeBlank && string.IsNullOrWhiteSpace(text))
+                return $"{path}: blank, which would write an empty structure; omit the field instead";
             return null;
         }
 

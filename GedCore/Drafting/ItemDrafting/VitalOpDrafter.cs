@@ -25,10 +25,27 @@ internal sealed class VitalOpDrafter(IRecordHistory history)
             {
                 foreach (var op in RepeatableOps([.. byTag], existing, citations, decisions)) yield return op;
             }
-            else if (SingleValuedOp(byTag.Key.Record, byTag.Key.Tag, [.. byTag], existing, citations, decisions) is { } single)
-                yield return single;
+            else
+            {
+                foreach (var op in AlternateNameOps([.. byTag.Where(a => a.Fact.IsAlternateName)], citations, decisions)) yield return op;
+                List<Asserted> primary = [.. byTag.Where(a => !a.Fact.IsAlternateName)];
+                if (primary.Count > 0 && SingleValuedOp(byTag.Key.Record, byTag.Key.Tag, primary, existing, citations, decisions) is { } single)
+                    yield return SelectPrimaryName(single, byTag.Key.Record, byTag.Key.Tag);
+            }
         }
     }
+
+    // Beside an alternate name, an op on the primary one has to say which name it means: the first.
+    JsonObject SelectPrimaryName(JsonObject op, string record, string tag)
+    {
+        if (tag == "NAME" && history.PrimaryNameAmongSeveral(record) is { } primary && !op.ContainsKey("match"))
+            op["match"] = new JsonObject { ["value"] = primary };
+        return op;
+    }
+
+    IEnumerable<JsonObject> AlternateNameOps(List<Asserted> facts, CitationSet citations, List<DraftDecision> decisions) =>
+        facts.GroupBy(a => FactKeyOf(a.Fact)).Select(name =>
+            VitalOp(name.Key with { ReplacedCitations = null }, [.. name], new Placement(null, true, null), citations, decisions));
 
     // One op per distinct value, each placed by its date among the instances the record holds.
     IEnumerable<JsonObject> RepeatableOps(

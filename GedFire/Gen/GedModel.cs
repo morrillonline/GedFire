@@ -164,6 +164,8 @@ public sealed class GedIndividual
     // Individual attributes (OCCU, EDUC, TITL, a nonzero NMR, …) in document order.
     public List<GedEvent>     Attributes  { get; } = [];
     public List<GedSourceRef> NameSources { get; } = [];
+    // The first NAME payload when the record holds more than one, so an edit can say which it means.
+    public string? PrimaryNameAmongSeveral { get; set; }
 
     /// <summary>
     /// The paragraphs the name contributes to the biography, in order: each "note" name source that carries prose (a

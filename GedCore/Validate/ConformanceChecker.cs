@@ -16,10 +16,19 @@ public sealed record GedDiagnostic(
 /// <summary>
 /// GEDCOM 7.0.18 conformance checks the codebase otherwise performs nowhere.
 /// Each rule is implemented by its own private <c>Check&lt;RuleName&gt;</c>
-/// method so the GED001-GED016 rules stay independently testable.
+/// method so the rules stay independently testable.
 /// </summary>
 public static class ConformanceChecker
 {
+    private const string EmptyStructureCode = "GED018";
+    private const string OneSidedLinkCode = "GED019";
+
+    /// <summary>
+    /// Whether a changeset must not introduce the finding. Damage already in a file is only a warning, so it neither
+    /// fails an import nor blocks other work.
+    /// </summary>
+    internal static bool IsDamage(GedDiagnostic diagnostic) => diagnostic.Code is EmptyStructureCode or OneSidedLinkCode;
+
     private static readonly Regex StandardTagCharset  = new(@"^[A-Z0-9]+$",   RegexOptions.Compiled);
     private static readonly Regex ExtensionTagCharset  = new(@"^_[A-Z0-9_]+$", RegexOptions.Compiled);
 
@@ -80,6 +89,10 @@ public static class ConformanceChecker
         CheckGarbledText(doc, diags);
         cancellationToken.ThrowIfCancellationRequested();
         CheckDates(doc, diags);
+        cancellationToken.ThrowIfCancellationRequested();
+        CheckEmptyStructures(doc, diags);
+        cancellationToken.ThrowIfCancellationRequested();
+        CheckOneSidedFamilyLinks(doc, diags);
 
         return [.. diags.OrderBy(d => d.Severity).ThenBy(d => d.Code, StringComparer.Ordinal)];
     }
@@ -473,6 +486,53 @@ public static class ConformanceChecker
         return value == value.ToUpperInvariant() ? null
             : $"{date.Tag} payload '{value}' must be upper case: '{value.ToUpperInvariant()}'";
     }
+
+    // -------------------------------------------------------------------
+    // GED018 — a structure with no payload and no substructures (7.x files only)
+    // -------------------------------------------------------------------
+
+    private static void CheckEmptyStructures(GedDocument doc, List<GedDiagnostic> diags)
+    {
+        if (!IsVersion7(doc)) return;
+
+        foreach (var rec in AllRecords(doc).Where(IsEmptyStructure))
+            diags.Add(new GedDiagnostic(GedDiagnosticSeverity.Warning, EmptyStructureCode,
+                $"{rec.Parent!.Tag}.{rec.Tag} has no payload and no substructures; remove it, or give it a payload " +
+                "(an event known only to have happened takes Y)",
+                OwningXref(rec), rec.Tag));
+    }
+
+    // CONT may be an empty line; an empty date is GED017's to report.
+    private static bool IsEmptyStructure(GedRecord rec) =>
+        rec.Parent is not null && rec.Value.Length == 0 && rec.Children.Count == 0
+        && rec.Tag is not ("CONT" or "CONC" or "DATE" or "SDATE");
+
+    // -------------------------------------------------------------------
+    // GED019 — a family link recorded on one side only
+    // -------------------------------------------------------------------
+
+    private static void CheckOneSidedFamilyLinks(GedDocument doc, List<GedDiagnostic> diags)
+    {
+        foreach (var record in doc.Records.Where(r => r.Tag is "INDI" or "FAM"))
+            foreach (var link in record.Children)
+            {
+                if (BackLinkTags(record.Tag, link.Tag) is not { } backTags
+                    || !doc.ByXref.TryGetValue(link.Value, out var target)) continue;
+                if (target.Children.Any(c => backTags.Contains(c.Tag) && c.Value == record.Xref)) continue;
+                diags.Add(new GedDiagnostic(GedDiagnosticSeverity.Warning, OneSidedLinkCode,
+                    $"{link.Tag} {link.Value} on {record.Xref} has no {string.Join(" or ", backTags)} {record.Xref} in return",
+                    record.Xref, link.Tag));
+            }
+    }
+
+    private static string[]? BackLinkTags(string recordTag, string linkTag) => (recordTag, linkTag) switch
+    {
+        ("INDI", "FAMS") => ["HUSB", "WIFE"],
+        ("INDI", "FAMC") => ["CHIL"],
+        ("FAM", "HUSB" or "WIFE") => ["FAMS"],
+        ("FAM", "CHIL") => ["FAMC"],
+        _ => null,
+    };
 
     // -------------------------------------------------------------------
     // Shared helpers
