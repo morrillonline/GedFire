@@ -354,7 +354,7 @@ public class DraftPackageToolTests : IDisposable
     }
 
     [Fact]
-    public async Task AChangesetThatCarriesNoFindings_IsNotPresented()
+    public async Task AHandWrittenChangeset_IsPresentedWithoutFindings()
     {
         string bare = Write("bare.changes.json", """
             { "items": [ { "item": 1, "ops": [ { "op": "createOrUpdateVital", "record": "@I1@", "fact": "DEAT", "date": "1900" } ] } ] }
@@ -362,9 +362,8 @@ public class DraftPackageToolTests : IDisposable
 
         var structured = Structured(await Call([bare]));
 
-        Assert.False(structured.GetProperty("success").GetBoolean());
-        Assert.Contains("bare.changes.json carries no findings", Assert.Single(structured.GetProperty("errors").EnumerateArray()).GetString());
-        Assert.Empty(Directory.GetFiles(_out));
+        Assert.True(structured.GetProperty("success").GetBoolean());
+        Assert.Contains("Findings: none.", File.ReadAllText(structured.GetProperty("proposalPath").GetString()!));
     }
 
     [Fact]

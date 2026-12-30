@@ -23,6 +23,12 @@ internal sealed class SectionContext(ParsedChangeset changeset, RecordIndex reco
 
     public string Name(string? xref) => names.Of(xref, changeset);
 
+    /// <summary>The source title or person's name an xref stands for, or null when neither is known.</summary>
+    public string? NameOf(string xref) =>
+        names.Source(xref, changeset) is var title && title != xref ? title
+        : Name(xref) is var name && name != xref ? name
+        : null;
+
     /// <summary>The records the section cites, in the order first cited.</summary>
     public IReadOnlyList<string> Cited => _cited;
 

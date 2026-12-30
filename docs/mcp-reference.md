@@ -1561,6 +1561,10 @@ The tool writes `<folder>/<proposal>.md` and reports its path and changesets.
 It validates changesets against the bound document and fails on invalid input.
 It does not repair changesets or replace the upstream plausibility check.
 
+A changeset need not carry findings, so a hand-written removal or source
+correction can be reviewed. Its section says that no record backs it, lists
+each operation with every field under **Claims**, and has no identity argument.
+
 It also checks the package's items together, since no single changeset can
 show these. Each violation is an `errors` entry naming both items and the
 cure, and no proposal is written while one stands:

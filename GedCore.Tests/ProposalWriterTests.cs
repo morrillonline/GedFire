@@ -268,11 +268,29 @@ public class ProposalWriterTests
     }
 
     [Fact]
-    public void AChangesetWithNoFindings_IsRefusedNotPresentedBare()
+    public void AChangesetWithNoFindings_ListsEveryOperationAndSaysNothingBacksIt()
     {
-        var document = ProposalWriter.Write("p", [Presented("a.changes.json", """{ "items": [ { "item": 1, "ops": [] } ] }""")]);
+        var markdown = Write(Presented("a.changes.json", """
+            { "items": [ { "item": 1, "ops": [
+              { "op": "deleteCitation", "record": "@I1@", "fact": "BIRT", "source": "@S1@", "page": "p. 4" },
+              { "op": "createOrUpdateSource", "xref": "@S1@", "auth": "" } ] } ] }
+            """));
 
-        Assert.Contains("a.changes.json carries no findings", Assert.Single(document.Errors));
+        Assert.Contains("Findings: none.", markdown);
+        Assert.Contains("deleteCitation: record @I1@, fact \"BIRT\", source @S1@, page \"p. 4\"", markdown);
+        Assert.Contains("createOrUpdateSource: xref @S1@, auth \"\"", markdown);
+        Assert.Contains("citation of @S1@ removed from", markdown);
+        Assert.Contains("(no findings)", markdown);
+    }
+
+    [Fact]
+    public void AChangesetThatOnlyEditsASource_SaysNoPersonsEntryChanges()
+    {
+        var markdown = Write(Presented("a.changes.json", """
+            { "items": [ { "item": 1, "ops": [ { "op": "createOrUpdateSource", "xref": "@S1@", "auth": "" } ] } ] }
+            """));
+
+        Assert.Contains("No person's entry changes", markdown);
     }
 
     [Theory]

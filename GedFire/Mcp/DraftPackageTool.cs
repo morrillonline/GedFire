@@ -15,7 +15,7 @@ namespace GedFire.Mcp;
 
 // ---------------------------------------------------------------------------
 // The draft_package MCP tool: presents finished changesets for review. It
-// compiles nothing. Each changeset file (made by draft_changeset, then
+// compiles nothing. Each changeset file (drafted or written by hand, then
 // validated and corrected upstream) is checked once more against the bound
 // document, and a changeset that does not pass fails the call with its errors
 // named. When all pass, one proposal markdown file is written presenting the
@@ -30,10 +30,10 @@ public sealed class DraftPackageTool
     public const string Title = "Draft Package";
 
     public const string Description =
-        "Write the reviewer's proposal, <folder>/<proposal>.md, from changesets made by draft_changeset: each " +
-        "numbered for approval with its changes, page text, claims, identity argument, records and extracts. With " +
-        "replaces, show only what a fix changed. Fails, writing nothing, on a changeset that does not validate or two" +
-        " that conflict.";
+        "Write the reviewer's proposal, <folder>/<proposal>.md, from changesets: each numbered for approval with its " +
+        "changes, page text and claims, plus identity argument, records and extracts for those drafted from findings. " +
+        "With replaces, show only what a fix changed. Fails, writing nothing, on a changeset that does not validate or " +
+        "two that conflict.";
 
     public const string InputSchemaJson = $$"""
         {
@@ -44,7 +44,7 @@ public sealed class DraftPackageTool
               "type": "array",
               "minItems": 1,
               "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
-              "description": "Paths to the finished changesets, each written by draft_changeset and already validated. Their order sets the changeset numbers."
+              "description": "Paths to the finished, validated changesets. Their order sets the changeset numbers."
             },
             "folder": {
               "type": "string",

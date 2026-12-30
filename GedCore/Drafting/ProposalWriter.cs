@@ -90,7 +90,10 @@ public static class ProposalWriter
         markdown.AppendLine($"## Changeset {number}: {Path.GetFileName(changeset.Name)}").AppendLine();
         markdown.AppendLine($"- File: `{changeset.Name}`");
         markdown.AppendLine($"- SHA-256: `{changeset.Sha256}`");
-        markdown.AppendLine($"- Items: {changeset.ItemCount}").AppendLine();
+        markdown.AppendLine($"- Items: {changeset.ItemCount}");
+        if (changeset.Findings.Count == 0)
+            markdown.AppendLine("- Findings: none. No record or identity argument backs these changes; rule on the operations listed under Claims.");
+        markdown.AppendLine();
 
         if (origin is not null) ReReview.Write(context, origin, diff!, markdown);
         markdown.AppendLine(diff is null ? "### Entry" : "### Entry (changed parts only)").AppendLine();
@@ -109,7 +112,8 @@ public static class ProposalWriter
     static void WriteIdentity(SectionContext context, DeniedChangeset? origin, StringBuilder markdown)
     {
         var rows = context.Changeset.Drafted.Where(row => origin is null || ArgumentChanged(row, origin)).ToList();
-        if (origin is not null && rows.Count == 0) markdown.AppendLine("Unchanged since the denied review, which accepted it.").AppendLine();
+        if (context.Changeset.Findings.Count == 0) markdown.AppendLine("(no findings)").AppendLine();
+        else if (origin is not null && rows.Count == 0) markdown.AppendLine("Unchanged since the denied review, which accepted it.").AppendLine();
         else IdentitySection.Write(context, rows, markdown);
     }
 
