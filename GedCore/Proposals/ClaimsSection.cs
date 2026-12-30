@@ -13,7 +13,7 @@ internal static class ClaimsSection
         foreach (var claim in context.Shown)
         {
             var records = claim.Citations.Where(c => !c.IsVoid).Select(c => $"{context.RefsOf(claim, c)} ({c.Quay?.ToString() ?? "—"})").Distinct().ToList();
-            markdown.AppendLine($"| C{claim.Number} | {EntryText.Cell(OpSummary.Describe(claim.Op, context.Changeset.Declarations))} | {EntryText.Cell(records.Count > 0 ? string.Join(", ", records) : "—")} |");
+            markdown.AppendLine($"| C{claim.Number} | {EntryText.Cell(OpSummary.Describe(claim.Op, context.Changeset.Declarations, context.NameOf))} | {EntryText.Cell(records.Count > 0 ? string.Join(", ", records) : "—")} |");
         }
         if (unchanged.Count > 0) markdown.AppendLine($"| {Ranges(unchanged)} | unchanged since the denied review | |");
         markdown.AppendLine();

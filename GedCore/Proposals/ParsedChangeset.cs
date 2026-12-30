@@ -4,7 +4,7 @@ using GedCore.Drafting;
 namespace GedCore.Proposals;
 
 /// <summary>
-/// A finished changeset read once for the proposal: its claims, its findings table, the new people and sources it
+/// A finished changeset read once for the proposal: its claims, its findings table (none when written by hand), the new people and sources it
 /// declares, and the names it can give the records it writes on.
 /// </summary>
 internal sealed class ParsedChangeset
@@ -52,13 +52,7 @@ internal sealed class ParsedChangeset
             errors.Add($"{changeset.Name} has no items to present.");
             return null;
         }
-        if (!root.TryGetProperty("findings", out var table) || table.ValueKind != JsonValueKind.Array)
-        {
-            errors.Add($"{changeset.Name} carries no findings; only a changeset drafted by draft_changeset can be presented.");
-            return null;
-        }
-
-        var rows = table.EnumerateArray().Where(f => Json.Text(f, "id") is not null).ToList();
+        var rows = Json.Array(root, "findings").Where(f => Json.Text(f, "id") is not null).ToList();
         var findings = rows.GroupBy(f => Json.Text(f, "id")!).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         var claims = ProposalClaim.Of(root);
         int before = errors.Count;

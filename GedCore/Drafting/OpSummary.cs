@@ -6,7 +6,8 @@ namespace GedCore.Drafting;
 internal static class OpSummary
 {
     /// <param name="people">The op's item's "people" declarations, which name the new people its ops create.</param>
-    public static string Describe(JsonElement op, JsonElement people = default)
+    /// <param name="nameOf">The name an xref stands for, added where an op is listed field by field.</param>
+    public static string Describe(JsonElement op, JsonElement people = default, Func<string, string?>? nameOf = null)
     {
         string kind = Text(op, "op") ?? "unknown op";
         return kind switch
@@ -22,9 +23,25 @@ internal static class OpSummary
             "deleteParent" => $"Remove the {Text(op, "role")} of {Text(op, "person")}",
             "deleteVital" => $"Withdraw {Text(op, "fact")} on {Text(op, "record")}{MatchOf(op)}",
             "deleteNote" => $"Delete a note on {(Has(op, "fact") ? $"the {Text(op, "fact")} of " : "")}{Text(op, "record")}: \"{OneLine(Text(op, "note"))}\"",
-            _ => $"{kind} on {Text(op, "record") ?? Text(op, "person") ?? Text(op, "xref") ?? "the document"}",
+            _ => $"{kind}: {Fields(op, nameOf)}",
         };
     }
+
+    // Every field as written, so the reviewer sees exactly what a removal or a record edit names.
+    static string Fields(JsonElement node, Func<string, string?>? nameOf) =>
+        string.Join(", ", node.EnumerateObject()
+            .Where(p => p.Name is not ("op" or "findings"))
+            .Select(p => $"{p.Name} {Shown(p.Value, nameOf)}"));
+
+    static string Shown(JsonElement value, Func<string, string?>? nameOf) => value.ValueKind switch
+    {
+        JsonValueKind.String when value.GetString() is { Length: > 2 } xref && xref[0] == '@' && xref[^1] == '@' =>
+            nameOf?.Invoke(xref) is { } name ? $"{xref} ({name})" : xref,
+        JsonValueKind.String => $"\"{OneLine(value.GetString())}\"",
+        JsonValueKind.Object => $"{{{Fields(value, nameOf)}}}",
+        JsonValueKind.Array => $"[{string.Join("; ", value.EnumerateArray().Select(v => Shown(v, nameOf)))}]",
+        _ => value.GetRawText(),
+    };
 
     /// <summary>The distinct grades of the citations an op carries, lowest first.</summary>
     public static IReadOnlyList<int> Quays(JsonElement op) =>

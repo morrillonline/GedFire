@@ -12,6 +12,7 @@ internal static partial class EntrySection
     public static void Write(SectionContext context, StringBuilder markdown)
     {
         var claims = context.Shown;
+        if (People(context, claims).Count == 0) markdown.AppendLine("No person's entry changes; see Claims.").AppendLine();
         foreach (string person in People(context, claims))
             markdown.AppendLine(Person(context, person, claims)).AppendLine();
         if (context.Commentary.Count == 0) return;
@@ -68,6 +69,9 @@ internal static partial class EntrySection
         parts.AddRange(Links(context, xref, claims));
         parts.AddRange(claims.Where(c => c.Kind == "deleteVital" && c.Record == xref)
             .Select(c => $"**{EntryText.Label(c.Tag)} withdrawn{Selector(c)}**{context.Marks(c)}"));
+        parts.AddRange(claims.Where(c => c.Kind.StartsWith("deleteCitation", StringComparison.Ordinal) && c.Record == xref)
+            .Select(c => $"**citation of {context.Names.Source(Json.Text(c.Op, "source"), context.Changeset)} " +
+                $"{(c.Kind == "deleteCitation" ? "removed from" : "trimmed on")} {c.Tag ?? "the record or a note"}**"));
         parts.AddRange(claims.Where(c => c.Kind == "createOrUpdateCitation" && c.Record == xref)
             .Select(c => $"citation added to {(c.Tag is null ? "a note" : EntryText.Label(c.Tag))}{Selector(c)}{context.Marks(c)}"));
 
