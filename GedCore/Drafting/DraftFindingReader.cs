@@ -14,7 +14,7 @@ public sealed partial class DraftFindingReader
     /// <summary>How the informant knew: the information classes a source or a fact may name.</summary>
     public static readonly IReadOnlyList<string> InformationClasses = ["primary", "secondary", "undetermined"];
     static readonly string[] RelationKinds =
-        [DraftRelation.Spouse, DraftRelation.Child, DraftRelation.Parent, DraftRelation.UnlinkChild, DraftRelation.UnlinkParent];
+        [DraftRelation.Spouse, DraftRelation.Child, DraftRelation.Parent, .. DraftRelation.RemovalKinds];
 
     readonly List<string> _errors = [];
 
@@ -85,7 +85,7 @@ public sealed partial class DraftFindingReader
         int before = _errors.Count;
         if (el.ValueKind == JsonValueKind.Object && el.TryGetProperty("notes", out _))
             _errors.Add($"{path}.notes is no longer part of a finding: give each note as a draft_changeset notes entry that cites the findings supporting it.");
-        if (!IsObject(el, path, "id", "extract", "source", "target", "facts", "notes", "people", "existingPeople", "relations", "argument", "purpose", "search")) return null;
+        if (!IsObject(el, path, "id", "extract", "source", "target", "facts", "notes", "people", "existingPeople", "relations", "corrections", "argument", "purpose", "search")) return null;
 
         string? id = Text(el, "id", path, required: true);
         string? extract = Text(el, "extract", path, required: true);
@@ -96,6 +96,7 @@ public sealed partial class DraftFindingReader
         var people = ReadList(el, "people", path, ReadPerson);
         var existingPeople = ReadStrings(el, "existingPeople", path);
         var relations = ReadList(el, "relations", path, ReadRelation);
+        var corrections = ReadList(el, "corrections", path, ReadCorrection);
         var argument = el.TryGetProperty("argument", out var given) && given.ValueKind != JsonValueKind.Null
             ? FindingArgumentReader.Read(given, $"{path}.argument", _errors)
             : null;
@@ -106,7 +107,7 @@ public sealed partial class DraftFindingReader
         if (_errors.Count > before || id is null || extract is null || source is null || target is null) return null;
         return new DraftFinding(id, source, extract, target, facts)
         {
-            Purpose = purpose, People = people, ExistingPeople = existingPeople, Relations = relations, Argument = argument,
+            Purpose = purpose, People = people, ExistingPeople = existingPeople, Relations = relations, Corrections = corrections, Argument = argument,
             Search = search, SearchJson = search is null ? null : AsGiven(searched),
         };
     }
@@ -274,17 +275,20 @@ public sealed partial class DraftFindingReader
 
     DraftRelation? ReadRelation(JsonElement el, string path)
     {
-        if (!IsObject(el, path, "kind", "person", "spouse", "child", "parent", "role", "family", "from", "husb", "wife", "notDuplicateOf", "excerpt", "quay", "cites", "commentary", "commentaryOnly", "replacesPage")) return null;
+        if (!IsObject(el, path, "kind", "person", "spouse", "child", "parent", "role", "family", "from", "husb", "wife", "notDuplicateOf", "excerpt", "quay", "cites", "commentary", "commentaryOnly", "replacesPage", "survivor", "duplicate", "facts")) return null;
         int before = _errors.Count;
         string? kind = Choice(el, "kind", path, RelationKinds, required: true);
         if (kind is null) return null;
 
-        bool removal = kind is DraftRelation.UnlinkChild or DraftRelation.UnlinkParent;
+        bool removal = DraftRelation.RemovalKinds.Contains(kind);
         bool aboutAParent = kind is DraftRelation.Parent or DraftRelation.UnlinkParent;
-        string? person = Text(el, "person", path, required: kind is not (DraftRelation.Child or DraftRelation.UnlinkChild));
-        string? other = kind == DraftRelation.UnlinkParent ? "" : Text(el, kind == DraftRelation.UnlinkChild ? "child" : kind, path, required: true);
-        string? family = Text(el, "family", path, required: !aboutAParent);
+        var (personField, otherField) = EndFields(kind);
+        string? person = personField is null ? null
+            : Text(el, personField, path, required: kind is not (DraftRelation.Child or DraftRelation.UnlinkChild));
+        string? other = otherField is null ? "" : Text(el, otherField, path, required: true);
+        string? family = Text(el, "family", path, required: !aboutAParent && kind is not (DraftRelation.DeletePerson or DraftRelation.Merge));
         string? role = Choice(el, "role", path, ["father", "mother"], required: aboutAParent);
+        var resolutions = ReadList(el, "facts", path, ReadMergeFact);
         string? husb = Text(el, "husb", path);
         string? wife = Text(el, "wife", path);
         string? from = Text(el, "from", path);
@@ -302,7 +306,7 @@ public sealed partial class DraftFindingReader
         return new DraftRelation(kind, person ?? "", other, family, role, husb, wife, quay)
         {
             NotDuplicateOf = notDuplicateOf, Excerpt = Text(el, "excerpt", path), From = from,
-            Cites = cites, Commentary = commentary, CommentaryOnly = commentaryOnly, ReplacesPage = replacesPage,
+            Cites = cites, Commentary = commentary, CommentaryOnly = commentaryOnly, ReplacesPage = replacesPage, Resolutions = resolutions,
         };
     }
 
@@ -317,7 +321,21 @@ public sealed partial class DraftFindingReader
             _errors.Add($"{path}.commentaryOnly adds only a comment citing no source to a link the tree holds; {string.Join(", ", given)} do not apply.");
     }
 
-    // Each kind names its own partner field and takes only the fields its op reads.
+    // The fields that name a relation's two ends; an unlinked parent is named by role, not by xref.
+    static (string? Person, string? Other) EndFields(string kind) => kind switch
+    {
+        DraftRelation.Spouse or DraftRelation.UnlinkSpouse => ("person", "spouse"),
+        DraftRelation.Child or DraftRelation.UnlinkChild => ("person", "child"),
+        DraftRelation.Parent => ("person", "parent"),
+        DraftRelation.UnlinkParent or DraftRelation.DeletePerson => ("person", null),
+        DraftRelation.Merge => ("survivor", "duplicate"),
+        _ => (null, null),
+    };
+
+    static readonly string[] NamingFields =
+        ["person", "spouse", "child", "parent", "role", "family", "from", "husb", "wife", "notDuplicateOf", "survivor", "duplicate", "facts"];
+
+    // Each kind names its own ends and takes only the fields its op reads.
     // A removal is not cited, so it takes no quay, excerpt, cites or commentary.
     void RejectForeignFields(JsonElement el, string path, string kind)
     {
@@ -327,16 +345,38 @@ public sealed partial class DraftFindingReader
             DraftRelation.Child => ["child", "family", "from", "husb", "wife", "notDuplicateOf"],
             DraftRelation.UnlinkChild => ["child", "family"],
             DraftRelation.UnlinkParent => ["person", "role", "family"],
+            DraftRelation.UnlinkSpouse => ["person", "spouse", "family"],
+            DraftRelation.DeleteFamily => ["family"],
+            DraftRelation.DeletePerson => ["person"],
+            DraftRelation.Merge => ["survivor", "duplicate", "facts"],
             _ => ["person", "parent", "role", "family", "notDuplicateOf"],
         };
-        bool removal = kind is DraftRelation.UnlinkChild or DraftRelation.UnlinkParent;
+        bool removal = DraftRelation.RemovalKinds.Contains(kind);
         string[] named = removal
-            ? ["person", "spouse", "child", "parent", "role", "family", "from", "husb", "wife", "notDuplicateOf", "quay", "excerpt", "cites", "commentary", "commentaryOnly", "replacesPage"]
-            : ["person", "spouse", "child", "parent", "role", "family", "from", "husb", "wife", "notDuplicateOf"];
+            ? [.. NamingFields, "quay", "excerpt", "cites", "commentary", "commentaryOnly", "replacesPage"]
+            : NamingFields;
         string fields = string.Join(", ", removal ? allowed : ["quay", .. allowed]);
         foreach (string name in named)
             if (!allowed.Contains(name) && el.TryGetProperty(name, out _))
                 _errors.Add($"{path}.{name} does not apply to a {kind} relation; its fields are kind, {fields}.");
+    }
+
+    DraftMergeFact? ReadMergeFact(JsonElement el, string path)
+    {
+        if (!IsObject(el, path, "fact", "keep", "value", "date", "place")) return null;
+        int before = _errors.Count;
+        string? fact = Text(el, "fact", path, required: true)?.ToUpperInvariant();
+        string? keep = Choice(el, "keep", path, ["survivor", "duplicate", "value"], required: false);
+        string? date = Date(el, path);
+        var resolution = new DraftMergeFact(fact ?? "", keep, Text(el, "value", path), date, Text(el, "place", path));
+        return _errors.Count > before ? null : resolution;
+    }
+
+    string? Date(JsonElement el, string path)
+    {
+        string? date = Text(el, "date", path);
+        if (date is not null && GedDateSyntax.Check($"{path}.date", date) is { } fault) _errors.Add(fault);
+        return date;
     }
 
     DraftNote? ReadNote(JsonElement el, string path)

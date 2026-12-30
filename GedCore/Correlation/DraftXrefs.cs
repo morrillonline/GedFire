@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using GedCore.Drafting;
 
 namespace GedCore.Correlation;
 
@@ -6,7 +7,7 @@ namespace GedCore.Correlation;
 public static class DraftXrefs
 {
     /// <summary>Every relation field that holds an xref.</summary>
-    public static readonly IReadOnlyList<string> RelationFields = ["person", "spouse", "child", "parent", "family", "from", "husb", "wife"];
+    public static readonly IReadOnlyList<string> RelationFields = ["person", "spouse", "child", "parent", "family", "from", "husb", "wife", "survivor", "duplicate"];
 
     /// <summary>The relation fields that name a person the link places.</summary>
     public static readonly IReadOnlyList<string> PersonFields = ["person", "spouse", "child", "parent", "husb", "wife"];
@@ -36,7 +37,7 @@ public static class DraftXrefs
 
     /// <summary>Whether a fact, relation or existingPeople entry names the xref.</summary>
     public static bool Mentions(JsonObject draft, string xref) =>
-        Objects(draft, "facts").Any(f => Text(f["record"]) == xref)
+        Objects(draft, "facts").Concat(Objects(draft, "corrections")).Any(f => Text(f["record"]) == xref)
         || Objects(draft, "relations").Any(r => Names(r, xref, RelationFields))
         || draft["existingPeople"] is JsonArray existing && existing.Any(x => Text(x) == xref);
 
@@ -44,7 +45,7 @@ public static class DraftXrefs
     public static bool LinkedByRelation(JsonObject draft, string xref) =>
         Objects(draft, "relations").Any(r => !IsRemoval(r) && Names(r, xref, PersonFields));
 
-    public static bool IsRemoval(JsonObject relation) => Text(relation["kind"])?.StartsWith("unlink-", StringComparison.Ordinal) == true;
+    public static bool IsRemoval(JsonObject relation) => DraftRelation.RemovalKinds.Contains(Text(relation["kind"]));
 
     public static bool Names(JsonObject relation, string xref, IEnumerable<string> fields) =>
         fields.Any(field => Text(relation[field]) == xref);
@@ -52,7 +53,7 @@ public static class DraftXrefs
     /// <summary>Renames <paramref name="from"/> to <paramref name="to"/> everywhere the draft names a record.</summary>
     public static void Rewrite(JsonObject draft, string from, string to)
     {
-        foreach (var item in Objects(draft, "facts").Concat(Objects(draft, "relations")))
+        foreach (var item in Objects(draft, "facts").Concat(Objects(draft, "relations")).Concat(Objects(draft, "corrections")))
             RewriteItem(item, from, to);
         foreach (var person in Objects(draft, "people"))
             if (Text(person["xref"]) == from) person["xref"] = to;

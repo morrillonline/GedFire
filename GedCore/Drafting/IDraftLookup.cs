@@ -34,6 +34,9 @@ public interface IRecordHistory
     /// <summary>The person's first NAME payload when the record holds more than one, otherwise null.</summary>
     string? PrimaryNameAmongSeveral(string record) => null;
 
+    /// <summary>The citations held where the correction says, or null when the lookup cannot say.</summary>
+    IReadOnlyList<ExistingCitation>? CitationsOn(DraftCorrection correction) => null;
+
     /// <summary>The text of every note already on a record.</summary>
     IReadOnlyList<string> NotesOn(string record);
 

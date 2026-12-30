@@ -384,7 +384,8 @@ internal static class OpChecks
             if (HasLineBreak(cit.DataText))
                 errors.Add($"{context}: citation {cit.Source} dataText contains a line break — " +
                            "flatten it to a single line (join phrases with '. ')");
-            if (cit.ReplacesPage is not null && (cit.Page is null || cit.Page == cit.ReplacesPage))
+            // Naming the same page as replaced comments on the held citation, and is refused when none holds it.
+            if (cit.ReplacesPage is not null && ((cit.Page ?? "") == cit.ReplacesPage ? cit.Commentary is null : cit.Page is null))
                 errors.Add($"{context}: citation {cit.Source} replacesPage names the page to correct, so it needs a different \"page\"");
             LinkValid(context, cit, errors);
             if (cit.Remove.Contains("commentary") && cit.Commentary is not null)

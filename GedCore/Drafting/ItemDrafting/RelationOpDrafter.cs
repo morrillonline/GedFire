@@ -39,7 +39,7 @@ internal sealed class RelationOpDrafter(IReadOnlyDictionary<string, DraftPerson>
     {
         var removals = new Dictionary<string, (JsonObject Op, List<string> Findings)>();
         foreach (var finding in group)
-            foreach (var relation in finding.Relations.Where(r => r.IsRemoval || r.From is not null))
+            foreach (var relation in finding.Relations.Where(r => r.IsRemoval && !RecordOpDrafter.Drafts(r) || r.From is not null))
             {
                 if (RemovalOp(relation) is not { } op)
                 {
@@ -167,6 +167,8 @@ internal sealed class RelationOpDrafter(IReadOnlyDictionary<string, DraftPerson>
 
     JsonObject? RemovalOp(DraftRelation relation)
     {
+        if (relation.Kind == DraftRelation.UnlinkSpouse)
+            return new JsonObject { ["op"] = "deleteSpouse", ["person"] = relation.Person, ["spouse"] = relation.Other, ["family"] = relation.Family };
         if (relation.Kind != DraftRelation.UnlinkParent)
             return new JsonObject { ["op"] = "deleteChild", ["family"] = relation.Kind == DraftRelation.UnlinkChild ? relation.Family : relation.From, ["child"] = relation.Other };
 
@@ -183,7 +185,10 @@ internal sealed class RelationOpDrafter(IReadOnlyDictionary<string, DraftPerson>
         return family is null ? null : tree.Partner(family, relation.Role == "father" ? "HUSB" : "WIFE")?.Xref;
     }
 
-    static string DescribeRemoval(DraftRelation relation) => relation.Kind == DraftRelation.UnlinkParent
-        ? $"removing the {relation.Role} of {relation.Person}"
-        : $"removing {relation.Other} from {relation.Family}";
+    static string DescribeRemoval(DraftRelation relation) => relation.Kind switch
+    {
+        DraftRelation.UnlinkParent => $"removing the {relation.Role} of {relation.Person}",
+        DraftRelation.UnlinkSpouse => $"unlinking {relation.Person} and {relation.Other} in {relation.Family}",
+        _ => $"removing {relation.Other} from {relation.Family}",
+    };
 }

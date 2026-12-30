@@ -108,12 +108,52 @@ public sealed record DraftTarget(string Xref, string? Card, string? Name);
 /// <summary>A person the changeset creates, named by a placeholder xref such as "@NewI1@".</summary>
 public sealed record DraftPerson(string Xref, string Name, string? Sex);
 
+/// <summary>How one conflicting fact of a merge is settled; <see cref="Keep"/> is "survivor", "duplicate" or "value".</summary>
+public sealed record DraftMergeFact(string Fact, string? Keep, string? Value, string? Date, string? Place);
+
+/// <summary>
+/// A change the finding justifies to what the tree already holds, citing nothing: a held citation removed or given
+/// commentary, or a source record corrected. <see cref="Reason"/> says why.
+/// </summary>
+public sealed record DraftCorrection(string Kind, string Reason, string Source)
+{
+    public const string RemoveCitation = "remove-citation";
+    public const string CommentCitation = "comment-citation";
+    public const string CorrectSource = "correct-source";
+
+    public string Record { get; init; } = "";
+
+    /// <summary>With <see cref="Date"/> and <see cref="Place"/>, the fact that holds the citation.</summary>
+    public string? Fact { get; init; }
+
+    public string? Date { get; init; }
+    public string? Place { get; init; }
+
+    /// <summary>The start of the text of the note that holds the citation.</summary>
+    public string? Note { get; init; }
+
+    /// <summary>The citation is the record's own.</summary>
+    public bool RecordLevel { get; init; }
+
+    public string? Page { get; init; }
+    public int? Quay { get; init; }
+    public string? Commentary { get; init; }
+
+    // A source's corrected fields; "" clears the field.
+    public string? Author { get; init; }
+    public string? Title { get; init; }
+    public string? Publication { get; init; }
+    public string? Abbr { get; init; }
+    public string? SourceNote { get; init; }
+}
+
 /// <summary>
 /// A link the finding establishes, in the dialect's own terms: <see cref="Spouse"/> (Person and Other as partners),
 /// <see cref="Child"/> (Other is a child of Family, seeded by Husb and Wife; with From the child leaves that family),
 /// <see cref="Parent"/> (Other is Person's parent in Role), or a link the finding removes:
-/// <see cref="UnlinkChild"/> (Other leaves Family) and <see cref="UnlinkParent"/> (Person loses the parent in Role).
-/// A removal carries no citation. A <see cref="CommentaryOnly"/> relation adds only a comment citing no source to a link
+/// <see cref="UnlinkChild"/> (Other leaves Family), <see cref="UnlinkParent"/> (Person loses the parent in Role),
+/// <see cref="UnlinkSpouse"/> (Person and Other stop being partners in Family), <see cref="DeleteFamily"/>,
+/// <see cref="DeletePerson"/> or <see cref="Merge"/> (Other is folded into Person). A removal carries no citation. A <see cref="CommentaryOnly"/> relation adds only a comment citing no source to a link
 /// the tree already holds.
 /// </summary>
 public sealed record DraftRelation(
@@ -124,6 +164,15 @@ public sealed record DraftRelation(
     public const string Parent = "parent";
     public const string UnlinkChild = "unlink-child";
     public const string UnlinkParent = "unlink-parent";
+    public const string UnlinkSpouse = "unlink-spouse";
+    public const string DeleteFamily = "delete-family";
+    public const string DeletePerson = "delete-person";
+    public const string Merge = "merge";
+
+    public static readonly IReadOnlyList<string> RemovalKinds = [UnlinkChild, UnlinkParent, UnlinkSpouse, DeleteFamily, DeletePerson, Merge];
+
+    /// <summary>For a <see cref="Merge"/>, how conflicting facts are settled.</summary>
+    public IReadOnlyList<DraftMergeFact> Resolutions { get; init; } = [];
 
     public IReadOnlyList<string> NotDuplicateOf { get; init; } = [];
 
@@ -145,7 +194,7 @@ public sealed record DraftRelation(
     /// <summary>The held page of this finding's source on the family that the finding's locator corrects.</summary>
     public string? ReplacesPage { get; init; }
 
-    public bool IsRemoval => Kind is UnlinkChild or UnlinkParent;
+    public bool IsRemoval => RemovalKinds.Contains(Kind);
 
     /// <summary>Whether this finding's own source is cited on the link.</summary>
     public bool CitesFinding => !IsRemoval && !CommentaryOnly;
@@ -185,6 +234,7 @@ public sealed record DraftFinding(
     public IReadOnlyList<DraftPerson> People { get; init; } = [];
     public IReadOnlyList<string> ExistingPeople { get; init; } = [];
     public IReadOnlyList<DraftRelation> Relations { get; init; } = [];
+    public IReadOnlyList<DraftCorrection> Corrections { get; init; } = [];
 
     /// <summary>The ids of the other findings this one's facts and relations cite.</summary>
     public IEnumerable<string> CitedIds =>
@@ -192,7 +242,7 @@ public sealed record DraftFinding(
             .Select(c => c.Finding).OfType<string>().Where(id => id != Id).Distinct(StringComparer.Ordinal);
 
     /// <summary>Whether the finding asserts anything of its own; one that does not exists only to be cited.</summary>
-    public bool HasClaims => Facts.Count > 0 || Relations.Count > 0;
+    public bool HasClaims => Facts.Count > 0 || Relations.Count > 0 || Corrections.Count > 0;
 
     /// <summary>Why the records concern this person and not a same-named rival, exactly as correlation wrote it; carried into the changeset unchanged.</summary>
     public JsonObject? Argument { get; init; }

@@ -177,6 +177,7 @@ public sealed class FindingEditor(IPersonNames people, IRecordHistory history)
         {
             if (again && entry.Drop.Count > 0) return;
             var relations = DraftXrefs.Objects(draft, "relations").ToList();
+            var removed = new List<JsonObject>();
             foreach (var edit in entry.RelationEdits)
             {
                 if (edit.Index >= relations.Count)
@@ -184,9 +185,16 @@ public sealed class FindingEditor(IPersonNames people, IRecordHistory history)
                     Fault($"relationEdits[\"{edit.Index}\"]: draft.relations has no relation {edit.Index}.");
                     continue;
                 }
-                SetFields(relations[edit.Index], edit.Changes);
+                if (edit.RemovesRelation)
+                {
+                    removed.Add(relations[edit.Index]);
+                    continue;
+                }
+                SetFields(relations[edit.Index], edit.Changes!);
                 EditCites(relations[edit.Index], edit.Cites, $"relationEdits[\"{edit.Index}\"]");
             }
+            var list = DraftXrefs.Relations(draft);
+            foreach (var relation in removed) list.Remove(relation);
         }
 
         void EditCites(JsonObject item, IReadOnlyList<CiteEdit> edits, string at)

@@ -83,6 +83,21 @@ public class FindingEditorTests
     }
 
     [Fact]
+    public void ARelationEditOfNull_RemovesTheRelation()
+    {
+        var file = Finding("""
+            "relations": [ { "kind": "spouse", "person": "@I1@", "spouse": "@I2@", "family": "@F1@", "quay": 3 },
+                           { "kind": "child", "child": "@I2@", "family": "@F2@", "quay": 2 } ]
+            """);
+
+        Assert.Empty(Apply(file, Entry("""
+            , "relationEdits": { "0": null }
+            """)));
+
+        Assert.Equal(["child"], file["draft"]!["relations"]!.AsArray().Select(r => r!["kind"]!.GetValue<string>()));
+    }
+
+    [Fact]
     public void ARelationEdit_RegradesTheLink()
     {
         var file = Finding("""

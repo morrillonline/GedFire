@@ -172,9 +172,10 @@ public sealed class CorrelationEditReader
     List<RelationEdit> ReadRelationEdits(JsonElement el, string path)
     {
         var edits = new List<RelationEdit>();
-        if (Map(el, "relationEdits", path, "an index into draft.relations to its changes") is not { } map) return edits;
+        if (Map(el, "relationEdits", path, "an index into draft.relations to its changes, or to null to remove the relation") is not { } map) return edits;
         foreach (var (index, at, value) in Indexed(map, $"{path}.relationEdits", "draft.relations"))
-            if (ReadChanges(value, at, EditFields.Relation, RelationEditKeys) is { } changes)
+            if (value.ValueKind == JsonValueKind.Null) edits.Add(new RelationEdit(index, null));
+            else if (ReadChanges(value, at, EditFields.Relation, RelationEditKeys) is { } changes)
                 edits.Add(new RelationEdit(index, changes.Fields) { Cites = changes.Cites });
         return edits;
     }

@@ -112,9 +112,10 @@ public static class CorrelationSchemas
             },
             "relationEdits": {
               "type": "object",
-              "description": "Changes to draft.relations, keyed by each relation's index as read: its quay, its commentary (null removes it), and cites, the commentary of its cites by their index.",
+              "description": "Changes to draft.relations, keyed by each relation's index as read; null removes the relation. Otherwise its quay, its commentary (null removes it), and cites, the commentary of its cites by their index.",
               "propertyNames": { "pattern": "^(0|[1-9][0-9]*)$" },
               "additionalProperties": {
+                "anyOf": [{ "type": "null" }, {
                 "type": "object",
                 "minProperties": 1,
                 "additionalProperties": false,
@@ -123,6 +124,7 @@ public static class CorrelationSchemas
                   "commentary": { "type": ["string", "null"], "minLength": 1, "pattern": "^[^\\r\\n]*$" },
                   "cites": { "$comment": "cite edits" }
                 }
+                }]
               }
             },
             "facts": { "type": "array", "description": "Facts added to the draft, in the finding's own shape; one the draft holds is not added twice." },
@@ -191,7 +193,7 @@ public static class CorrelationSchemas
         properties["search"] = search;
         entry["allOf"]![0]!["else"]!["properties"]!["argument"] = JsonNode.Parse(FindingSchemas.ArgumentJson);
         properties["factEdits"]!["additionalProperties"]!["anyOf"]![1]!["properties"]!["cites"] = JsonNode.Parse(CiteEditsJson);
-        properties["relationEdits"]!["additionalProperties"]!["properties"]!["cites"] = JsonNode.Parse(CiteEditsJson);
+        properties["relationEdits"]!["additionalProperties"]!["anyOf"]![1]!["properties"]!["cites"] = JsonNode.Parse(CiteEditsJson);
         var edits = properties["argumentEdits"]!["properties"]!;
         foreach (var (list, added) in new[] { ("anchors", "addAnchors"), ("exclusions", "addExclusions") })
         {

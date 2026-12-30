@@ -6,7 +6,7 @@ namespace GedCore.Drafting;
 public sealed partial class DraftFindingReader
 {
     static readonly string[] DeadEndFields = ["id", "purpose", "target", "source", "extract", "search"];
-    static readonly string[] ClaimFields = ["facts", "relations", "people", "existingPeople", "notes"];
+    static readonly string[] ClaimFields = ["facts", "relations", "corrections", "people", "existingPeople", "notes"];
 
     /// <summary>Whether <paramref name="draft"/> declares purpose dead-end, however the rest of it reads.</summary>
     public static bool IsDeadEnd(JsonElement draft) =>
