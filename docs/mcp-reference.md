@@ -149,15 +149,19 @@ disagreeing event hints do not lift the cap.
 `get_record` returns a person, family, or source. Citations include the source
 xref, page, quoted `dataText`, `quay`, and the author's `commentary`; a
 citation of `kind` `commentary` cites no source. `includeSources` adds the cited
-source text. Source lookups include `citedBy`.
+source text. A source lookup includes `citedBy`: every structure in the file
+that cites it, with its record, field and GEDCOM `tag`.
 
-Individual events such as baptism and burial appear in `otherEvents`.
-A burial without a death also supplies `approximateDeath`; `death` stays
-null. Families carry their own `citations`.
+A person's and a family's `otherEvents` hold every fact and attribute with no
+field of its own (baptism, burial, occupation, `NCHI`, divorce, ...), with its
+`value` and `details` when it has them. A burial without a death also supplies
+`approximateDeath`; `death` stays null. A person's later names are in
+`otherNames`, and the citations on the person record itself in `citations`.
+Families carry their own `citations` and `notes`.
 
 A person has one name, one birth, one death and one parent family. When the
-file holds several, GedFire reads the first, which GEDCOM calls the preferred
-one, and leaves the rest unread. `sex` is `M`, `F` or `X` as recorded; `X`
+file holds several, the first, which GEDCOM calls the preferred one, is the one
+used; later names, births and deaths are listed but not acted on. `sex` is `M`, `F` or `X` as recorded; `X`
 means not only male or only female. A recorded `U` (cannot be determined) is
 reported as null. Matching against a record that says male or female treats
 both `X` and `U` as no evidence.

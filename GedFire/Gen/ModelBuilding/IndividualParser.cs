@@ -16,7 +16,7 @@ internal sealed class IndividualParser(
     ];
 
     // GEDCOM 7 individual attributes. TITL also prefixes the name; NMR 0 is read as never married.
-    static readonly HashSet<string> AttributeTags =
+    internal static readonly HashSet<string> AttributeTags =
     [
         "CAST", "DSCR", "EDUC", "IDNO", "NATI", "NCHI", "NMR", "OCCU", "PROP", "RELI", "SSN", "TITL", "FACT",
     ];
@@ -28,8 +28,15 @@ internal sealed class IndividualParser(
         List<string>? spouseXrefs = null;
         bool named = false;
 
+        GedEvent Fact(GedRecord child)
+        {
+            var fact = events.Parse(child, child.Tag);
+            indi.Facts.Add(fact);
+            return fact;
+        }
+
         // A person has one name, one birth, one death and one parent family here. GEDCOM
-        // prefers the first of several, so any later one is left unread.
+        // prefers the first of several, so a later one is only listed.
         foreach (var child in rec.Children)
         {
             switch (child.Tag)
@@ -38,40 +45,46 @@ internal sealed class IndividualParser(
                     named = true;
                     ReadName(indi, child);
                     break;
+                case "NAME":
+                    indi.OtherNames.Add(ReadAlternateName(child));
+                    break;
+                case "SOUR":
+                    indi.Sources.Add(sourceRefs.Parse(child));
+                    break;
                 case "SEX":
                     ReadSex(indi, child);
                     break;
                 case "TITL":
                     indi.Title = child.Value;
-                    indi.Attributes.Add(events.Parse(child, "TITL"));
+                    indi.Attributes.Add(Fact(child));
                     break;
                 case "RESN":
                     indi.Restriction = child.Value.Trim().ToUpperInvariant();
                     break;
                 case "BIRT" when indi.Birth is null:
-                    indi.Birth = events.Parse(child, "BIRT");
+                    indi.Birth = Fact(child);
                     break;
                 case "DEAT" when indi.Death is null:
-                    indi.Death = events.Parse(child, "DEAT");
+                    indi.Death = Fact(child);
                     break;
                 case "WILL":
-                    indi.Will = events.Parse(child, "WILL");
+                    indi.Will = Fact(child);
                     break;
                 case "PROB":
-                    indi.Probate = events.Parse(child, "PROB");
+                    indi.Probate = Fact(child);
                     break;
                 case "NMR" when indi.NeverMarried is null && child.Value.Trim() == "0":
-                    indi.NeverMarried = events.Parse(child, "NMR");
+                    indi.NeverMarried = Fact(child);
                     break;
                 case "CENS":
                 case "RESI":
-                    indi.Census.Add(events.Parse(child, child.Tag));
+                    indi.Census.Add(Fact(child));
                     break;
                 case var tag when OtherEventTags.Contains(tag):
-                    indi.OtherEvents.Add(events.Parse(child, tag));
+                    indi.OtherEvents.Add(Fact(child));
                     break;
                 case var tag when AttributeTags.Contains(tag):
-                    indi.Attributes.Add(events.Parse(child, tag));
+                    indi.Attributes.Add(Fact(child));
                     break;
                 case "FAMS":
                     if (child.Value.Length > 0)
@@ -87,6 +100,12 @@ internal sealed class IndividualParser(
                 case "SNOTE":
                     notes.Parse(indi.NarrativeNotes, child);
                     break;
+                case "BIRT" or "DEAT" or "NMR":
+                    Fact(child);
+                    break;
+                default:
+                    if (ExtensionFacts.IsFact(child)) Fact(child);
+                    break;
             }
         }
 
@@ -95,6 +114,19 @@ internal sealed class IndividualParser(
         if (spouseXrefs != null) pending.SpouseFamilyXrefs[indi] = spouseXrefs;
 
         return indi;
+    }
+
+    GedAlternateName ReadAlternateName(GedRecord nameRec)
+    {
+        var name = new GedAlternateName(nameRec.FullValue(), nameRec.FirstChild("TYPE")?.Value);
+        foreach (var sub in nameRec.Children)
+        {
+            if (sub.Tag == "SOUR")
+                name.Sources.Add(sourceRefs.Parse(sub));
+            else if (sub.Tag is "NOTE" or "SNOTE")
+                notes.Parse(name.Notes, sub);
+        }
+        return name;
     }
 
     // The NAME's narrative children are read in document order so a migrated inline note (a 2 NOTE)

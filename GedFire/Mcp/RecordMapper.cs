@@ -1,6 +1,7 @@
 using GedCore;
 using GedCore.Apply;
 using GedFire.Gen;
+using GedFire.Gen.ModelBuilding;
 using GedFire.Match;
 
 namespace GedFire.Mcp;
@@ -55,46 +56,53 @@ public sealed class RecordMapper
     static IEnumerable<CitationDetail> CitationsOn(object record) => record switch
     {
         PersonRecord p => p.NameCitations
+            .Concat((p.OtherNames ?? []).SelectMany(n => n.Citations.Concat(n.Notes.SelectMany(note => note.Citations))))
             .Concat(EventCitations(p.Birth)).Concat(EventCitations(p.Death))
             .Concat(EventCitations(p.Will)).Concat(EventCitations(p.Probate))
             .Concat(p.Census.SelectMany(EventCitations))
             .Concat(p.OtherEvents.SelectMany(e => e.Citations))
             .Concat(p.Notes.SelectMany(n => n.Citations))
+            .Concat(p.Citations ?? [])
             .Concat(p.FamiliesAsSpouse.SelectMany(f => EventCitations(f.Marriage))),
-        FamilyRecord f => EventCitations(f.Marriage).Concat(f.Citations),
+        FamilyRecord f => EventCitations(f.Marriage)
+            .Concat(f.OtherEvents.SelectMany(e => e.Citations))
+            .Concat(f.Notes.SelectMany(n => n.Citations))
+            .Concat(f.Citations),
         _ => [],
     };
 
     static IEnumerable<CitationDetail> EventCitations(EventDetail? ev) => ev?.Citations ?? [];
 
-    static List<CitedByEntry> CitedBy(GedModel model, string sourceXref)
-    {
-        var entries = new List<CitedByEntry>();
-        void Add(string xref, string recordType, string field, IEnumerable<GedSourceRef> refs)
-        {
-            if (refs.Any(r => r.GlobalSource?.Xref == sourceXref) &&
-                !entries.Any(e => e.Xref == xref && e.Field == field))
-                entries.Add(new CitedByEntry(xref, recordType, field));
-        }
+    static List<CitedByEntry> CitedBy(GedModel model, string sourceXref) =>
+        [.. model.CitingStructures[sourceXref].Select(c =>
+            new CitedByEntry(c.Xref, RecordTypeOf(c.RecordTag), FieldOf(c), c.Tag))];
 
-        foreach (var indi in model.Individuals.Values)
-        {
-            Add(indi.Xref, "person", "name", indi.NameSources);
-            Add(indi.Xref, "person", "birth", indi.Birth?.Sources ?? []);
-            Add(indi.Xref, "person", "death", indi.Death?.Sources ?? []);
-            Add(indi.Xref, "person", "will", indi.Will?.Sources ?? []);
-            Add(indi.Xref, "person", "probate", indi.Probate?.Sources ?? []);
-            Add(indi.Xref, "person", "census", indi.Census.SelectMany(c => c.Sources));
-            Add(indi.Xref, "person", "otherEvent", indi.OtherEvents.SelectMany(e => e.Sources));
-            Add(indi.Xref, "person", "note", indi.NarrativeNotes.SelectMany(n => n.Sources));
-        }
-        foreach (var fam in model.Families.Values)
-            {
-                Add(fam.Xref, "family", "marriage", fam.Marriage?.Sources ?? []);
-                Add(fam.Xref, "family", "familyCitation", fam.Sources);
-            }
-        return entries;
-    }
+    static string RecordTypeOf(string recordTag) => recordTag switch
+    {
+        "INDI" => "person",
+        "FAM" => "family",
+        "OBJE" => "media",
+        "NOTE" or "SNOTE" => "note",
+        _ => "other",
+    };
+
+    static string FieldOf(GedCitingStructure site) => (site.RecordTag, site.Tag) switch
+    {
+        (_, "NOTE" or "SNOTE") => "note",
+        ("INDI", "NAME") => "name",
+        ("INDI", "BIRT") => "birth",
+        ("INDI", "DEAT") => "death",
+        ("INDI", "WILL") => "will",
+        ("INDI", "PROB") => "probate",
+        ("INDI", "CENS" or "RESI") => "census",
+        ("INDI", "SOUR") => "personCitation",
+        ("INDI", var tag) when IndividualParser.AttributeTags.Contains(tag) => "attribute",
+        ("INDI", _) => "otherEvent",
+        ("FAM", "MARR") => "marriage",
+        ("FAM", "SOUR") => "familyCitation",
+        ("FAM", _) => "familyEvent",
+        _ => "other",
+    };
 
     // -------------------------------------------------------------------
     // Person mapping
@@ -111,7 +119,7 @@ public sealed class RecordMapper
         MapEvent(indi.Will),
         MapEvent(indi.Probate),
         [.. indi.Census.Select(ev => MapEvent(ev)!)],
-        [.. indi.OtherEvents.Select(MapOtherEvent)],
+        [.. indi.Facts.Where(f => !HasOwnField(indi, f)).Select(MapOtherEvent)],
         MapCitations(indi.NameSources),
         [.. indi.NarrativeNotes.Select(MapNote)],
         indi.Restriction,
@@ -120,7 +128,15 @@ public sealed class RecordMapper
         [.. indi.FamSpouse.Select(f => MapSpouseFamily(f, indi))])
     {
         ApproximateDeath = indi.Death is null && indi.Burial is { } burial ? MapEvent(burial) : null,
+        OtherNames = indi.OtherNames.Count == 0 ? null : [.. indi.OtherNames.Select(MapName)],
+        Citations = indi.Sources.Count == 0 ? null : MapCitations(indi.Sources),
     };
+
+    static bool HasOwnField(GedIndividual indi, GedEvent fact) =>
+        fact == indi.Birth || fact == indi.Death || fact == indi.Will || fact == indi.Probate || indi.Census.Contains(fact);
+
+    static NameDetail MapName(GedAlternateName name) => new(
+        name.Value.Replace("/", "").Trim(), name.Type, MapCitations(name.Sources), [.. name.Notes.Select(MapNote)]);
 
     static ParentFamilyReference? MapFamilyAsChild(GedFamily? famChild)
     {
@@ -153,7 +169,9 @@ public sealed class RecordMapper
         MapEvent(fam.Marriage),
         MapCitations(fam.Sources),
         [.. fam.Children.Select(MapChild)],
-        MapMediaList(fam.Media));
+        MapMediaList(fam.Media),
+        [.. fam.Facts.Where(f => f != fam.Marriage).Select(MapOtherEvent)],
+        [.. fam.NarrativeNotes.Select(MapNote)]);
 
     static SpouseReference? MapSpouseReference(GedIndividual? indi) =>
         indi is null ? null : new SpouseReference(indi.Xref, PersonDisplay.FullName(indi));
@@ -192,7 +210,11 @@ public sealed class RecordMapper
             GedDate.Qualifier(ev.Date),
             OrNull(ev.Place),
             MapCitations(ev.Sources),
-            MapMediaList(ev.Media));
+            MapMediaList(ev.Media))
+        {
+            Value = OrNull(ev.Value),
+            Details = MapDetails(ev),
+        };
     }
 
     OtherEventDetail MapOtherEvent(GedEvent ev) => new(
@@ -202,7 +224,14 @@ public sealed class RecordMapper
         GedDate.Qualifier(ev.Date),
         OrNull(ev.Place),
         MapCitations(ev.Sources),
-        MapMediaList(ev.Media));
+        MapMediaList(ev.Media))
+    {
+        Value = OrNull(ev.Value),
+        Details = MapDetails(ev),
+    };
+
+    static List<FactSubstructure>? MapDetails(GedEvent ev) =>
+        ev.Details.Count == 0 ? null : [.. ev.Details.Select(d => new FactSubstructure(d.Tag, d.Value))];
 
     static NoteDetail MapNote(GedNarrativeNote note) =>
         new(note.Text, note.Mime, MapCitations(note.Sources));

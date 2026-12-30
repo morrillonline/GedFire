@@ -184,11 +184,11 @@ public class RecordMapperCitationTests
         var probate = Assert.IsType<SourceRecord>(Mapper.Map(Model, "@S2@"));
 
         Assert.Equal(
-            [new CitedByEntry("@I1@", "person", "birth"), new CitedByEntry("@I1@", "person", "death")],
+            [new CitedByEntry("@I1@", "person", "birth", "BIRT"), new CitedByEntry("@I1@", "person", "death", "DEAT")],
             parish.CitedBy);
         Assert.Equal(
-            [new CitedByEntry("@I1@", "person", "otherEvent"), new CitedByEntry("@I1@", "person", "note"),
-             new CitedByEntry("@F1@", "family", "marriage")],
+            [new CitedByEntry("@I1@", "person", "otherEvent", "BURI"), new CitedByEntry("@I1@", "person", "note", "NOTE"),
+             new CitedByEntry("@F1@", "family", "marriage", "MARR")],
             probate.CitedBy);
     }
 
@@ -256,6 +256,6 @@ public class RecordMapperCitationTests
         Assert.Contains(family.Sources!, s => s.Xref == "@S4@");
 
         var source = Assert.IsType<SourceRecord>(Mapper.Map(Model, "@S4@"));
-        Assert.Equal([new CitedByEntry("@F1@", "family", "familyCitation")], source.CitedBy);
+        Assert.Equal([new CitedByEntry("@F1@", "family", "familyCitation", "SOUR")], source.CitedBy);
     }
 }

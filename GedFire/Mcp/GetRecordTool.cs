@@ -88,9 +88,47 @@ public sealed class GetRecordTool
                 "qualifier": { "type": ["string", "null"] },
                 "place": { "type": ["string", "null"] },
                 "citations": { "type": "array", "items": { "$ref": "#/$defs/CitationDetail" } },
-                "media": { "type": "array", "items": { "$ref": "#/$defs/MediaDetail" } }
+                "media": { "type": "array", "items": { "$ref": "#/$defs/MediaDetail" } },
+                "value": { "type": "string", "description": "The fact's text, such as an occupation; omitted when none." },
+                "details": { "type": "array", "items": { "$ref": "#/$defs/FactSubstructure" } }
               },
               "required": ["date", "year", "qualifier", "place", "citations", "media"]
+            },
+            "OtherEventDetail": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": { "type": "string" },
+                "date": { "type": ["string", "null"] },
+                "year": { "type": ["integer", "null"] },
+                "qualifier": { "type": ["string", "null"] },
+                "place": { "type": ["string", "null"] },
+                "citations": { "type": "array", "items": { "$ref": "#/$defs/CitationDetail" } },
+                "media": { "type": "array", "items": { "$ref": "#/$defs/MediaDetail" } },
+                "value": { "type": "string" },
+                "details": { "type": "array", "items": { "$ref": "#/$defs/FactSubstructure" } }
+              },
+              "required": ["tag", "date", "year", "qualifier", "place", "citations", "media"]
+            },
+            "FactSubstructure": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tag": { "type": "string", "description": "TYPE, AGE, CAUS, AGNC, RELI, ADDR, NOTE, or HUSB/WIFE for a partner's age." },
+                "value": { "type": "string" }
+              },
+              "required": ["tag", "value"]
+            },
+            "NameDetail": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": { "type": "string" },
+                "type": { "type": ["string", "null"], "description": "The name's TYPE, such as AKA or MARRIED." },
+                "citations": { "type": "array", "items": { "$ref": "#/$defs/CitationDetail" } },
+                "notes": { "type": "array", "items": { "$ref": "#/$defs/NoteDetail" } }
+              },
+              "required": ["name", "type", "citations", "notes"]
             },
             "NoteDetail": {
               "type": "object",
@@ -208,22 +246,11 @@ public sealed class GetRecordTool
                 "census": { "type": "array", "items": { "$ref": "#/$defs/EventDetail" } },
                 "otherEvents": {
                   "type": "array",
-                  "description": "Other individual events by tag, including any family event misplaced here.",
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                      "tag": { "type": "string" },
-                      "date": { "type": ["string", "null"] },
-                      "year": { "type": ["integer", "null"] },
-                      "qualifier": { "type": ["string", "null"] },
-                      "place": { "type": ["string", "null"] },
-                      "citations": { "type": "array", "items": { "$ref": "#/$defs/CitationDetail" } },
-                      "media": { "type": "array", "items": { "$ref": "#/$defs/MediaDetail" } }
-                    },
-                    "required": ["tag", "date", "year", "qualifier", "place", "citations", "media"]
-                  }
+                  "description": "Every other fact and attribute in file order (BURI, OCCU, a second BIRT, ...).",
+                  "items": { "$ref": "#/$defs/OtherEventDetail" }
                 },
+                "otherNames": { "type": "array", "items": { "$ref": "#/$defs/NameDetail" }, "description": "Names after the preferred one; omitted when none." },
+                "citations": { "type": "array", "items": { "$ref": "#/$defs/CitationDetail" }, "description": "Citations on the person record itself; omitted when none." },
                 "nameCitations": { "type": "array", "items": { "$ref": "#/$defs/CitationDetail" } },
                 "notes": { "type": "array", "items": { "$ref": "#/$defs/NoteDetail" } },
                 "restriction": { "type": ["string", "null"] },
@@ -255,9 +282,11 @@ public sealed class GetRecordTool
                 "children": { "type": "array", "items": { "$ref": "#/$defs/ChildIdentity" } },
                 "media": { "type": "array", "items": { "$ref": "#/$defs/MediaDetail" } },
                 "sources": { "type": "array", "items": { "$ref": "#/$defs/SourceRecord" }, "description": "Only with includeSources." },
+                "otherEvents": { "type": "array", "items": { "$ref": "#/$defs/OtherEventDetail" }, "description": "Every fact but the marriage, in file order (DIV, NCHI, ...)." },
+                "notes": { "type": "array", "items": { "$ref": "#/$defs/NoteDetail" } },
                 "registerWrittenTo": { "type": "string", "description": "Only with register: the full path of the Register document written." }
               },
-              "required": ["recordType", "xref", "husband", "wife", "marriage", "citations", "children", "media"]
+              "required": ["recordType", "xref", "husband", "wife", "marriage", "citations", "children", "media", "otherEvents", "notes"]
             },
             "SourceRecord": {
               "type": "object",
@@ -277,10 +306,11 @@ public sealed class GetRecordTool
                     "additionalProperties": false,
                     "properties": {
                       "xref": { "type": "string", "pattern": "^@[^@]+@$" },
-                      "recordType": { "enum": ["person", "family"] },
-                      "field": { "enum": ["name", "birth", "death", "will", "probate", "census", "otherEvent", "note", "marriage", "familyCitation"] }
+                      "recordType": { "enum": ["person", "family", "media", "note", "other"] },
+                      "field": { "enum": ["name", "birth", "death", "will", "probate", "census", "attribute", "otherEvent", "personCitation", "note", "marriage", "familyCitation", "familyEvent", "other"] },
+                      "tag": { "type": "string", "description": "The GEDCOM tag of the structure, such as OCCU." }
                     },
-                    "required": ["xref", "recordType", "field"]
+                    "required": ["xref", "recordType", "field", "tag"]
                   }
                 }
               },

@@ -25,15 +25,25 @@ public sealed record MediaDetail(string Xref, string? Title, CropDetail? Crop, I
 /// </summary>
 public sealed record CitationDetail(string Kind, string? Source, string? Page, string? DataText, int? Quay, string? Commentary = null, string? Url = null, string? UrlTitle = null);
 
+/// <summary>One substructure of a fact, such as its TYPE, AGE, CAUS or NOTE.</summary>
+public sealed record FactSubstructure(string Tag, string Value);
+
 public sealed record EventDetail(
     string? Date,
     int? Year,
     string? Qualifier,
     string? Place,
     IReadOnlyList<CitationDetail> Citations,
-    IReadOnlyList<MediaDetail> Media);
+    IReadOnlyList<MediaDetail> Media)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Value { get; init; }
 
-/// <summary>An individual event other than birth, death, will, probate and census, named by its GEDCOM tag (BURI, BAPM, ...).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<FactSubstructure>? Details { get; init; }
+}
+
+/// <summary>A fact or attribute with no field of its own, named by its GEDCOM tag (BURI, OCCU, NCHI, ...).</summary>
 public sealed record OtherEventDetail(
     string Tag,
     string? Date,
@@ -41,7 +51,16 @@ public sealed record OtherEventDetail(
     string? Qualifier,
     string? Place,
     IReadOnlyList<CitationDetail> Citations,
-    IReadOnlyList<MediaDetail> Media);
+    IReadOnlyList<MediaDetail> Media)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Value { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<FactSubstructure>? Details { get; init; }
+}
+
+public sealed record NameDetail(string Name, string? Type, IReadOnlyList<CitationDetail> Citations, IReadOnlyList<NoteDetail> Notes);
 
 public sealed record NoteDetail(string Text, string? Mime, IReadOnlyList<CitationDetail> Citations);
 
@@ -83,6 +102,14 @@ public sealed record PersonRecord(
     /// <summary>Present only for a person with a burial and no death: the burial, which approximates the death.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public EventDetail? ApproximateDeath { get; init; }
+
+    /// <summary>The names after the preferred one; omitted when there are none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<NameDetail>? OtherNames { get; init; }
+
+    /// <summary>The citations on the person record itself; omitted when there are none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CitationDetail>? Citations { get; init; }
 }
 
 public sealed record FamilyRecord(
@@ -93,15 +120,17 @@ public sealed record FamilyRecord(
     EventDetail? Marriage,
     IReadOnlyList<CitationDetail> Citations,
     IReadOnlyList<ChildIdentity> Children,
-    IReadOnlyList<MediaDetail> Media)
+    IReadOnlyList<MediaDetail> Media,
+    IReadOnlyList<OtherEventDetail> OtherEvents,
+    IReadOnlyList<NoteDetail> Notes)
 {
     /// <summary>Present only when get_record was asked to includeSources.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<SourceRecord>? Sources { get; init; }
 }
 
-/// <summary>One structure that cites a source: the record's xref and record type, and which field carries the citation.</summary>
-public sealed record CitedByEntry(string Xref, string RecordType, string Field);
+/// <summary>One structure that cites a source: its record, the record view's field for it, and its GEDCOM tag.</summary>
+public sealed record CitedByEntry(string Xref, string RecordType, string Field, string Tag);
 
 public sealed record SourceRecord(
     string RecordType,

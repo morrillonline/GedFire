@@ -18,6 +18,13 @@ internal sealed class FamilyParser(
         string? husbXref = null, wifeXref = null;
         List<string>? childXrefs = null;
 
+        GedEvent Fact(GedRecord child)
+        {
+            var fact = events.Parse(child, child.Tag);
+            fam.Facts.Add(fact);
+            return fact;
+        }
+
         foreach (var child in rec.Children)
         {
             switch (child.Tag)
@@ -33,13 +40,13 @@ internal sealed class FamilyParser(
                         (childXrefs ??= []).Add(child.Value);
                     break;
                 case "MARR" when fam.Marriage is null:
-                    fam.Marriage = events.Parse(child, "MARR");
+                    fam.Marriage = Fact(child);
                     break;
                 case "DIV" when fam.Divorce is null:
-                    fam.Divorce = events.Parse(child, "DIV");
+                    fam.Divorce = Fact(child);
                     break;
                 case var tag when FamilyFactTags.Contains(tag):
-                    fam.OtherEvents.Add(events.Parse(child, tag));
+                    fam.OtherEvents.Add(Fact(child));
                     break;
                 case "SOUR":
                     fam.Sources.Add(sourceRefs.Parse(child));
@@ -50,6 +57,9 @@ internal sealed class FamilyParser(
                     break;
                 case "OBJE":
                     mediaLinks.AddFamilyLink(child, fam);
+                    break;
+                default:
+                    if (ExtensionFacts.IsFact(child)) Fact(child);
                     break;
             }
         }
