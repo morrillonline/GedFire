@@ -154,11 +154,15 @@ public static class ChangesetSchemas
         if (field.Values.Count == 1) schema["const"] = field.Values[0];
         else if (field.Values.Count > 1) schema["enum"] = new JsonArray([.. field.Values.Select(v => (JsonNode)v)]);
         if (field.Pattern is not null) schema["pattern"] = field.Pattern;
+        if (NeedsText(field)) schema["minLength"] = 1;
         if (field.Minimum is not null) schema["minimum"] = field.Minimum;
         if (field.Maximum is not null) schema["maximum"] = field.Maximum;
         if (field.MinItems is not null) schema["minItems"] = field.MinItems;
         return schema;
     }
+
+    static bool NeedsText(DialectField field) =>
+        field is { Type: DialectType.String, MayBeBlank: false, GedcomDate: false, Pattern: null, Values.Count: 0 };
 
     static JsonObject Reference(string shape) => new() { ["$ref"] = $"#/$defs/{shape}" };
 

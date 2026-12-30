@@ -19,10 +19,10 @@ internal sealed class ItemDrafter
     readonly CitationOpDrafter _citationOps = new();
 
     public ItemDrafter(
-        SourcePlan sources, IRecordHistory history, CitableFindings citable, IReadOnlyDictionary<string, DraftPerson> newPeople)
+        SourcePlan sources, IDraftLookup history, CitableFindings citable, IReadOnlyDictionary<string, DraftPerson> newPeople)
     {
         _assertions = new AssertionExpander(sources, history, citable);
-        _relations = new RelationOpDrafter(newPeople);
+        _relations = new RelationOpDrafter(newPeople, history);
         _vitals = new VitalOpDrafter(history);
         _withdrawals = new WithdrawalOpDrafter(history);
     }

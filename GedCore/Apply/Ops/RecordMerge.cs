@@ -32,6 +32,8 @@ internal static class RecordMerge
     public static void ResolutionSourcesValid(
         ResolutionContext ctx, string context, IReadOnlyList<MergeFactResolution> facts, List<string> errors)
     {
+        foreach (var resolution in facts.Where(r => r.Keep is not ("survivor" or "duplicate")))
+            OpChecks.RejectNonFactTag($"{context}: resolution", resolution.Fact, errors);
         foreach (var resolution in facts)
             foreach (var citation in resolution.Citations)
             {

@@ -31,6 +31,9 @@ public interface IRecordHistory
 
     IReadOnlyList<ExistingFact> FactsOn(string record, string tag);
 
+    /// <summary>The person's first NAME payload when the record holds more than one, otherwise null.</summary>
+    string? PrimaryNameAmongSeveral(string record) => null;
+
     /// <summary>The text of every note already on a record.</summary>
     IReadOnlyList<string> NotesOn(string record);
 

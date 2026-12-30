@@ -90,6 +90,7 @@ internal sealed class IndividualParser(
             }
         }
 
+        if (rec.ChildrenByTag("NAME").Take(2).ToList() is [var primary, _]) indi.PrimaryNameAmongSeveral = primary.FullValue();
         if (parentXref != null) pending.ParentFamilyXrefs[indi] = parentXref;
         if (spouseXrefs != null) pending.SpouseFamilyXrefs[indi] = spouseXrefs;
 

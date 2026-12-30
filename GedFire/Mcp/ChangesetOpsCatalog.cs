@@ -92,7 +92,7 @@ public static class ChangesetOpsCatalog
               "citations": [ { "source": "@S1@", "page": "cert. 1870-0114", "quay": 2 } ] }
             """),
         new("deleteVital", "delete", "Vital",
-            "Remove a fact subtree. Absent → no-op.",
+            "Remove a person's or family's fact or attribute subtree. Absent → no-op.",
             """{ "op": "deleteVital", "record": "@I2@", "fact": "CENS", "match": { "date": "1850" } }"""),
         new("createOrUpdateSpouse", "createOrUpdate", "Spouse",
             "Ensure a family links two people as partners, with an optional marriage fact. The spouse is an existing " +
@@ -143,9 +143,9 @@ public static class ChangesetOpsCatalog
             "the fact cites no such page of the source; a finding asks for it with a citeOnly fact's \"replacesPage\", or a " +
             "draft_changeset note cite's, the corrected page being its source.locator, and repeating the correction is a no-op). Name exactly one of " +
             "\"fact\", \"note\" and \"recordLevel\": \"note\" (its exact text) addresses the " +
-            "citations under one of the record's notes instead of a fact, and \"recordLevel\": true addresses a " +
-            "family record's own citations (the relationship provenance written by createOrUpdateSpouse/Child/Parent); " +
-            "that form works on family records only. A citation may carry \"commentary\": a sentence or two of the author's " +
+            "citations under one of the record's notes instead of a fact, and \"recordLevel\": true addresses the " +
+            "person or family record's own citations (on a family, the relationship provenance written by " +
+            "createOrUpdateSpouse/Child/Parent). A citation may carry \"commentary\": a sentence or two of the author's " +
             "own comment, written as the citation's NOTE and printed after the source in the footnote; a new commentary " +
             "replaces the old. Source \"@VOID@\" with only \"commentary\" is the author's comment citing no source: it never " +
             "counts as evidence, so it never satisfies a required citation, and stating the same text again is a no-op.",
@@ -156,7 +156,7 @@ public static class ChangesetOpsCatalog
             """),
         new("deleteCitation", "delete", "Citation",
             "Remove one source's citation from a fact, from a note (named by its exact text via \"note\"), or — with " +
-            "\"recordLevel\": true, on a family record — from the family's own citations; name exactly one of the three. " +
+            "\"recordLevel\": true — from the person or family record's own citations; name exactly one of the three. " +
             "When the structure cites the source on several pages, \"page\" says which; when it cites one page at several " +
             "grades, \"quay\" too. \"text\", the citation's DATA.TEXT exactly as held, selects the one citation of the source " +
             "that holds it, sought across every fact the selector matches; a text two selected citations hold is refused. " +

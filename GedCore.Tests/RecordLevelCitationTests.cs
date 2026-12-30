@@ -2,8 +2,8 @@ namespace GedCore.Tests;
 
 /// <summary>
 /// createOrUpdateCitation / deleteCitation with "recordLevel": they address a
-/// family record's own citations, the provenance the spouse, child and parent
-/// ops attach on the FAM.
+/// person's or family's own citations, such as the provenance the spouse, child
+/// and parent ops attach on the FAM.
 /// </summary>
 public class RecordLevelCitationTests : ApplyTestBase
 {
@@ -86,18 +86,37 @@ public class RecordLevelCitationTests : ApplyTestBase
     }
 
     [Fact]
-    public void Create_RecordLevelOnAPerson_IsRefused()
+    public void APersonsOwnCitation_IsCreatedAndDeleted()
+    {
+        WriteBaseFile();
+
+        RunExpectSuccess("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "createOrUpdateCitation", "record": "@I00001@", "recordLevel": true,
+                "citations": [{ "source": "@S00001@", "page": "p. 1" }] } ] } ] }
+            """);
+        Assert.Equal("p. 1", ReadDoc().ByXref["@I00001@"].ChildrenByTag("SOUR").Single().FirstChild("PAGE")!.Value);
+
+        RunExpectSuccess("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "deleteCitation", "record": "@I00001@", "recordLevel": true, "source": "@S00001@" } ] } ] }
+            """);
+        Assert.Empty(ReadDoc().ByXref["@I00001@"].ChildrenByTag("SOUR"));
+    }
+
+    [Fact]
+    public void Create_RecordLevelOnASource_IsRefused()
     {
         WriteBaseFile();
 
         var result = Run("""
             { "items": [ { "item": 1, "ops": [
-              { "op": "createOrUpdateCitation", "record": "@I00001@", "recordLevel": true,
+              { "op": "createOrUpdateCitation", "record": "@S00001@", "recordLevel": true,
                 "citations": [{ "source": "@S00001@", "page": "p. 1" }] } ] } ] }
             """);
 
         Assert.False(result.Success);
-        Assert.Contains(result.Errors, e => e.Contains("(record level)") && e.Contains("is not a family"));
+        Assert.Contains(result.Errors, e => e.Contains("(record level)") && e.Contains("is neither"));
     }
 
     [Fact]

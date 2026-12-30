@@ -5,8 +5,8 @@ namespace GedCore.Apply;
 /// <summary>
 /// Which structure's citations a citation op addresses: one fact on the
 /// record, one note on the record (named by its exact text), or — when the
-/// op says "recordLevel" — a family record's own citations (the relationship
-/// provenance the spouse, child and parent ops write on the FAM).
+/// op says "recordLevel" — a person's or family's own citations (on a FAM, the
+/// relationship provenance the spouse, child and parent ops write).
 /// </summary>
 internal sealed record CitationAddress(string Record, string? Fact, FactMatch? Match, string? Note, bool RecordLevel)
 {
@@ -25,22 +25,14 @@ internal sealed record CitationAddress(string Record, string? Fact, FactMatch? M
     {
         int selectors = (Fact is null ? 0 : 1) + (Note is null ? 0 : 1) + (RecordLevel ? 1 : 0);
         if (selectors == 0)
-            errors.Add($"{context}: name the \"fact\" or \"note\" to cite, or set \"recordLevel\": true to address a family record's own citations");
+            errors.Add($"{context}: name the \"fact\" or \"note\" to cite, or set \"recordLevel\": true to address the record's own citations");
         else if (selectors > 1)
             errors.Add($"{context}: name only one of \"fact\", \"note\" and \"recordLevel\"");
         if (Match is not null && Fact is null)
             errors.Add($"{context}: \"match\" selects a fact; omit it, or name the fact");
-        if (RecordLevel && Fact is null && Note is null && !IsFamily(ctx))
-            errors.Add($"{context}: \"recordLevel\" addresses a family record's own citations; " +
-                       $"{Record} is not a family — name the fact or note to cite");
-    }
-
-    private bool IsFamily(ResolutionContext ctx)
-    {
-        var existing = ctx.Existing(Record);
-        if (existing is not null) return existing.Tag == "FAM";
-        return !Placeholder.IsPlaceholder(Record)
-               || (ctx.Placeholders.TryGetKind(Record, out var kind) && kind == PlaceholderKind.Family);
+        if (RecordLevel && Fact is null && Note is null && !ctx.HoldsFacts(Record))
+            errors.Add($"{context}: \"recordLevel\" addresses a person's or family's own citations; " +
+                       $"{Record} is neither");
     }
 
     /// <summary>The structure carrying the citations, or null when the named fact or note is absent.</summary>
@@ -71,7 +63,7 @@ internal sealed record CitationAddress(string Record, string? Fact, FactMatch? M
 /// <summary>
 /// CreateOrUpdate for the Citation noun: attach source citation(s) to a fact
 /// or note that already exists (a citation cannot create what it cites), or —
-/// with neither named — to a family record itself. Key: (record, structure,
+/// with neither named — to a person or family record itself. Key: (record, structure,
 /// source xref). Source absent on the structure → add; present with identical
 /// fields → no-op; present with differing fields → update in place.
 /// </summary>
@@ -213,7 +205,7 @@ public sealed class DeleteCitationOp : ChangeOp
             errors.Add($"{Context}: ambiguous — multiple {Fact} facts match; refine \"match\"");
             return;
         }
-        if (Fact is null && Note is null && target.Tag != "FAM") return;   // shape error already reported
+        if (Fact is null && Note is null && !ctx.HoldsFacts(Record)) return;   // shape error already reported
         if (Address.Resolve(target) is { } structure && Selected(Resolve.CitationsOnStructure(structure, Source)).Count > 1)
             errors.Add(AmbiguousCitation(Resolve.CitationsOnStructure(structure, Source)));
     }

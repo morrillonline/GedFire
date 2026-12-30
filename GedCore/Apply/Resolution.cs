@@ -45,6 +45,13 @@ internal sealed class ResolutionContext(GedDocument doc)
             ? existing.Tag == "INDI"
             : Placeholders.TryGetKind(xref, out var kind) && kind == PlaceholderKind.Person;
 
+    /// <summary>Whether the xref is, or an earlier op makes it, a person or family: the records that hold facts and own citations.</summary>
+    public bool HoldsFacts(string xref) =>
+        Existing(xref) is { } existing
+            ? existing.Tag is "INDI" or "FAM"
+            : !Placeholder.IsPlaceholder(xref)
+              || Placeholders.TryGetKind(xref, out var kind) && kind is PlaceholderKind.Person or PlaceholderKind.Family;
+
     public IEnumerable<GedRecord> RecordsOfType(string tag) =>
         doc.Records.Where(r => r.Tag == tag);
 }
