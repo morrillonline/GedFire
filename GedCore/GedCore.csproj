@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Resources\nicknames.json" />
+    <EmbeddedResource Include="Resources\gedcom7\*.tsv" />
   </ItemGroup>
 
 </Project>

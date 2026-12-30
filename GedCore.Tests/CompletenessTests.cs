@@ -3,40 +3,46 @@ using GedCore.Ged70;
 namespace GedCore.Tests;
 
 /// <summary>
-/// Every structure the file can hold, and the op that creates, updates and deletes it. A structure with no op for a
-/// verb is listed in <see cref="KnownGaps"/>, which only shrinks.
+/// Every structure the file can hold, and the op that creates, updates and deletes it.
 /// </summary>
 public class CompletenessTests : ApplyTestBase
 {
     // @I1@ holds one of everything; @I2@, @F2@ and @S2@ are bare, for the ops that create.
     private static readonly string[] Lines =
     [
-        "0 HEAD", "1 GEDC", "2 VERS 7.0",
+        "0 HEAD", "1 GEDC", "2 VERS 7.0", "1 DEST Here", "1 SCHMA", "2 TAG _NICK https://example.org/nick",
         "0 @I1@ INDI",
-        "1 NAME Mercy /Ash/", "2 NOTE Name note.", "3 MIME text/html",
+        "1 NAME Mercy /Ash/", "2 GIVN Mercy", "2 NOTE Name note.", "3 MIME text/html",
         "1 SEX F",
         "1 BIRT", "2 DATE 2 MAR 1795", "2 PLAC Salem",
         "2 SOUR @S1@", "3 PAGE p. 1", "3 DATA", "4 TEXT held text", "3 QUAY 1", "3 NOTE held comment",
         "1 OCCU weaver", "2 TYPE craft", "2 SOUR @S1@", "2 NOTE Trade note.", "3 MIME text/plain",
         "1 NOTE Old note.", "2 SOUR @S1@", "3 PAGE n. 1", "3 OBJE @M1@",
         "1 SNOTE @N1@",
-        "1 OBJE @M2@",
-        "1 FAMS @F1@", "1 FAMS @F2@",
+        "1 OBJE @M2@", "2 TITL Link title",
+        "1 FAMS @F1@", "1 FAMS @F2@", "1 ASSO @I3@", "2 ROLE FRIEND", "1 ALIA @I2@", "1 RESN PRIVACY", "1 _NICK Mercy",
         "0 @I2@ INDI", "1 NAME Aaron /Ash/", "1 SEX M",
         "0 @I3@ INDI", "1 NAME Seth /Cole/", "1 SEX M", "1 FAMS @F1@",
-        "0 @I4@ INDI", "1 NAME Ruth /Cole/", "1 FAMC @F1@",
-        "0 @F1@ FAM", "1 HUSB @I3@", "1 WIFE @I1@", "1 CHIL @I4@", "1 MARR", "2 DATE 1815", "1 SOUR @S1@", "2 PAGE f. 1", "2 PAGE f. 1", "1 NOTE Family note.",
+        "0 @I4@ INDI", "1 NAME Ruth /Cole/", "1 FAMC @F1@", "2 PEDI BIRTH",
+        "0 @F1@ FAM", "1 HUSB @I3@", "2 PHRASE Held partner phrase", "1 WIFE @I1@", "1 CHIL @I4@", "2 PHRASE Held child phrase", "1 MARR", "2 DATE 1815", "1 SOUR @S1@", "2 PAGE f. 1", "2 PAGE f. 1", "1 NOTE Family note.",
         "0 @F2@ FAM", "1 WIFE @I1@",
         "0 @S1@ SOUR", "1 AUTH A. Author", "1 TITL Held title", "1 PUBL Held publ", "1 ABBR Held abbr", "1 NOTE Held source note",
         "0 @S2@ SOUR", "1 TITL Uncited source",
         "0 @N1@ SNOTE Shared note.",
         "0 @M1@ OBJE", "1 FILE https://example.org/a", "2 FORM text/html", "2 TITL Old title",
         "0 @M2@ OBJE", "1 FILE scans/a.jpg", "2 FORM image/jpeg", "1 TITL Held media title",
+        "0 @R1@ REPO", "1 NAME Old archive",
+        "0 @R2@ REPO", "1 NAME Spare archive",
+        "0 @B1@ SUBM", "1 NAME A. Maker",
+        "0 @B2@ SUBM", "1 NAME B. Maker",
         "0 TRLR",
     ];
 
     /// <summary>One verb on one structure: the changeset op, and the path its effect shows at.</summary>
-    private sealed record Step(string Path, string Op);
+    private sealed record Step(string Path, string Op)
+    {
+        public string People { get; init; } = "";
+    }
 
     private sealed record Row(string Structure, Step? Create, Step? Update, Step? Delete);
 
@@ -54,6 +60,13 @@ public class CompletenessTests : ApplyTestBase
     private static string Note(string record, string fields) => $$"""{ "op": "createOrUpdateNote", "record": "{{record}}", {{fields}} }""";
 
     private static string Media(string fields) => $$"""{ "op": "createOrUpdateMedia", {{fields}} }""";
+
+    private static string Path(params string[] tags) => string.Join(", ", tags.Select(t => $$"""{ "tag": "{{t}}" }"""));
+
+    private static string Structure(string record, string path, string value) =>
+        $$"""{ "op": "createOrUpdateStructure", "record": "{{record}}", "path": [ {{path}} ], "value": "{{value}}" }""";
+
+    private static string Delete(string record, string path) => $$"""{ "op": "deleteStructure", "record": "{{record}}", "path": [ {{path}} ] }""";
 
     private const string BirthCitation = "\"fact\": \"BIRT\"";
     private const string NoteCitation = "\"note\": \"Old note.\"";
@@ -136,10 +149,13 @@ public class CompletenessTests : ApplyTestBase
             At("@I1@/OCCU/NOTE/MIME", Note("@I1@", "\"text\": \"Trade note.\", \"mime\": \"text/html\", \"fact\": \"OCCU\"")),
             At("@I1@/NAME/NOTE/MIME", Note("@I1@", "\"text\": \"Name note.\", \"mime\": \"text/plain\", \"fact\": \"NAME\""))),
         new("shared note",
-            null,
+            At("@N00002@", """{ "op": "createOrUpdateStructure", "record": "@NewN@", "recordType": "SNOTE", "value": "Another shared note." }"""),
             At("@N1@", Note("@I1@", "\"text\": \"Shared, corrected.\", \"note\": \"Shared note.\"")),
             At("@I1@/SNOTE", """{ "op": "deleteNote", "record": "@I1@", "note": "Shared note." }""")),
-        new("shared note citation", null, null, null),
+        new("shared note citation",
+            At("@N1@/SOUR", Structure("@N1@", Path("SOUR"), "@S1@")),
+            At("@I1@/NOTE/SOUR", Structure("@I1@", Path("NOTE", "SOUR"), "@S2@")),
+            At("@I1@/NOTE/SOUR", Delete("@I1@", Path("NOTE", "SOUR")))),
 
         new("source",
             At("@S00003@", Source("@NewS@", "\"title\": \"A new source\"")),
@@ -152,7 +168,7 @@ public class CompletenessTests : ApplyTestBase
         new("source title",
             At("@S00003@/TITL", Source("@NewS@", "\"title\": \"A new source\"")),
             At("@S1@/TITL", Source("@S1@", "\"title\": \"Better title\", \"allCitations\": true")),
-            null),
+            At("@S1@/TITL", Delete("@S1@", Path("TITL")))),
         new("source publication",
             At("@S2@/PUBL", Source("@S2@", "\"publ\": \"Boston, 1890\"")),
             At("@S1@/PUBL", Source("@S1@", "\"publ\": \"Boston, 1891\", \"allCitations\": true")),
@@ -172,53 +188,58 @@ public class CompletenessTests : ApplyTestBase
             At("@M2@", """{ "op": "deleteMedia", "xref": "@M2@" }""")),
         new("media link",
             At("@I2@/OBJE", Media($"\"xref\": \"@M2@\", {HeldMediaFile}, \"attachTo\": [ {{ \"person\": \"@I2@\" }} ]")),
-            null,
+            At("@I1@/OBJE/TITL", Structure("@I1@", Path("OBJE", "TITL"), "Cover")),
             At("@I1@/OBJE", """{ "op": "deleteMediaLink", "xref": "@M2@", "person": "@I1@" }""")),
 
         new("partner link",
             At("@F2@/HUSB", """{ "op": "createOrUpdateSpouse", "person": "@I1@", "spouse": "@I2@", "family": "@F2@" }"""),
-            null,
+            At("@F1@/HUSB/PHRASE", Structure("@F1@", Path("HUSB", "PHRASE"), "the miller")),
             At("@F1@/HUSB", """{ "op": "deleteSpouse", "person": "@I1@", "spouse": "@I3@" }""")),
         new("child link",
             At("@F2@/CHIL", """{ "op": "createOrUpdateChild", "family": "@F2@", "child": "@I2@" }"""),
-            null,
+            At("@F1@/CHIL/PHRASE", Structure("@F1@", Path("CHIL", "PHRASE"), "a ward")),
             At("@F1@/CHIL", """{ "op": "deleteChild", "family": "@F1@", "child": "@I4@" }""")),
         new("family",
             At("@F00003@", """{ "op": "createOrUpdateChild", "family": "@NewF@", "child": "@I2@", "husb": "@I3@" }"""),
             At("@I1@/FAMS", """{ "op": "orderFamilies", "person": "@I1@", "families": [ "@F2@", "@F1@" ] }"""),
             At("@F1@", """{ "op": "deleteFamily", "family": "@F1@" }""")),
-        new("person", null, null, At("@I4@", """{ "op": "deletePerson", "person": "@I4@" }""")),
+        new("person",
+            At("@I00005@", """{ "op": "createOrUpdateChild", "family": "@F1@", "child": "@NewI@" }""") with { People = """{ "xref": "@NewI@", "name": "Lydia /Cole/" }""" },
+            At("@I1@/NAME/GIVN", Structure("@I1@", Path("NAME", "GIVN"), "Mary")),
+            At("@I4@", """{ "op": "deletePerson", "person": "@I4@" }""")),
 
-        new("repository", null, null, null),
-        new("submitter", null, null, null),
-        new("header", null, null, null),
-        new("association", null, null, null),
-        new("alias", null, null, null),
-        new("family link details (pedigree, status)", null, null, null),
-        new("identifiers and restrictions (UID, EXID, REFN, RESN)", null, null, null),
-        new("extension structures", null, null, null),
-    ];
-
-    // "person create" is by design an op on a relative; the rest are still to be written.
-    private static readonly string[] KnownGaps =
-    [
-        "shared note: create",
-        "shared note citation: create", "shared note citation: update", "shared note citation: delete",
-        "source title: delete",
-        "media link: update",
-        "partner link: update", "child link: update",
-        "person: create", "person: update",
-        "repository: create", "repository: update", "repository: delete",
-        "submitter: create", "submitter: update", "submitter: delete",
-        "header: create", "header: update", "header: delete",
-        "association: create", "association: update", "association: delete",
-        "alias: create", "alias: update", "alias: delete",
-        "family link details (pedigree, status): create", "family link details (pedigree, status): update",
-        "family link details (pedigree, status): delete",
-        "identifiers and restrictions (UID, EXID, REFN, RESN): create",
-        "identifiers and restrictions (UID, EXID, REFN, RESN): update",
-        "identifiers and restrictions (UID, EXID, REFN, RESN): delete",
-        "extension structures: create", "extension structures: update", "extension structures: delete",
+        new("repository",
+            At("@R00003@", """{ "op": "createOrUpdateStructure", "record": "@NewR@", "recordType": "REPO", "substructures": [ { "tag": "NAME", "value": "State archive" } ] }"""),
+            At("@R1@/NAME", Structure("@R1@", Path("NAME"), "Town archive")),
+            At("@R2@", """{ "op": "deleteStructure", "record": "@R2@" }""")),
+        new("submitter",
+            At("@U00001@", """{ "op": "createOrUpdateStructure", "record": "@NewU@", "recordType": "SUBM", "substructures": [ { "tag": "NAME", "value": "A. Reader" } ] }"""),
+            At("@B1@/NAME", Structure("@B1@", Path("NAME"), "B. Writer")),
+            At("@B2@", """{ "op": "deleteStructure", "record": "@B2@" }""")),
+        new("header",
+            At("@HEAD/COPR", Structure("HEAD", Path("COPR"), "Public domain")),
+            At("@HEAD/DEST", Structure("HEAD", Path("DEST"), "Elsewhere")),
+            At("@HEAD/DEST", Delete("HEAD", Path("DEST")))),
+        new("association",
+            At("@I2@/ASSO", """{ "op": "createOrUpdateStructure", "record": "@I2@", "path": [ { "tag": "ASSO" } ], "value": "@I3@", "substructures": [ { "tag": "ROLE", "value": "WITN" } ] }"""),
+            At("@I1@/ASSO/ROLE", Structure("@I1@", Path("ASSO", "ROLE"), "NGHBR")),
+            At("@I1@/ASSO", Delete("@I1@", Path("ASSO")))),
+        new("alias",
+            At("@I2@/ALIA", Structure("@I2@", Path("ALIA"), "@I3@")),
+            At("@I1@/ALIA", Structure("@I1@", Path("ALIA"), "@I3@")),
+            At("@I1@/ALIA", Delete("@I1@", Path("ALIA")))),
+        new("family link details (pedigree, status)",
+            At("@I4@/FAMC/STAT", Structure("@I4@", Path("FAMC", "STAT"), "PROVEN")),
+            At("@I4@/FAMC/PEDI", Structure("@I4@", Path("FAMC", "PEDI"), "ADOPTED")),
+            At("@I4@/FAMC/PEDI", Delete("@I4@", Path("FAMC", "PEDI")))),
+        new("identifiers and restrictions (UID, EXID, REFN, RESN)",
+            At("@I2@/REFN", Structure("@I2@", Path("REFN"), "A-12")),
+            At("@I1@/RESN", Structure("@I1@", Path("RESN"), "LOCKED")),
+            At("@I1@/RESN", Delete("@I1@", Path("RESN")))),
+        new("extension structures",
+            At("@I2@/_NICK", Structure("@I2@", Path("_NICK"), "Sonny")),
+            At("@I1@/_NICK", Structure("@I1@", Path("_NICK"), "Merry")),
+            At("@I1@/_NICK", Delete("@I1@", Path("_NICK")))),
     ];
 
     public static TheoryData<string, string> Covered()
@@ -244,7 +265,7 @@ public class CompletenessTests : ApplyTestBase
         WriteFile(Lines);
         string? before = Held(step.Path);
 
-        var result = RunExpectSuccess($$"""{ "items": [ { "item": 1, "ops": [ {{step.Op}} ] } ] }""");
+        var result = RunExpectSuccess($$"""{ "items": [ { "item": 1, "people": [ {{step.People}} ], "ops": [ {{step.Op}} ] } ] }""");
 
         string? after = Held(step.Path);
         if (verb == "create") Assert.True(before is null && after is not null, $"{step.Path}: '{before}' then '{after}' {string.Join("; ", result.Log)} {string.Join(" ", result.MintedXrefs)}");
@@ -253,18 +274,15 @@ public class CompletenessTests : ApplyTestBase
     }
 
     [Fact]
-    public void EveryStructureWithoutAnOp_IsAKnownGap()
-    {
-        var gaps = Rows.SelectMany(Verbs).Where(v => v.Step is null).Select(v => $"{v.Structure}: {v.Verb}");
-
-        Assert.Equal(KnownGaps, gaps);
-    }
+    public void EveryStructure_HasAnOpForEveryVerb() =>
+        Assert.Empty(Rows.SelectMany(Verbs).Where(v => v.Step is null).Select(v => $"{v.Structure}: {v.Verb}"));
 
     // The text of the first structure at the path, or for a record or pointer list, its whole subtree.
     private string? Held(string path)
     {
         var steps = path.Split('/');
-        var node = ReadDoc().ByXref.GetValueOrDefault(steps[0]);
+        var doc = ReadDoc();
+        var node = steps[0] == "@HEAD" ? doc.Records[0] : doc.ByXref.GetValueOrDefault(steps[0]);
         foreach (string tag in steps.Skip(1)) node = node?.FirstChild(tag);
         if (node is null) return null;
         var siblings = node.Parent?.ChildrenByTag(node.Tag) ?? [node];

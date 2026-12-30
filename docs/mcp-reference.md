@@ -1003,7 +1003,7 @@ that hold these shapes are built from the same definitions.
   the major version and with it the `$id`.
 - Release notes name every schema version change.
 
-Current versions: `finding` 5.7 (`unlink-spouse`, `delete-family`, `delete-person` and `merge` relations, and `corrections`; `finding-file` 5.9 and `correlation` 1.6 follow, the latter removing a relation with null in `relationEdits`; 5.6: a source takes `itemUrl` and `itemTitle`; `finding-file` 5.8, `correlation` 1.5 and `draft-report` 4.17 follow), `changeset` 4.17 (the `orderFamilies` op; `remove` on `createOrUpdateVital` and on a citation; `fact`, `match` and `allRecords` on `createOrUpdateNote`; a citation op takes `fact` with `note`; `note` on `createOrUpdateSource`; an empty `replacesPage` names the citation with no page; 4.16: a blank string is refused wherever it would be written to the file, the generic fact ops take only fact tags on people and families, and `recordLevel` addresses a person's own citations as well as a family's; 4.15: a citation takes `url` and `urlTitle`; `createOrUpdateSource` drops `accessed`, and `allCitations` allows `title`), `finding` 5.4 (an event fact may take `value` `"Y"` alone, with no date or place, for a record that says only that the event happened, request G85; 5.3: any finding may carry `search`, the search that found its record, with `hits` at least 1, request G87; 5.2: `purpose` takes `dead-end`, a search that found nothing, with its `search`, request G81; 5.1: an optional `purpose`, whose one value `biography` declares that a biography note entry cites
+Current versions: `finding` 5.7 (`unlink-spouse`, `delete-family`, `delete-person` and `merge` relations, and `corrections`; `finding-file` 5.9 and `correlation` 1.6 follow, the latter removing a relation with null in `relationEdits`; 5.6: a source takes `itemUrl` and `itemTitle`; `finding-file` 5.8, `correlation` 1.5 and `draft-report` 4.17 follow), `changeset` 4.18 (the `createOrUpdateStructure` and `deleteStructure` ops; 4.17: the `orderFamilies` op; `remove` on `createOrUpdateVital` and on a citation; `fact`, `match` and `allRecords` on `createOrUpdateNote`; a citation op takes `fact` with `note`; `note` on `createOrUpdateSource`; an empty `replacesPage` names the citation with no page; 4.16: a blank string is refused wherever it would be written to the file, the generic fact ops take only fact tags on people and families, and `recordLevel` addresses a person's own citations as well as a family's; 4.15: a citation takes `url` and `urlTitle`; `createOrUpdateSource` drops `accessed`, and `allCitations` allows `title`), `finding` 5.4 (an event fact may take `value` `"Y"` alone, with no date or place, for a record that says only that the event happened, request G85; 5.3: any finding may carry `search`, the search that found its record, with `hits` at least 1, request G87; 5.2: `purpose` takes `dead-end`, a search that found nothing, with its `search`, request G81; 5.1: an optional `purpose`, whose one value `biography` declares that a biography note entry cites
 the finding, request G61; 5.0, breaking: a finding holds no `notes`; a biography is given as `draft_changeset` note entries
 that cite the findings, request G55; 4.6: an exclusion's `contradiction.field` may also be `recordPerson`, `recordDeathYear`, `aliveAfter`, `minAge` or `estimatedBirth`, request G51; 4.5: an argument's anchor may be a classed object, an
 exclusion takes `contradiction`, and an argument must give an anchor, a survey, and for
@@ -1346,6 +1346,23 @@ The warning requests source review, is not an error, and does not block applicat
 - `createOrUpdateSource` takes `note`, the source's whole `NOTE`; `""` removes it.
 - `orderFamilies` sets the order of a person's marriages: `{ "op": "orderFamilies", "person": "@I1@",
   "families": ["@F2@", "@F1@"] }`. It names every family the person is a partner in.
+
+### Every other structure
+
+`createOrUpdateStructure` and `deleteStructure` reach what the ops above do not: repositories, the submitter, the
+header, shared notes and their citations, associations, aliases, pedigree and status, identifiers, restrictions and
+extensions. A `path` of tags leads from the record to the structure; a `value` on a step picks one of several.
+
+```json
+{ "op": "createOrUpdateStructure", "record": "@NewR@", "recordType": "REPO",
+  "substructures": [ { "tag": "NAME", "value": "County archive" } ] }
+{ "op": "createOrUpdateStructure", "record": "@S1@", "path": [ { "tag": "REPO" } ], "value": "@NewR@" }
+{ "op": "deleteStructure", "record": "@I1@", "path": [ { "tag": "ASSO", "value": "@I2@" } ] }
+```
+
+Writes are checked against the GEDCOM 7 structure tables: where a tag may stand, how many, and what it takes. Family
+links, media files and `CHAN` are refused, as is deleting a required structure or a record still pointed to.
+Extension tags are not checked.
 
 ### Removals and corrections from findings
 
