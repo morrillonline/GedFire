@@ -31,6 +31,9 @@ public sealed record Citation(string Source, string? Page, string? DataText, int
     /// <summary>The ids of the findings this citation was drafted from; read from the changeset only, never written to the file.</summary>
     public IReadOnlyList<string> Findings { get; init; } = [];
 
+    /// <summary>The fields to take off the held citation: "page", "quay", "commentary".</summary>
+    public IReadOnlyList<string> Remove { get; init; } = [];
+
     /// <summary>A citation of no source (<see cref="GedRecord.VoidPointer"/>): only the author's commentary. It is never evidence.</summary>
     public bool IsCommentaryOnly => Source == GedRecord.VoidPointer;
 
@@ -54,6 +57,7 @@ public sealed record Citation(string Source, string? Page, string? DataText, int
         Url = JsonRead.Str(el, "url"),
         UrlTitle = JsonRead.Str(el, "urlTitle"),
         Findings = JsonRead.StrArray(el, "findings"),
+        Remove = JsonRead.StrArray(el, "remove"),
     };
 }
 

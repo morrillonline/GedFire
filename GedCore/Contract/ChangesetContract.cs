@@ -161,6 +161,7 @@ public static class ChangesetContract
                             Errors.Add($"{path}: needs at least {field.MinItems} {(field.MinItems == 1 ? "entry" : "entries")}");
                         foreach (var (element, i) in value.EnumerateArray().Select((e, i) => (e, i)))
                             if (element.ValueKind != JsonValueKind.String) Errors.Add($"{path}[{i}]: must be a string");
+                            else if (field.Values.Count > 0 && StringLimit(element.GetString()!, field, $"{path}[{i}]") is { } fault) Errors.Add(fault);
                     }
                     break;
                 case DialectType.Object:
@@ -253,8 +254,8 @@ public static class ChangesetContract
             {
                 case "createOrUpdateVital" or "personFact" or "mergeFact":
                     var given = Payload(node);
-                    if (shape.Name == "createOrUpdateVital" && given.Value is null && !given.HasDate && !given.HasPlace && !Has(node, "value"))
-                        Errors.Add($"{Label(path)}: createOrUpdateVital needs value, date or place");
+                    if (shape.Name == "createOrUpdateVital" && given.Value is null && !given.HasDate && !given.HasPlace && !Has(node, "value") && !Has(node, "remove"))
+                        Errors.Add($"{Label(path)}: createOrUpdateVital needs value, date, place or remove");
                     PayloadRule(Text(node, "fact"), given, path);
                     break;
             }

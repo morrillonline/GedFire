@@ -17,6 +17,8 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
     public string? Publ { get; init; }
     public string? Abbr { get; init; }
     public string? Url { get; init; }
+    /// <summary>The whole NOTE, in place of the composed one; "" removes it.</summary>
+    public string? Note { get; init; }
     /// <summary>Update a shared record in place, for every citation of it.</summary>
     public bool AllCitations { get; init; }
 
@@ -28,6 +30,7 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
         Publ = JsonRead.Str(el, "publ"),
         Abbr = JsonRead.Str(el, "abbr"),
         Url = JsonRead.Str(el, "url"),
+        Note = JsonRead.Str(el, "note"),
         AllCitations = JsonRead.Bool(el, "allCitations"),
     };
 
@@ -37,10 +40,13 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
         ProseXrefGuard.Check($"{Kind} {Xref}", "auth", Auth, errors);
         ProseXrefGuard.Check($"{Kind} {Xref}", "publ", Publ, errors);
         ProseXrefGuard.Check($"{Kind} {Xref}", "abbr", Abbr, errors);
+        ProseXrefGuard.Check($"{Kind} {Xref}", "note", Note, errors);
+        if (Note is not null && Url is not null)
+            errors.Add($"{Kind} {Xref}: note replaces the composed NOTE that url is kept in; give one of them");
         if (OpChecks.RejectVoid(Kind, Xref, errors)) return;
         // Where one citation was read changes only on a copy, for the fact that needs it.
         if (AllCitations && Url is not null)
-            errors.Add($"{Kind} {Xref}: allCitations sets only auth, title, publ and abbr; put url in an op without it");
+            errors.Add($"{Kind} {Xref}: allCitations sets only auth, title, publ, abbr and note; put url in an op without it");
         if (Placeholder.RejectRealRecordCollision(ctx, Xref) is string collision)
         { errors.Add($"{Kind} {Xref}: {collision}"); return; }
         var existing = ctx.Existing(Xref);
@@ -70,7 +76,7 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
             errors.Add($"{Kind} {Xref}: not a SOUR record");
     }
 
-    internal bool UpdatesAnything => Auth is not null || Title is not null || Publ is not null || Abbr is not null || Url is not null;
+    internal bool UpdatesAnything => Auth is not null || Title is not null || Publ is not null || Abbr is not null || Url is not null || Note is not null;
 
     internal override void Apply(ApplyState state, List<string> log)
     {
@@ -96,8 +102,8 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
             NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "TITL", Title!));
             if (Publ is { Length: > 0 }) NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "PUBL", Publ));
             if (Abbr is { Length: > 0 }) NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "ABBR", Abbr));
-            NodeBuilder.Attach(rec, NodeBuilder.NewNode(1, "NOTE",
-                ComposedSourceNote.Compose(Title!, Publ, Url)));
+            if (Note != "")
+                NodeBuilder.Attach(rec, NodeBuilder.NoteNode(1, Note ?? ComposedSourceNote.Compose(Title!, Publ, Url)));
             state.AddRecord("SOUR", rec);
             log.Add($"{Kind} {realXref}: created");
             return;
@@ -116,7 +122,7 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
 
     /// <summary>
     /// Write the fields this op supplies onto <paramref name="existing"/>, listing what changed. An empty
-    /// auth, publ, abbr or url clears the field. url lives in the source's composed NOTE, which follows title and publ;
+    /// auth, publ, abbr, url or note clears the field. url lives in the source's composed NOTE, which follows title and publ;
     /// a NOTE worded otherwise is rewritten only for a url.
     /// </summary>
     internal void ApplyFields(GedRecord existing, List<string> changes)
@@ -133,6 +139,8 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
         if (Publ is not null) UpsertOptional(existing, "PUBL", Publ, at: null, changes);
         if (Abbr is not null) UpsertOptional(existing, "ABBR", Abbr, at: null, changes);
 
+        if (Note is not null) { ReplaceNote(existing, Note, changes); return; }
+
         if (Title is not null && !composedNote) RetitleImportedNote(existing.FirstChild("NOTE")!, heldTitle, changes);
 
         bool noteFollows = composedNote && (Publ is not null || retitled);
@@ -141,6 +149,23 @@ public sealed class CreateOrUpdateSourceOp : ChangeOp
             string note = ComposedSourceNote.Compose(title, Publ ?? heldPubl, Url ?? SourceNoteUrl.Find(held));
             UpsertField(existing, "NOTE", note, at: null, changes);
         }
+    }
+
+    private static void ReplaceNote(GedRecord source, string note, List<string> changes)
+    {
+        var held = source.FirstChild("NOTE");
+        string? was = held?.FullValue();
+        if (note.Length == 0)
+        {
+            if (held is null) return;
+            source.Children.Remove(held);
+            changes.Add($"NOTE '{was}' removed");
+            return;
+        }
+        if (was == NodeBuilder.NormalizeText(note)) return;
+        if (held is null) NodeBuilder.Attach(source, NodeBuilder.NoteNode(1, note));
+        else NodeBuilder.SetNoteText(held, note);
+        changes.Add(was is null ? $"NOTE added '{note}'" : $"NOTE '{was}' → '{note}'");
     }
 
     // An imported NOTE is a worded citation whose first line quotes the title.

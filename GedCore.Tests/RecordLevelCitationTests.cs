@@ -146,7 +146,7 @@ public class RecordLevelCitationTests : ApplyTestBase
             """);
 
         Assert.False(result.Success);
-        Assert.Contains(result.Errors, e => e.Contains("name only one of"));
+        Assert.Contains(result.Errors, e => e.Contains("\"recordLevel\" takes neither"));
     }
 
     [Fact]

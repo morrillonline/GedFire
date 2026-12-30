@@ -141,7 +141,7 @@ public static class ChangesetSchemas
             DialectType.String => new JsonObject { ["type"] = "string" },
             DialectType.Integer => new JsonObject { ["type"] = "integer" },
             DialectType.Boolean => new JsonObject { ["type"] = "boolean" },
-            DialectType.StringArray => new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" } },
+            DialectType.StringArray => new JsonObject { ["type"] = "array", ["items"] = StringItem(field) },
             DialectType.StringOrObjectArray => new JsonObject
             {
                 ["type"] = "array",
@@ -151,14 +151,26 @@ public static class ChangesetSchemas
             _ => new JsonObject { ["type"] = "array", ["items"] = field.Shape == ChangesetDialect.Op ? AnyOp() : Reference(field.Shape!) },
         };
         schema["description"] = field.Description;
-        if (field.Values.Count == 1) schema["const"] = field.Values[0];
-        else if (field.Values.Count > 1) schema["enum"] = new JsonArray([.. field.Values.Select(v => (JsonNode)v)]);
+        if (field.Type != DialectType.StringArray) Limit(schema, field.Values);
         if (field.Pattern is not null) schema["pattern"] = field.Pattern;
         if (NeedsText(field)) schema["minLength"] = 1;
         if (field.Minimum is not null) schema["minimum"] = field.Minimum;
         if (field.Maximum is not null) schema["maximum"] = field.Maximum;
         if (field.MinItems is not null) schema["minItems"] = field.MinItems;
         return schema;
+    }
+
+    static JsonObject StringItem(DialectField field)
+    {
+        var item = new JsonObject { ["type"] = "string" };
+        Limit(item, field.Values);
+        return item;
+    }
+
+    static void Limit(JsonObject schema, IReadOnlyList<string> values)
+    {
+        if (values.Count == 1) schema["const"] = values[0];
+        else if (values.Count > 1) schema["enum"] = new JsonArray([.. values.Select(v => (JsonNode)v)]);
     }
 
     static bool NeedsText(DialectField field) =>

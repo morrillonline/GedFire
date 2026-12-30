@@ -161,6 +161,9 @@ internal sealed class ApplyState(GedDocument doc)
 
     public void Mutated() => Mutations++;
 
+    /// <summary>Web addresses retitled and not yet reported, each with the log fragment.</summary>
+    public Dictionary<string, string> RetitledLinks { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Web media objects a citation linked, or came to link, in this run; each goes when nothing links it.</summary>
     public HashSet<string> CitationLinkCandidates { get; } = new(StringComparer.Ordinal);
 

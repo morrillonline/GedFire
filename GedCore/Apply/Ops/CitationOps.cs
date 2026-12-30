@@ -4,7 +4,7 @@ namespace GedCore.Apply;
 
 /// <summary>
 /// Which structure's citations a citation op addresses: one fact on the
-/// record, one note on the record (named by its exact text), or — when the
+/// record, one note on the record or under a fact (named by its exact text), or — when the
 /// op says "recordLevel" — a person's or family's own citations (on a FAM, the
 /// relationship provenance the spouse, child and parent ops write).
 /// </summary>
@@ -20,14 +20,14 @@ internal sealed record CitationAddress(string Record, string? Fact, FactMatch? M
         return $"{kind} on {Record} (note \"{excerpt}\")";
     }
 
-    /// <summary>Selector problems that need no document: not exactly one selector, or a record-level address on a non-family.</summary>
+    /// <summary>Selector problems that need no document: not one selector (a note may name its fact), or a record-level address on a non-family.</summary>
     public void ValidateShape(ResolutionContext ctx, string context, List<string> errors)
     {
-        int selectors = (Fact is null ? 0 : 1) + (Note is null ? 0 : 1) + (RecordLevel ? 1 : 0);
+        int selectors = (Fact is null && Note is null ? 0 : 1) + (RecordLevel ? 1 : 0);
         if (selectors == 0)
             errors.Add($"{context}: name the \"fact\" or \"note\" to cite, or set \"recordLevel\": true to address the record's own citations");
         else if (selectors > 1)
-            errors.Add($"{context}: name only one of \"fact\", \"note\" and \"recordLevel\"");
+            errors.Add($"{context}: \"recordLevel\" takes neither \"fact\" nor \"note\"");
         if (Match is not null && Fact is null)
             errors.Add($"{context}: \"match\" selects a fact; omit it, or name the fact");
         if (RecordLevel && Fact is null && Note is null && !ctx.HoldsFacts(Record))
@@ -38,11 +38,21 @@ internal sealed record CitationAddress(string Record, string? Fact, FactMatch? M
     /// <summary>The structure carrying the citations, or null when the named fact or note is absent.</summary>
     public GedRecord? Resolve(GedRecord record)
     {
-        if (Fact is not null) return Apply.Resolve.Fact(record, Fact, Match).Fact;
-        if (Note is null) return record;
-        string text = NodeBuilder.NormalizeText(Note);
-        return record.ChildrenByTag("NOTE").FirstOrDefault(n => n.FullValue() == text);
+        if (Note is null) return Fact is null ? record : Apply.Resolve.Fact(record, Fact, Match).Fact;
+        var notes = Notes(record);
+        return Fact is null || notes.Count == 1 ? notes.FirstOrDefault() : null;
     }
+
+    private List<GedRecord> Notes(GedRecord record)
+    {
+        string text = NodeBuilder.NormalizeText(Note!);
+        IEnumerable<GedRecord> parents = Fact is null ? [record] : Apply.Resolve.Facts(record, Fact, Match);
+        return [.. parents.SelectMany(p => p.ChildrenByTag("NOTE")).Where(n => n.FullValue() == text)];
+    }
+
+    /// <summary>Whether the address names more than the one structure it must.</summary>
+    public bool IsAmbiguous(GedRecord record) =>
+        Fact is not null && (Note is null ? Apply.Resolve.Fact(record, Fact, Match).Ambiguous : Notes(record).Count > 1);
 
     /// <summary>
     /// Every structure the address can name: each fact of the tag that passes "match" (so several when the selector is
@@ -50,7 +60,7 @@ internal sealed record CitationAddress(string Record, string? Fact, FactMatch? M
     /// </summary>
     public IReadOnlyList<GedRecord> Structures(GedRecord record)
     {
-        if (Fact is not null) return Apply.Resolve.Facts(record, Fact, Match);
+        if (Note is null && Fact is not null) return Apply.Resolve.Facts(record, Fact, Match);
         return Resolve(record) is { } structure ? [structure] : [];
     }
 
@@ -104,8 +114,8 @@ public sealed class CreateOrUpdateCitationOp : ChangeOp
 
         var target = ctx.Existing(Record);
         if (target is null || (Fact is null && Note is null)) return;
-        if (Fact is not null && Resolve.Fact(target, Fact, Match) is { Ambiguous: true } ambiguous)
-            errors.Add($"{Context}: ambiguous — {ambiguous.MatchCount} {Fact} facts match; refine \"match\"");
+        if (Address.IsAmbiguous(target))
+            errors.Add($"{Context}: ambiguous — several {Fact} facts match; refine \"match\"");
         else if (Address.Resolve(target) is null)
             errors.Add($"{Context}: {Address.MissingStructure}");
     }
@@ -200,7 +210,7 @@ public sealed class DeleteCitationOp : ChangeOp
             else if (Holding(target, Source) is { Count: > 1 } holding) errors.Add(AmbiguousText(holding.Count));
             return;
         }
-        if (Fact is not null && Resolve.Fact(target, Fact, Match) is { Ambiguous: true })
+        if (Address.IsAmbiguous(target))
         {
             errors.Add($"{Context}: ambiguous — multiple {Fact} facts match; refine \"match\"");
             return;

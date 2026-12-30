@@ -64,7 +64,7 @@ public class SharedSourceCopyTests : ApplyTestBase
 
         var result = Run(Item("""{ "op": "createOrUpdateSource", "xref": "@S00002@", "url": "https://example.org/x", "allCitations": true }"""));
 
-        Assert.Contains(result.Errors, e => e.Contains("allCitations sets only auth, title, publ and abbr"));
+        Assert.Contains(result.Errors, e => e.Contains("allCitations sets only auth, title, publ, abbr and note"));
     }
 
     [Fact]

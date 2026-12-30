@@ -83,7 +83,7 @@ public class NoteCitationTests : ApplyTestBase
     }
 
     [Fact]
-    public void FactAndNoteTogether_AreRefused()
+    public void FactAndNote_AddressANoteUnderThatFact_WhichTheFactLacks()
     {
         WriteFileWithCitedNote();
 
@@ -94,7 +94,7 @@ public class NoteCitationTests : ApplyTestBase
             """);
 
         Assert.False(result.Success);
-        Assert.Contains(result.Errors, e => e.Contains("name only one of \"fact\", \"note\" and \"recordLevel\""));
+        Assert.Contains(result.Errors, e => e.Contains("no note has that text"));
     }
 
     [Fact]
