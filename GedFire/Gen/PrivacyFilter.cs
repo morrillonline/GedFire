@@ -55,6 +55,7 @@ public static class PrivacyFilter
                 fam.Marriage = null;
                 fam.Divorce = null;
                 fam.OtherEvents.Clear();
+                fam.Facts.Clear();
                 fam.Sources.Clear();
                 fam.Media.Clear();
                 fam.NarrativeNotes.Clear();
@@ -97,6 +98,9 @@ public static class PrivacyFilter
         indi.OtherEvents.Clear();
         indi.Attributes.Clear();
         indi.NameSources.Clear();
+        indi.Facts.Clear();
+        indi.OtherNames.Clear();
+        indi.Sources.Clear();
         indi.Media.Clear();
     }
 }

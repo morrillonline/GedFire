@@ -125,6 +125,16 @@ public sealed record GedMediaLink(GedMediaObject Target, string? Title, GedCrop?
 }
 
 
+// A name after the preferred one, such as an AKA or a married name.
+public sealed record GedAlternateName(string Value, string? Type)
+{
+    public List<GedSourceRef> Sources { get; } = [];
+    public List<GedNarrativeNote> Notes { get; } = [];
+}
+
+/// <summary>A level-1 structure of a record that cites a source, at whatever depth the citation sits.</summary>
+public sealed record GedCitingStructure(string Xref, string RecordTag, string Tag);
+
 public sealed class GedIndividual
 {
     public const string UnknownString = "____";
@@ -164,6 +174,11 @@ public sealed class GedIndividual
     // Individual attributes (OCCU, EDUC, TITL, a nonzero NMR, …) in document order.
     public List<GedEvent>     Attributes  { get; } = [];
     public List<GedSourceRef> NameSources { get; } = [];
+    // What the record tools show beyond what the pages print: every fact in document order (the same
+    // instances as the fields above), the other names, and the citations on the record itself.
+    public List<GedEvent> Facts { get; } = [];
+    public List<GedAlternateName> OtherNames { get; } = [];
+    public List<GedSourceRef> Sources { get; } = [];
     // The first NAME payload when the record holds more than one, so an edit can say which it means.
     public string? PrimaryNameAmongSeveral { get; set; }
 
@@ -295,6 +310,8 @@ public sealed class GedFamily
     public GedEvent? Divorce { get; set; }
     // Every other family fact (ENGA, MARB, ANUL, CENS, RESI, NCHI, EVEN, …) in document order.
     public List<GedEvent> OtherEvents { get; } = [];
+    // Every fact in document order, the marriage and divorce among them.
+    public List<GedEvent> Facts { get; } = [];
     // Citations attached to the FAM record itself (relationship provenance),
     // as opposed to the marriage event's own; footnoted on the family page's title.
     public List<GedSourceRef> Sources { get; } = [];
@@ -317,6 +334,9 @@ public sealed class GedModel
     public Dictionary<string, GedFamily>      Families    { get; } = new();
     public Dictionary<string, GedSourceRecord> Sources    { get; } = new();
     public Dictionary<string, GedMediaObject>  Media      { get; } = new();
+    // Keyed by source xref.
+    public ILookup<string, GedCitingStructure> CitingStructures { get; internal set; } =
+        Array.Empty<GedCitingStructure>().ToLookup(c => c.Xref);
     // GedcomFamilies preserves GEDCOM record order — used for URL assignment so
     // the first child-producing marriage for a husband gets the shorter URL,
     // matching the original Gedfire VB behavior (VB Collection iterates in add order).

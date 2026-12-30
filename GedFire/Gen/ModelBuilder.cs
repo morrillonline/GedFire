@@ -50,6 +50,8 @@ public static class ModelBuilder
         // Pass 2: resolve xrefs.
         new PointerResolver(pending).Resolve(model);
 
+        model.CitingStructures = CitationIndex.Build(doc);
+
         // Pass 3: sort individuals for the index.
         SortForIndex(model);
 
