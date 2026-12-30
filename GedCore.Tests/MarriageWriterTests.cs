@@ -149,7 +149,7 @@ public class MarriageWriterTests
     {
         string text = SiteFixtures.FactsPageText;
 
-        Assert.Contains("Silas occupation Peddler; d. 1890 (cause: Fever); m. (2) Kate Lowe — m. 1865; divorce 1866.", text);
+        Assert.Contains("Silas occupation Peddler; d. 1890 (cause: Fever); m. (1) Kate Lowe — m. 1865; divorce 1866.", text);
         Assert.Contains("NOTE: Silas and Kate parted.", text);
     }
 

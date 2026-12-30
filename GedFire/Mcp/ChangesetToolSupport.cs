@@ -50,7 +50,7 @@ static class ChangesetToolSupport
         IReadOnlyList<PointsCard>? cards = null, ReportRequest? report = null, PriorChangesets? after = null,
         ICardScope? scope = null, Func<ChangesetResult, ChangesetResult>? applied = null, EarnedRequest? earned = null)
     {
-        if (!ChangesetFile.TryRead(changesetFullPath, out var file, out string? fileError))
+        if (!ChangesetFile.TryRead(changesetFullPath, absoluteGedcomPath, out var file, out string? fileError))
             return CallToolResults.Error(fileError!);
         if (file!.Reading.Changeset is null)
             return Respond(new ChangesetResult(false, [], [.. file.Reading.Errors], [], [], []), [], report);

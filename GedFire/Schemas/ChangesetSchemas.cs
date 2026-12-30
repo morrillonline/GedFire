@@ -129,8 +129,16 @@ public static class ChangesetSchemas
             ["description"] = shape.Description,
             ["properties"] = properties,
         };
-        var required = shape.Fields.Where(f => f.Required).Select(f => (JsonNode)f.Name).ToArray();
+        // A handle stands for the fields that address the item, which are required only without one.
+        bool takesHandle = shape.Field("at") is not null;
+        var addressed = shape.Fields.Where(f => f.Required && takesHandle && f.Name is "record" or "fact" or "source" or "page" or "note").ToList();
+        var required = shape.Fields.Where(f => f.Required).Except(addressed).Select(f => (JsonNode)f.Name).ToArray();
         if (required.Length > 0) schema["required"] = new JsonArray(required);
+        if (addressed.Count > 0)
+        {
+            schema["if"] = new JsonObject { ["not"] = new JsonObject { ["required"] = new JsonArray("at") } };
+            schema["then"] = new JsonObject { ["required"] = new JsonArray([.. addressed.Select(f => (JsonNode)f.Name)]) };
+        }
         return schema;
     }
 

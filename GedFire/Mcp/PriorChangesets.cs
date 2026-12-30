@@ -71,7 +71,7 @@ sealed class PriorChangesets
             return false;
         }
         if (!paths.TryRead(path, $"{at}.changesetPath", out string fullPath, out error)) return false;
-        if (!ChangesetRequest.TryRead(fullPath, items, out var request, out string? loadError))
+        if (!ChangesetRequest.TryRead(fullPath, paths.GedcomPath!, items, out var request, out string? loadError))
         {
             error = $"{at}: {loadError}";
             return false;

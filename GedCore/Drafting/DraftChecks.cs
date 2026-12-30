@@ -257,7 +257,7 @@ internal static class DraftChecks
             if (citedBy is not null && cite.Finding == owner!.Id)
                 yield return $"{path}.finding \"{cite.Finding}\" is the {citedBy}'s own finding, which the {citedBy} already cites at its quay; a {citedBy}'s cites name other findings.";
             else if (citable.Cited(owner, cite) is not { } cited)
-                yield return $"{path}.finding \"{cite.Finding}\" is not a finding of this draft, nor a finding file beside it ({cite.Finding}.json).";
+                yield return $"{path}.finding \"{cite.Finding}\" is not a finding of this draft, nor a finding file in or beside its folder ({cite.Finding}.json).";
             else if (cited.IsDeadEnd)
                 yield return $"{path}.finding \"{cited.Id}\" is a dead end, a search that found nothing, which supports no fact, link or note and is never cited.";
             else if (QuayError(cited, cite.Quay, null, null, $"{path}.quay") is { } error)

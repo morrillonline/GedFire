@@ -105,7 +105,7 @@ internal sealed class IndexPageWriter(
 
         // A person with several child-producing marriages has no single page to link to:
         // each spouse links to that marriage's page instead.
-        var childFamilies = ind.FamSpouse.Where(f => f.Children.Count > 0).ToList();
+        var childFamilies = ind.FamiliesByMarriage().Where(f => f.Children.Count > 0).ToList();
         bool severalPages = childFamilies.Count > 1;
         string spouseCell = severalPages ? LinkedSpouseCell(ind) : Escape(SpouseShortString(ind));
 
@@ -133,7 +133,7 @@ internal sealed class IndexPageWriter(
     string LinkedSpouseCell(GedIndividual indi)
     {
         var parts = new List<string>();
-        foreach (var f in indi.FamSpouse)
+        foreach (var f in indi.FamiliesByMarriage())
         {
             var spouse = f.SpouseOf(indi);
             if (spouse == null || spouse.FirstName.Length == 0) continue;
@@ -148,7 +148,7 @@ internal sealed class IndexPageWriter(
     static string SpouseShortString(GedIndividual indi)
     {
         var parts = new List<string>();
-        foreach (var f in indi.FamSpouse)
+        foreach (var f in indi.FamiliesByMarriage())
         {
             var spouse = f.SpouseOf(indi);
             if (spouse?.FirstName.Length > 0)
@@ -178,7 +178,7 @@ internal sealed class IndexPageWriter(
             if (!seen.Contains(last)) seen.Add(last);
         }
         Add(indi.Birth?.Place ?? "");
-        foreach (var f in indi.FamSpouse) Add(f.Marriage?.Place ?? "");
+        foreach (var f in indi.FamiliesByMarriage()) Add(f.Marriage?.Place ?? "");
         Add(indi.DeathOrBurial?.Place ?? "");
         return string.Join(", ", seen);
     }

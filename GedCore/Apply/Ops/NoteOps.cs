@@ -102,9 +102,9 @@ public sealed class CreateOrUpdateNoteOp : ChangeOp
         if (Holding(held, ExistingNote) is null && Holding(held, requestedText) is null)
         {
             if (ExistingNote is not null)
-                errors.Add($"{Kind} on {Record}: no note matches \"note\" (and none already has the new text)");
+                errors.Add($"{Kind} on {Record}: no note matches \"note\" (and none already has the new text){Handles.Choices(target, null)}");
             else if (Fact is not null && Parents(target).Count > 1)
-                errors.Add($"{Kind} on {Record}: ambiguous — {Parents(target).Count} {Fact} facts match; refine \"match\"");
+                errors.Add($"{Kind} on {Record}: ambiguous — {Parents(target).Count} {Fact} facts match; refine \"match\"{Handles.Choices(target, Fact)}");
         }
     }
 

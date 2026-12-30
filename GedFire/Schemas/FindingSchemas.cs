@@ -215,7 +215,7 @@ public static class FindingSchemas
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                  "kind": { "enum": ["remove-citation", "comment-citation", "correct-source"] },
+                  "kind": { "enum": ["remove-citation", "comment-citation", "correct-source", "correct-text"] },
                   "reason": { "type": "string", "minLength": 1, "description": "Why, for the reviewer." },
                   "source": { "type": "string", "description": "The cited or corrected source's xref; @VOID@ removes commentary that cites none." },
                   "record": { "type": "string", "description": "Citation kinds: the person or family holding the citation." },
@@ -231,7 +231,9 @@ public static class FindingSchemas
                   "title": { "type": "string", "description": "correct-source." },
                   "publication": { "type": "string", "description": "correct-source; \"\" removes it." },
                   "abbr": { "type": "string", "description": "correct-source: the short form; \"\" removes it." },
-                  "sourceNote": { "type": "string", "description": "correct-source: the source's whole note; \"\" removes it." }
+                  "sourceNote": { "type": "string", "description": "correct-source: the source's whole note; \"\" removes it." },
+                  "oldText": { "type": "string", "description": "correct-text: the words to replace, found once in the held citation's text." },
+                  "newText": { "type": "string", "description": "correct-text: the words in their place." }
                 },
                 "required": ["kind", "reason", "source"]
               }

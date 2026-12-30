@@ -45,6 +45,9 @@ internal sealed class CorrectionOpDrafter(IRecordHistory history)
             return null;
         }
 
+        string? text = null;
+        if (correction.Kind == DraftCorrection.CorrectText && (text = CorrectedText(resolved, decisions, finding)) is null) return null;
+
         bool removal = correction.Kind == DraftCorrection.RemoveCitation;
         var op = new JsonObject { ["op"] = removal ? "deleteCitation" : "createOrUpdateCitation", ["record"] = correction.Record };
         Set(op, "fact", correction.Fact);
@@ -58,11 +61,18 @@ internal sealed class CorrectionOpDrafter(IRecordHistory history)
         Set(op, "note", note);
         if (correction.RecordLevel) op["recordLevel"] = true;
         var citation = removal ? op : new JsonObject();
+        if (text is not null && HeldAt(resolved)!.First(c => Selects(resolved, c) && c.HeldText?.Contains(resolved.OldText!, StringComparison.Ordinal) == true) is var target)
+            resolved = resolved with { Page = target.Page, Quay = target.Quay };
         citation["source"] = correction.Source;
-        Set(citation, "page", correction.Page);
-        if (correction.Quay is { } quay) citation["quay"] = quay;
+        Set(citation, "page", resolved.Page);
+        if (resolved.Quay is { } quay) citation["quay"] = quay;
         Set(citation, "commentary", correction.Commentary);
-        if (!removal)
+        if (text is not null)
+        {
+            citation["dataText"] = text;
+            op["citations"] = new JsonArray(citation);
+        }
+        else if (!removal)
         {
             // Naming the held page as the one replaced refuses the op when no citation holds it.
             citation["replacesPage"] = correction.Page ?? "";
@@ -71,12 +81,35 @@ internal sealed class CorrectionOpDrafter(IRecordHistory history)
         return op;
     }
 
+    // The one selected citation that holds the old words once, with them replaced.
+    string? CorrectedText(DraftCorrection correction, List<DraftDecision> decisions, string finding)
+    {
+        var holding = (HeldAt(correction) ?? [])
+            .Where(c => Selects(correction, c) && c.HeldText is { } held && Occurrences(held, correction.OldText!) == 1)
+            .Select(c => c.HeldText!)
+            .Distinct()
+            .ToList();
+        string? corrected = holding.Count == 1 ? holding[0].Replace(correction.OldText!, correction.NewText, StringComparison.Ordinal) : null;
+        if (corrected is not null && !corrected.Contains('\n')) return corrected;
+        decisions.Add(new DraftDecision(DraftDecisionKinds.Open,
+            corrected is null
+                ? $"{holding.Count} citations of {correction.Source} on {correction.Record} hold \"{correction.OldText}\" exactly once, so nothing was drafted for it"
+                : $"the text of {correction.Source} on {correction.Record} runs over several lines, which a changeset cannot write, so nothing was drafted for it",
+            [finding]));
+        return null;
+    }
+
+    static int Occurrences(string text, string part) => text.Split(part, StringSplitOptions.None).Length - 1;
+
+    static bool Selects(DraftCorrection correction, ExistingCitation held) =>
+        held.Source == correction.Source
+        && (correction.Page is null || held.Page == correction.Page)
+        && (correction.Quay is null || held.Quay == correction.Quay);
+
     bool Held(DraftCorrection correction) =>
         correction.Source == DraftReferences.Void
         || HeldAt(correction) is not { } held
-        || held.Any(c => c.Source == correction.Source
-                         && (correction.Page is null || c.Page == correction.Page)
-                         && (correction.Quay is null || c.Quay == correction.Quay));
+        || held.Any(c => Selects(correction, c));
 
     // A fact's citations come from its instances, except a name's and a note's, which only the lookup's own list holds.
     IReadOnlyList<ExistingCitation>? HeldAt(DraftCorrection at) =>

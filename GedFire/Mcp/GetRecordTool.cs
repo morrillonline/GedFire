@@ -43,6 +43,11 @@ public sealed class GetRecordTool
               "default": false,
               "description": "Add the full record of each source cited, once."
             },
+            "handles": {
+              "type": "boolean",
+              "default": false,
+              "description": "Person or family: list a handle for each fact, citation and note, to give as a changeset op's \"at\"."
+            },
             "register": {
               "type": "boolean",
               "default": false,
@@ -257,7 +262,8 @@ public sealed class GetRecordTool
                 "media": { "type": "array", "items": { "$ref": "#/$defs/MediaDetail" } },
                 "familyAsChild": { "$ref": "#/$defs/ParentFamilyReference" },
                 "familiesAsSpouse": { "type": "array", "items": { "$ref": "#/$defs/SpouseFamilyDetail" } },
-                "sources": { "type": "array", "items": { "$ref": "#/$defs/SourceRecord" }, "description": "Only with includeSources." }
+                "sources": { "type": "array", "items": { "$ref": "#/$defs/SourceRecord" }, "description": "Only with includeSources." },
+                "handles": { "type": "array", "items": { "$ref": "#/$defs/HeldItem" }, "description": "Only with handles." }
               },
               "required": [
                 "recordType", "xref", "name", "title", "sex", "birth", "death", "will",
@@ -282,11 +288,21 @@ public sealed class GetRecordTool
                 "children": { "type": "array", "items": { "$ref": "#/$defs/ChildIdentity" } },
                 "media": { "type": "array", "items": { "$ref": "#/$defs/MediaDetail" } },
                 "sources": { "type": "array", "items": { "$ref": "#/$defs/SourceRecord" }, "description": "Only with includeSources." },
+                "handles": { "type": "array", "items": { "$ref": "#/$defs/HeldItem" }, "description": "Only with handles." },
                 "otherEvents": { "type": "array", "items": { "$ref": "#/$defs/OtherEventDetail" }, "description": "Every fact but the marriage, in file order (DIV, NCHI, ...)." },
                 "notes": { "type": "array", "items": { "$ref": "#/$defs/NoteDetail" } },
                 "registerWrittenTo": { "type": "string", "description": "Only with register: the full path of the Register document written." }
               },
               "required": ["recordType", "xref", "husband", "wife", "marriage", "citations", "children", "media", "otherEvents", "notes"]
+            },
+            "HeldItem": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "handle": { "type": "string" },
+                "item": { "type": "string", "description": "The fact, citation or note the handle names." }
+              },
+              "required": ["handle", "item"]
             },
             "SourceRecord": {
               "type": "object",
@@ -358,12 +374,13 @@ public sealed class GetRecordTool
     // by name instead of failing inside the SDK binder.
     Task<CallToolResult> InvokeAsync(
         string xref, JsonElement? includeSources = null, JsonElement? register = null, JsonElement? registerPath = null,
-        JsonElement? registerSubject = null, JsonElement? overwrite = null, CancellationToken cancellationToken = default) =>
+        JsonElement? registerSubject = null, JsonElement? overwrite = null, JsonElement? handles = null,
+        CancellationToken cancellationToken = default) =>
         HandleAsync(
             new GetRecordArguments(xref)
             {
                 IncludeSources = includeSources ?? default, Register = register ?? default, RegisterPath = registerPath ?? default,
-                RegisterSubject = registerSubject ?? default, Overwrite = overwrite ?? default,
+                RegisterSubject = registerSubject ?? default, Overwrite = overwrite ?? default, Handles = handles ?? default,
             },
             cancellationToken);
 
@@ -374,18 +391,20 @@ public sealed class GetRecordTool
     /// same last-chance-handler pattern as FindPersonTool.HandleAsync.
     /// </summary>
     public Task<CallToolResult> HandleAsync(string xref, CancellationToken cancellationToken, bool includeSources = false) =>
-        GatedToolRunner.RunAsync(_gate, ct => ExecuteAsync(xref, includeSources, null, ct), cancellationToken);
+        GatedToolRunner.RunAsync(_gate, ct => ExecuteAsync(xref, includeSources, false, null, ct), cancellationToken);
 
     public Task<CallToolResult> HandleAsync(GetRecordArguments arguments, CancellationToken cancellationToken)
     {
         if (!ToolArguments.TryReadOptionalBool(arguments.IncludeSources, "includeSources", out bool include, out string? error)
+            || !ToolArguments.TryReadOptionalBool(arguments.Handles, "handles", out bool handles, out error)
             || !RegisterArgument.TryRead(arguments.Register, arguments.RegisterPath, arguments.RegisterSubject, arguments.Overwrite, _paths,
                 out var register, out error))
             return Task.FromResult(CallToolResults.Error(error!));
-        return GatedToolRunner.RunAsync(_gate, ct => ExecuteAsync(arguments.Xref, include, register, ct), cancellationToken);
+        return GatedToolRunner.RunAsync(_gate, ct => ExecuteAsync(arguments.Xref, include, handles, register, ct), cancellationToken);
     }
 
-    async Task<CallToolResult> ExecuteAsync(string xref, bool includeSources, RegisterRequest? register, CancellationToken cancellationToken)
+    async Task<CallToolResult> ExecuteAsync(
+        string xref, bool includeSources, bool handles, RegisterRequest? register, CancellationToken cancellationToken)
     {
         string trimmed = (xref ?? "").Trim();
         if (trimmed.Length == 0)
@@ -393,6 +412,7 @@ public sealed class GetRecordTool
 
         var snapshot = await _session.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
         object result = _mapper.Map(snapshot.Model, trimmed, includeSources);
+        if (handles) result = RecordMapper.WithHandles(result, snapshot.Model);
         if (register is null) return CallToolResults.Success(result, CallToolResults.JsonOptions);
 
         if (!TryFindSketch(snapshot.Model, trimmed, register.Subject, out var family, out var subject, out string? error)
@@ -437,4 +457,5 @@ public sealed record GetRecordArguments(string Xref)
     public JsonElement RegisterPath { get; init; }
     public JsonElement RegisterSubject { get; init; }
     public JsonElement Overwrite { get; init; }
+    public JsonElement Handles { get; init; }
 }

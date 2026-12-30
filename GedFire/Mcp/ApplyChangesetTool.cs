@@ -166,7 +166,7 @@ public sealed class ApplyChangesetTool
         findings = null;
         error = null;
         if (arguments.FindingPaths.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return true;
-        if (!ChangesetFile.TryRead(fullChangeset, out var file, out error)) return false;
+        if (!ChangesetFile.TryRead(fullChangeset, _paths.GedcomPath!, out var file, out error)) return false;
         string? reportPath = arguments.ReportPath.ValueKind == JsonValueKind.String ? arguments.ReportPath.GetString() : null;
         return ConsumedFindings.TryRead(arguments.FindingPaths, "findingPaths", _paths, changesetPath, file!.Json, reportPath, out findings, out error);
     }

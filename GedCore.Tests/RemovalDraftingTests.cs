@@ -15,7 +15,7 @@ public class RemovalDraftingTests
     private const string Tree =
         "0 HEAD\n1 GEDC\n2 VERS 7.0\n" +
         "0 @I1@ INDI\n1 NAME Mercy /Ash/\n2 NOTE She kept the mill.\n3 SOUR @S1@\n4 PAGE n. 1\n1 SEX F\n" +
-        "1 BIRT\n2 DATE 1795\n2 SOUR @S1@\n3 PAGE p. 1\n2 SOUR @S1@\n3 PAGE p. 2\n1 FAMS @F1@\n" +
+        "1 BIRT\n2 DATE 1795\n2 SOUR @S1@\n3 PAGE p. 1\n2 SOUR @S1@\n3 PAGE p. 2\n3 DATA\n4 TEXT born at the mill\n1 FAMS @F1@\n" +
         "0 @I2@ INDI\n1 NAME Seth /Cole/\n1 SEX M\n1 FAMS @F1@\n" +
         "0 @I3@ INDI\n1 NAME Ruth /Cole/\n" +
         "0 @I4@ INDI\n1 NAME Ruth /Coles/\n" +
@@ -68,6 +68,27 @@ public class RemovalDraftingTests
             """);
 
         Assert.False(draft.Success);
+    }
+
+    [Fact]
+    public void WordsOfACitationsText_AreCorrected_AndTheRestKept()
+    {
+        var (_, applied) = Run("""
+            "corrections": [ { "kind": "correct-text", "reason": "Misread.", "record": "@I1@", "fact": "BIRT", "source": "@S1@", "oldText": "mill", "newText": "manse" } ]
+            """);
+
+        var citation = applied!.ByXref["@I1@"].FirstChild("BIRT")!.ChildrenByTag("SOUR").Single(s => s.FirstChild("PAGE")!.Value == "p. 2");
+        Assert.Equal("born at the manse", citation.FirstChild("DATA")!.FirstChild("TEXT")!.Value);
+    }
+
+    [Fact]
+    public void ADroppedCitation_IsNotStatedAgainByTheSameOp()
+    {
+        var (draft, _) = Run("""
+            "facts": [ { "record": "@I1@", "fact": "BIRT", "date": "1795", "quay": 2, "replacedCitations": "drop" } ]
+            """);
+
+        Assert.Equal(["p. 9"], Assert.Single(Ops(draft)).GetProperty("citations").EnumerateArray().Select(c => c.GetProperty("page").GetString()));
     }
 
     [Fact]

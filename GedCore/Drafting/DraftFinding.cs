@@ -120,6 +120,12 @@ public sealed record DraftCorrection(string Kind, string Reason, string Source)
     public const string RemoveCitation = "remove-citation";
     public const string CommentCitation = "comment-citation";
     public const string CorrectSource = "correct-source";
+    public const string CorrectText = "correct-text";
+
+    /// <summary>With <see cref="NewText"/>, the words of a held citation's text that a correct-text correction replaces.</summary>
+    public string? OldText { get; init; }
+
+    public string? NewText { get; init; }
 
     public string Record { get; init; } = "";
 

@@ -73,6 +73,18 @@ public static class ChangesetOpsCatalog
             }
             """));
 
+    /// <summary>The structures the named ops hold, directly or through one another.</summary>
+    public static IReadOnlyList<ChangesetStructure> StructuresOf(IReadOnlyCollection<string> ops)
+    {
+        var reached = new HashSet<string>(StringComparer.Ordinal);
+        var next = new Queue<DialectShape>(ChangesetDialect.Ops.Where(o => ops.Contains(o.Name)));
+        while (next.TryDequeue(out var shape))
+            foreach (var name in shape.Fields.Select(f => f.Shape).OfType<string>())
+                if (ChangesetDialect.Structures.FirstOrDefault(s => s.Name == name) is { } held && reached.Add(name))
+                    next.Enqueue(held);
+        return [.. Structures.Where(s => reached.Contains(s.Name))];
+    }
+
     sealed record OpGuide(string Op, string Verb, string Noun, string Summary, string Example);
 
     static readonly OpGuide[] Guides =
@@ -243,10 +255,6 @@ public static class ChangesetOpsCatalog
             "links, ASSO). A family left with no partners or children is deleted. Absent → no-op. To fold a duplicate into " +
             "another person instead, use mergePerson.",
             """{ "op": "deletePerson", "person": "@I9@" }"""),
-        new("orderFamilies", "order", "Families",
-            "Reorder a person's marriages. \"families\" names every family the person is a partner in, once each; the " +
-            "links themselves are unchanged.",
-            """{ "op": "orderFamilies", "person": "@I1@", "families": [ "@F2@", "@F1@" ] }"""),
         new("createOrUpdateStructure", "createOrUpdate", "Structure",
             "Write any standard or extension structure the other ops do not: repositories, the submitter, the header, shared " +
             "notes, associations, aliases, pedigree, identifiers and restrictions. Checked against GEDCOM 7: where the tag may " +

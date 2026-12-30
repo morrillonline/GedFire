@@ -245,7 +245,7 @@ public static class FindPersonSchemas
                 "parents": { "$ref": "#/$defs/ParentsIdentity", "description": "Recorded role-specific parent names." },
                 "spouses": {
                   "type": "array",
-                  "description": "Recorded spouse display names in the person's FAMS order.",
+                  "description": "Recorded spouse display names in marriage-date order, undated last.",
                   "items": { "type": "string" }
                 },
                 "matchScore": {
@@ -292,7 +292,7 @@ public static class FindPersonSchemas
                 },
                 "asParent": {
                   "type": "array",
-                  "description": "Every family in which this person is a spouse/parent, in FAMS order, including childless marriages.",
+                  "description": "Every family in which this person is a spouse/parent, by marriage date with undated last, including childless marriages.",
                   "items": { "$ref": "#/$defs/SpouseFamilyIdentity" }
                 }
               },

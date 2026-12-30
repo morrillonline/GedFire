@@ -20,15 +20,16 @@ public sealed class DescribeChangesetOpsTool
     public const string Title = "Describe Changeset Operations";
 
     public const string Description =
-        "Return the changeset contract: the envelope, every structure and every op, with required and optional fields" +
-        " and an example of each. Call it before writing or editing a changeset by hand. Reads nothing.";
+        "Return the changeset contract: the envelope, the ops with their fields and examples, and the structures they" +
+        " hold. Call it before writing or editing a changeset by hand. Reads nothing.";
 
-    public const string InputSchemaJson = """
+    public static readonly string InputSchemaJson = $$"""
         {
           "type": "object",
           "additionalProperties": false,
-          "properties": {},
-          "required": []
+          "properties": {
+            "ops": { "type": "array", "items": { "type": "string", "enum": [{{string.Join(", ", ChangesetOpsCatalog.Ops.Select(o => $"\"{o.Op}\""))}}] }, "description": "The ops to return, with only the structures they hold; omit for the whole contract." }
+          }
         }
         """;
 
@@ -111,15 +112,23 @@ public sealed class DescribeChangesetOpsTool
         Definition.CreateTool(InvokeAsync);
 
     // The delegate McpServerTool.Create binds arguments to and invokes.
-    // There are no business parameters -- only the SDK-injected CancellationToken.
-    Task<CallToolResult> InvokeAsync(CancellationToken cancellationToken = default) => HandleAsync(cancellationToken);
+    Task<CallToolResult> InvokeAsync(JsonElement? ops = null, CancellationToken cancellationToken = default) =>
+        HandleAsync(ops ?? default, cancellationToken);
 
-    public Task<CallToolResult> HandleAsync(CancellationToken cancellationToken) =>
-        GatedToolRunner.RunAsync(_gate, _ => Task.FromResult(Execute()), cancellationToken);
+    public Task<CallToolResult> HandleAsync(JsonElement ops, CancellationToken cancellationToken) =>
+        GatedToolRunner.RunAsync(_gate, _ => Task.FromResult(Execute(ops)), cancellationToken);
 
-    static CallToolResult Execute()
+    static CallToolResult Execute(JsonElement ops)
     {
-        var result = new DescribeChangesetOpsResult(ChangesetOpsCatalog.Envelope, ChangesetOpsCatalog.Structures, ChangesetOpsCatalog.Ops);
+        if (!ToolArguments.TryReadOptionalStringList(ops, "ops", out var wanted, out string? error))
+            return CallToolResults.Error(error!);
+        var unknown = wanted.Where(name => ChangesetOpsCatalog.Ops.All(o => o.Op != name)).ToList();
+        if (unknown.Count > 0)
+            return CallToolResults.Error($"unknown op {string.Join(", ", unknown)}; the ops are {string.Join(", ", ChangesetOpsCatalog.Ops.Select(o => o.Op))}.");
+        var result = wanted.Count == 0
+            ? new DescribeChangesetOpsResult(ChangesetOpsCatalog.Envelope, ChangesetOpsCatalog.Structures, ChangesetOpsCatalog.Ops)
+            : new DescribeChangesetOpsResult(ChangesetOpsCatalog.Envelope,
+                ChangesetOpsCatalog.StructuresOf(wanted), [.. ChangesetOpsCatalog.Ops.Where(o => wanted.Contains(o.Op))]);
         return CallToolResults.Success(result, CallToolResults.JsonOptions);
     }
 }

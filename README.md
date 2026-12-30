@@ -238,13 +238,13 @@ proof.
 |---|---|
 | `get_document_stats` | Report person and family counts, GEDCOM version, and GedFire version. |
 | `find_person` | Rank name matches with optional birth, death, parent, and marriage hints. |
-| `get_record` | Fetch a person, family, or source with citations and optional source text. |
+| `get_record` | Fetch a person, family, or source with citations and optional source text; `handles` lists a code for each fact, citation and note for a changeset to name it by. |
 | `get_records` | Fetch several records at once, optionally selecting fields. |
 | `match_record` | Compare a multi-person record with tree families, survey same-name rivals, and report each candidate's contradictions and anchors. |
 | `research_brief` | Summarize a person's facts, kin, gaps, notes, duplicates, and plausibility issues; with `household`, price each relative's cards and the household's points. |
 | `validate_document` | Check the whole document for GEDCOM 7 conformance. |
 | `date_calc` | Normalize dual dates, add or subtract ages, or calculate elapsed time. |
-| `describe_changeset_ops` | Return the changeset contract: envelope, structures, operations, and worked examples. |
+| `describe_changeset_ops` | Return the changeset contract: envelope, structures, operations, and worked examples; `ops` picks some. |
 | `describe_schemas` | Return the versioned JSON Schemas of the finding-file and changeset contracts, cards, and saved reports. |
 
 ### Tools for writing

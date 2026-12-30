@@ -44,6 +44,14 @@ public sealed class RecordMapper
         return new NotFoundRecord("not_found", xref);
     }
 
+    /// <summary>A person or family record with the handle of each fact, citation and note it holds; others unchanged.</summary>
+    public static object WithHandles(object record, GedModel model) => record switch
+    {
+        PersonRecord p => p with { Handles = Handles.Of(model.Records[p.Xref]) },
+        FamilyRecord f => f with { Handles = Handles.Of(model.Records[f.Xref]) },
+        _ => record,
+    };
+
     /// <summary>Each source cited anywhere on the given person and family records, once, in first-cited order.</summary>
     public IReadOnlyList<SourceRecord> SourcesCitedBy(GedModel model, IEnumerable<object> records) =>
         [.. records.SelectMany(CitationsOn)

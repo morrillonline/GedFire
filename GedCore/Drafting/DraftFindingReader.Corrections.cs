@@ -4,13 +4,14 @@ namespace GedCore.Drafting;
 
 public sealed partial class DraftFindingReader
 {
-    static readonly string[] CorrectionKinds = [DraftCorrection.RemoveCitation, DraftCorrection.CommentCitation, DraftCorrection.CorrectSource];
+    static readonly string[] CorrectionKinds = [DraftCorrection.RemoveCitation, DraftCorrection.CommentCitation, DraftCorrection.CorrectSource, DraftCorrection.CorrectText];
     static readonly string[] AddressFields = ["record", "fact", "date", "place", "note", "recordLevel", "page", "quay", "commentary"];
     static readonly string[] SourceFields = ["author", "title", "publication", "abbr", "sourceNote"];
+    static readonly string[] TextFields = ["oldText", "newText"];
 
     DraftCorrection? ReadCorrection(JsonElement el, string path)
     {
-        if (!IsObject(el, path, ["kind", "reason", "source", .. AddressFields, .. SourceFields])) return null;
+        if (!IsObject(el, path, ["kind", "reason", "source", .. AddressFields, .. SourceFields, .. TextFields])) return null;
         int before = _errors.Count;
         string? kind = Choice(el, "kind", path, CorrectionKinds, required: true);
         string? reason = Text(el, "reason", path, required: true);
@@ -18,7 +19,10 @@ public sealed partial class DraftFindingReader
         if (kind is null || reason is null || source is null) return null;
 
         bool ofSource = kind == DraftCorrection.CorrectSource;
-        foreach (string name in (ofSource ? AddressFields : SourceFields).Where(name => el.TryGetProperty(name, out _)))
+        string[] foreign = ofSource ? [.. AddressFields, .. TextFields]
+            : kind == DraftCorrection.CorrectText ? [.. SourceFields, "commentary"]
+            : [.. SourceFields, .. TextFields];
+        foreach (string name in foreign.Where(name => el.TryGetProperty(name, out _)))
             _errors.Add($"{path}.{name} does not apply to a {kind} correction.");
         var correction = ofSource ? SourceCorrection(el, path, reason, source) : CitationCorrection(el, path, new DraftCorrection(kind, reason, source));
         return _errors.Count > before ? null : correction;
@@ -50,7 +54,11 @@ public sealed partial class DraftFindingReader
             Page = Text(el, "page", path),
             Quay = el.TryGetProperty("quay", out _) ? ReadQuay(el, path, "the held citation") : null,
             Commentary = Commentary(el, path),
+            OldText = stated.Kind == DraftCorrection.CorrectText ? Text(el, "oldText", path, required: true) : null,
+            NewText = stated.Kind == DraftCorrection.CorrectText ? Clearable(el, "newText", path) : null,
         };
+        if (correction.Kind == DraftCorrection.CorrectText && (correction.NewText is null || correction.Source == DraftReferences.Void))
+            _errors.Add($"{path} rewrites words of a held citation's text, so it needs newText and a source xref.");
         if (correction.RecordLevel == (correction.Fact is not null || correction.Note is not null))
             _errors.Add($"{path} names where the citation is held: fact, note (with fact for a note under one) or recordLevel.");
         if ((correction.Date is not null || correction.Place is not null) && correction.Fact is null)

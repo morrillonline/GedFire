@@ -69,8 +69,8 @@ public class PriorChangesetsTests : IDisposable
         var checkedPlausibility = await CheckPlausibility(ged, later, After(earlier));
 
         Assert.True(alone.StructuredContent!.Value.GetProperty("success").GetBoolean());
-        Assert.Contains("createOrUpdateVital CENS on @I1@: ambiguous — 2 CENS facts match; refine \"match\"", Errors(validated));
-        Assert.Contains("createOrUpdateVital CENS on @I1@: ambiguous — 2 CENS facts match; refine \"match\"", Errors(checkedPlausibility));
+        Assert.Contains(Errors(validated), e => e!.StartsWith("createOrUpdateVital CENS on @I1@: ambiguous — 2 CENS facts match", StringComparison.Ordinal));
+        Assert.Contains(Errors(checkedPlausibility), e => e!.StartsWith("createOrUpdateVital CENS on @I1@: ambiguous — 2 CENS facts match", StringComparison.Ordinal));
         Assert.Equal(before, File.ReadAllBytes(ged));
     }
 

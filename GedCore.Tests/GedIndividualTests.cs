@@ -34,6 +34,19 @@ public class GedIndividualTests
             new GedIndividual { FirstName = "unknown" }.FirstMiddle());
 
     [Fact]
+    public void Wifename_TakesEarlierNamesByMarriageDate_NotFamsOrder()
+    {
+        var w = new GedIndividual { FirstName = "Mary", LastNameRaw = "Jones", IsMale = false };
+        var later = new GedIndividual { FirstName = "Second", LastNameRaw = "Smith" };
+        var earlier = new GedIndividual { FirstName = "First", LastNameRaw = "Brown" };
+        w.FamSpouse.Add(new GedFamily { Husband = later, Wife = w, Marriage = new GedEvent { Date = "1850" } });
+        w.FamSpouse.Add(new GedFamily { Husband = earlier, Wife = w, Marriage = new GedEvent { Date = "1840" } });
+
+        Assert.Equal("Mary (Jones) Brown", w.Wifename(later));
+        Assert.Equal("Mary Jones", w.Wifename(earlier));
+    }
+
+    [Fact]
     public void Wifename_NoMarriages_ReturnsMaidenName()
     {
         var w = new GedIndividual { FirstName = "Mary", LastNameRaw = "Jones", IsMale = false };

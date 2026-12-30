@@ -845,4 +845,20 @@ public class DraftChangesetToolTests : IDisposable
         Assert.StartsWith("findingPaths[0]", error);
         Assert.Contains("is outside", error);
     }
+
+    [Fact]
+    public async Task AFactCitingAFindingFiledUnderAnotherPerson_ReadsItFromThatFolder()
+    {
+        string own = Directory.CreateDirectory(Path.Combine(_dir, "findings", "I1-a")).FullName;
+        string other = Directory.CreateDirectory(Path.Combine(_dir, "findings", "I2-b")).FullName;
+        File.WriteAllText(Path.Combine(own, "F-1.json"), FindingFile("F-1").Replace("\"quay\": 2 } ]", "\"quay\": 2, \"cites\": [ { \"finding\": \"F-2\", \"quay\": 2 } ] } ]"));
+        File.WriteAllText(Path.Combine(other, "F-2.json"), FindingFile("F-2"));
+
+        var result = await Tool().HandleAsync(Paths(Path.Combine(own, "F-1.json")), CancellationToken.None);
+
+        var structured = Structured(result);
+        Assert.True(structured.GetProperty("success").GetBoolean(), structured.GetRawText());
+        var op = structured.GetProperty("changeset").GetProperty("items")[0].GetProperty("ops")[0];
+        Assert.Equal(["Memorial #F-1", "Memorial #F-2"], op.GetProperty("citations").EnumerateArray().Select(c => c.GetProperty("page").GetString()));
+    }
 }

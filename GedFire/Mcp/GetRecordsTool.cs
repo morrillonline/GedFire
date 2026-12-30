@@ -39,6 +39,11 @@ public sealed class GetRecordsTool
               "default": false,
               "description": "When true, add a top-level sources array with the full SourceRecord of every source cited by the people and families returned, each once across the whole call."
             },
+            "handles": {
+              "type": "boolean",
+              "default": false,
+              "description": "When true, each person and family lists a handle for each fact, citation and note, to give as a changeset op's \"at\"."
+            },
             "fields": {
               "type": "array",
               "minItems": 1,
@@ -119,19 +124,22 @@ public sealed class GetRecordsTool
     // and is reported by field name instead of failing inside the SDK binder.
     Task<CallToolResult> InvokeAsync(
         JsonElement? xrefs = null, JsonElement? includeSources = null, JsonElement? fields = null,
-        CancellationToken cancellationToken = default)
+        JsonElement? handles = null, CancellationToken cancellationToken = default)
     {
         if (!ToolArguments.TryReadOptionalBool(includeSources ?? default, "includeSources", out bool include, out string? error))
             return Task.FromResult(CallToolResults.Error(error!));
-        return HandleAsync(xrefs ?? default, cancellationToken, include, fields ?? default);
+        if (!ToolArguments.TryReadOptionalBool(handles ?? default, "handles", out bool withHandles, out error))
+            return Task.FromResult(CallToolResults.Error(error!));
+        return HandleAsync(xrefs ?? default, cancellationToken, include, fields ?? default, withHandles);
     }
 
     public Task<CallToolResult> HandleAsync(
-        JsonElement xrefs, CancellationToken cancellationToken, bool includeSources = false, JsonElement fields = default) =>
-        GatedToolRunner.RunAsync(_gate, ct => ExecuteAsync(xrefs, includeSources, fields, ct), cancellationToken);
+        JsonElement xrefs, CancellationToken cancellationToken, bool includeSources = false, JsonElement fields = default,
+        bool handles = false) =>
+        GatedToolRunner.RunAsync(_gate, ct => ExecuteAsync(xrefs, includeSources, fields, handles, ct), cancellationToken);
 
     async Task<CallToolResult> ExecuteAsync(
-        JsonElement xrefs, bool includeSources, JsonElement fields, CancellationToken cancellationToken)
+        JsonElement xrefs, bool includeSources, JsonElement fields, bool handles, CancellationToken cancellationToken)
     {
         if (!ToolArguments.TryReadXrefList(xrefs, "xrefs", MaxXrefs, out var list, out string? error))
             return CallToolResults.Error(error!);
@@ -141,6 +149,11 @@ public sealed class GetRecordsTool
         var snapshot = await _session.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
         var records = list.Select(xref => _mapper.Map(snapshot.Model, xref)).ToList();
         var sources = includeSources ? _mapper.SourcesCitedBy(snapshot.Model, records) : null;
+        if (handles)
+        {
+            records = [.. records.Select(r => RecordMapper.WithHandles(r, snapshot.Model))];
+            keep?.Add("handles");
+        }
         IReadOnlyList<object> shown = keep is null ? records : [.. records.Select(r => RecordProjector.Project(r, keep))];
         return CallToolResults.Success(new GetRecordsResult(shown) { Sources = sources }, CallToolResults.JsonOptions);
     }
