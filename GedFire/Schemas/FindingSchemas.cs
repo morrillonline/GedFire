@@ -208,26 +208,57 @@ public static class FindingSchemas
                 "required": ["xref", "name"]
               }
             },
-            "relations": {
+            "corrections": {
               "type": "array",
-              "description": "Links to add or remove. Added links are cited on the family; new families use placeholders such as @NewF1@.",
+              "description": "Changes to held citations and source records, justified by this finding and citing nothing.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                  "kind": { "type": "string", "enum": ["spouse", "child", "parent", "unlink-child", "unlink-parent"], "description": "unlink-child and unlink-parent remove an existing link; they take no quay, excerpt, cites or commentary, because a removal op carries no citation." },
-                  "person": { "type": "string", "description": "spouse, parent and unlink-parent: the known person (the child, for parent and unlink-parent). An existing xref, or a person an earlier relation created." },
-                  "spouse": { "type": "string", "description": "spouse: the partner, existing or declared in people." },
+                  "kind": { "enum": ["remove-citation", "comment-citation", "correct-source"] },
+                  "reason": { "type": "string", "minLength": 1, "description": "Why, for the reviewer." },
+                  "source": { "type": "string", "description": "The cited or corrected source's xref; @VOID@ removes commentary that cites none." },
+                  "record": { "type": "string", "description": "Citation kinds: the person or family holding the citation." },
+                  "fact": { "type": "string", "description": "The fact holding it; date and place select the instance." },
+                  "date": { "type": "string" },
+                  "place": { "type": "string" },
+                  "note": { "type": "string", "description": "The start of the text of the note holding it; with fact, a note under that fact." },
+                  "recordLevel": { "type": "boolean", "description": "true: the record's own citation, such as a family's." },
+                  "page": { "type": "string", "description": "The held page; omit for a citation with none." },
+                  "quay": { "type": "integer", "minimum": 0, "maximum": 3, "description": "The held grade, when one page is held at several." },
+                  "commentary": { "type": "string", "description": "comment-citation: the comment to set. remove-citation with @VOID@: the text to remove." },
+                  "author": { "type": "string", "description": "correct-source; \"\" removes it." },
+                  "title": { "type": "string", "description": "correct-source." },
+                  "publication": { "type": "string", "description": "correct-source; \"\" removes it." },
+                  "abbr": { "type": "string", "description": "correct-source: the short form; \"\" removes it." },
+                  "sourceNote": { "type": "string", "description": "correct-source: the source's whole note; \"\" removes it." }
+                },
+                "required": ["kind", "reason", "source"]
+              }
+            },
+            "relations": {
+              "type": "array",
+              "description": "Links to add, and links or records to remove or merge. Added links are cited on the family; new families use placeholders such as @NewF1@.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": { "type": "string", "enum": ["spouse", "child", "parent", "unlink-child", "unlink-parent", "unlink-spouse", "delete-family", "delete-person", "merge"], "description": "The unlink, delete and merge kinds remove what the tree holds; they take no quay, excerpt, cites or commentary, because a removal op carries no citation." },
+                  "person": { "type": "string", "description": "spouse, parent, unlink-parent, unlink-spouse and delete-person: the known person (the child, for the parent kinds). An existing xref, or for an added link a person an earlier relation created." },
+                  "spouse": { "type": "string", "description": "spouse and unlink-spouse: the partner, existing or (spouse) declared in people." },
                   "child": { "type": "string", "description": "child and unlink-child: the child, existing or declared in people (an existing person for unlink-child, or for a child with from)." },
                   "parent": { "type": "string", "description": "parent: the parent, existing or declared in people." },
                   "role": { "type": "string", "enum": ["father", "mother"], "description": "parent and unlink-parent: which parent." },
-                  "family": { "type": "string", "description": "The family: required for spouse, child and unlink-child; optional for parent kinds. A placeholder creates one." },
+                  "family": { "type": "string", "description": "The family: required for spouse, child, unlink-child, unlink-spouse and delete-family; optional for parent kinds. A placeholder creates one." },
+                  "survivor": { "type": "string", "description": "merge: the person or family kept." },
+                  "duplicate": { "type": "string", "description": "merge: the record folded into survivor and deleted." },
+                  "facts": { "type": "array", "description": "merge: how each conflicting fact is settled.", "items": { "type": "object", "additionalProperties": false, "properties": { "fact": { "type": "string" }, "keep": { "enum": ["survivor", "duplicate", "value"] }, "value": { "type": "string" }, "date": { "type": "string" }, "place": { "type": "string" } }, "required": ["fact"] } },
                   "from": { "type": "string", "description": "child: an existing family the child is moved out of, so the child ends up in family only. The child must be listed in it." },
                   "husb": { "type": "string", "description": "child: father, used only when this relation creates the family." },
                   "wife": { "type": "string", "description": "child: mother, used only when this relation creates the family." },
                   "notDuplicateOf": { "type": "array", "items": { "type": "string" }, "description": "Held relatives confirmed not to be the new person, to get past the duplicate refusal." },
                   "excerpt": { "type": "string", "description": "Words of extract supporting this relation, verbatim. Each grade needs its own excerpt." },
-                  "quay": { "type": "integer", "minimum": 0, "maximum": 3, "description": "Required except for unlink-child, unlink-parent and commentaryOnly." },
+                  "quay": { "type": "integer", "minimum": 0, "maximum": 3, "description": "Required except for the removal kinds and commentaryOnly." },
                   "cites": {
                     "type": "array",
                     "description": "Other findings that also support this link; each adds a citation on the family.",
@@ -258,7 +289,7 @@ public static class FindingSchemas
           "then": {
             "required": ["search"],
             "properties": { "source": { "required": ["locator", "accessed"], "not": { "anyOf": [{ "required": ["ref"] }, { "required": ["author"] }, { "required": ["publication"] }, { "required": ["url"] }, { "required": ["itemUrl"] }, { "required": ["itemTitle"] }] } }, "target": { "not": { "required": ["name"] } } },
-            "not": { "anyOf": [{ "required": ["facts"] }, { "required": ["relations"] }, { "required": ["people"] }, { "required": ["existingPeople"] }, { "required": ["argument"] }] }
+            "not": { "anyOf": [{ "required": ["facts"] }, { "required": ["relations"] }, { "required": ["corrections"] }, { "required": ["people"] }, { "required": ["existingPeople"] }, { "required": ["argument"] }] }
           },
           "else": { "properties": { "search": { "properties": { "hits": { "minimum": 1 } } } } }
         }

@@ -380,6 +380,7 @@ internal static class DraftChecks
             {
                 var relation = findings[f].Relations[r];
                 string path = $"findings[{f}].relations[{r}]";
+                if (HeldRecordError(relation, path, lookup) is { } missing) yield return missing;
                 if (relation.Kind == DraftRelation.UnlinkChild)
                     foreach (var error in LeavesFamilyErrors(relation, relation.Family!, $"{path}.family", lookup)) yield return error;
                 if (relation.Kind == DraftRelation.Child && relation.From is { } from)
@@ -388,6 +389,32 @@ internal static class DraftChecks
                     else foreach (var error in LeavesFamilyErrors(relation, from, $"{path}.from", lookup)) yield return error;
                 }
             }
+    }
+
+    // A removal of what the tree does not hold would silently do nothing.
+    static string? HeldRecordError(DraftRelation relation, string path, IDraftLookup? lookup)
+    {
+        if (relation.Kind is not (DraftRelation.UnlinkSpouse or DraftRelation.DeleteFamily or DraftRelation.DeletePerson or DraftRelation.Merge))
+            return null;
+        var named = new[] { relation.Person, relation.Other, relation.Family }.OfType<string>().Where(x => x.Length > 0).ToList();
+        if (named.FirstOrDefault(Placeholder.IsPlaceholder) is { } created)
+            return $"{path}: {created} is a record this draft creates, so there is nothing to remove.";
+        if (lookup is null) return null;
+
+        return relation.Kind switch
+        {
+            DraftRelation.UnlinkSpouse when !lookup.FamiliesOfCouple(relation.Person, relation.Other).Contains(relation.Family!) =>
+                $"{path}: {relation.Person} and {relation.Other} are not partners in {relation.Family}, so nothing would be removed.",
+            DraftRelation.DeleteFamily when lookup.IsFamily(relation.Family!) == false =>
+                $"{path}.family: {relation.Family} is not a family in the document.",
+            DraftRelation.DeletePerson when !lookup.HasPerson(relation.Person) =>
+                $"{path}.person: {relation.Person} is not a person in the document.",
+            DraftRelation.Merge when relation.Person == relation.Other => $"{path}: survivor and duplicate are the same record.",
+            DraftRelation.Merge when !(lookup.HasPerson(relation.Person) && lookup.HasPerson(relation.Other))
+                                     && !(lookup.IsFamily(relation.Person) == true && lookup.IsFamily(relation.Other) == true) =>
+                $"{path}: {relation.Person} and {relation.Other} must be two people, or two families, in the document.",
+            _ => null,
+        };
     }
 
     static IEnumerable<string> LeavesFamilyErrors(DraftRelation relation, string family, string path, IDraftLookup? lookup)

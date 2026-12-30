@@ -49,11 +49,29 @@ public sealed class ModelDraftLookup(GedModel model) : IDraftLookup
     public IReadOnlyList<ExistingFact> FactsOn(string record, string tag) =>
         [.. EventsOf(record, tag).Select(e => new ExistingFact(NullIfEmpty(e.Date), NullIfEmpty(e.Place), CitationsOf(e)))];
 
-    static ExistingCitation[] CitationsOf(GedEvent fact) =>
-        [.. fact.Sources
+    static ExistingCitation[] CitationsOf(GedEvent fact) => Cited(fact.Sources);
+
+    static ExistingCitation[] Cited(IEnumerable<GedSourceRef> sources) =>
+        [.. sources
             .Where(s => s.GlobalSource is not null)
             .Select(s => new ExistingCitation(
                 s.GlobalSource!.Xref, NullIfEmpty(s.Page), NullIfEmpty(s.DataText), s.Quay, NullIfEmpty(s.GlobalSource.Title)))];
+
+    public IReadOnlyList<ExistingCitation>? CitationsOn(DraftCorrection correction) =>
+        SourceRefsAt(correction) is { } held ? Cited(held) : null;
+
+    // Null where the model does not keep that structure's citations.
+    IEnumerable<GedSourceRef>? SourceRefsAt(DraftCorrection at)
+    {
+        var person = model.Individuals.GetValueOrDefault(at.Record);
+        var family = model.Families.GetValueOrDefault(at.Record);
+        if (at.RecordLevel) return person?.Sources ?? family?.Sources;
+        if (at.Note is not null)
+            return at.Fact is null
+                ? (person?.NarrativeNotes ?? family?.NarrativeNotes)?.Where(n => n.Text == at.Note).SelectMany(n => n.Sources)
+                : null;
+        return at.Fact == "NAME" ? person?.NameSources : null;
+    }
 
     public IReadOnlyList<string> NotesOn(string record) =>
         model.Individuals.TryGetValue(record, out var person) ? [.. person.NarrativeNotes.Select(n => n.Text)]

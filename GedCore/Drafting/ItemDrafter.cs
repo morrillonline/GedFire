@@ -17,6 +17,8 @@ internal sealed class ItemDrafter
     readonly VitalOpDrafter _vitals;
     readonly WithdrawalOpDrafter _withdrawals;
     readonly CitationOpDrafter _citationOps = new();
+    readonly CorrectionOpDrafter _corrections;
+    readonly RecordOpDrafter _records;
 
     public ItemDrafter(
         SourcePlan sources, IDraftLookup history, CitableFindings citable, IReadOnlyDictionary<string, DraftPerson> newPeople)
@@ -25,6 +27,8 @@ internal sealed class ItemDrafter
         _relations = new RelationOpDrafter(newPeople, history);
         _vitals = new VitalOpDrafter(history);
         _withdrawals = new WithdrawalOpDrafter(history);
+        _corrections = new CorrectionOpDrafter(history);
+        _records = new RecordOpDrafter(history);
     }
 
     /// <summary>The first person of an empty tree, created on their own by the item of the finding that declares them.</summary>
@@ -55,6 +59,8 @@ internal sealed class ItemDrafter
         foreach (var vital in vitals.Where(op => !sexCorrections.Contains(op))) ops.Add(vital);
         foreach (var citation in _citationOps.FactCitationOps([.. asserted.Where(a => a.Fact.CiteOnly)], citations)) ops.Add(citation);
         foreach (var commentary in CitationOpDrafter.CommentaryOps(group)) ops.Add(commentary);
+        foreach (var correction in _corrections.CorrectionOps(group, decisions)) ops.Add(correction);
+        foreach (var record in _records.RecordOps(group, decisions)) ops.Add(record);
 
         var item = new JsonObject { ["item"] = number, ["target"] = Label(group[0].Target) };
         if (_relations.PeopleDeclarations() is { } people) item["people"] = people;

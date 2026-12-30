@@ -103,8 +103,10 @@ public sealed record FactEdit(int Index, JsonObject? Changes)
 }
 
 /// <summary>Changes to one draft relation by its index as read: its commentary, and its cites'.</summary>
-public sealed record RelationEdit(int Index, JsonObject Changes)
+public sealed record RelationEdit(int Index, JsonObject? Changes)
 {
+    public bool RemovesRelation => Changes is null;
+
     public IReadOnlyList<CiteEdit> Cites { get; init; } = [];
 }
 

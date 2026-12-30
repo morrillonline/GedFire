@@ -32,19 +32,26 @@ public static class DraftReferences
         for (int i = 0; i < finding.Facts.Count; i++) yield return (finding.Facts[i].Record, $"facts[{i}].record");
         for (int i = 0; i < finding.Relations.Count; i++)
             foreach (var named in RelationRefs(finding.Relations[i], $"relations[{i}]")) yield return named;
+        for (int i = 0; i < finding.Corrections.Count; i++)
+        {
+            yield return (finding.Corrections[i].Record, $"corrections[{i}].record");
+            yield return (finding.Corrections[i].Source, $"corrections[{i}].source");
+        }
     }
 
     static IEnumerable<(string Xref, string Path)> RelationRefs(DraftRelation relation, string path)
     {
+        string personField = relation.Kind == DraftRelation.Merge ? "survivor" : "person";
         string otherField = relation.Kind switch
         {
-            DraftRelation.Spouse => "spouse",
+            DraftRelation.Spouse or DraftRelation.UnlinkSpouse => "spouse",
             DraftRelation.Parent => "parent",
+            DraftRelation.Merge => "duplicate",
             _ => "child",
         };
         var fields = new (string? Xref, string Field)[]
         {
-            (relation.Person, "person"), (relation.Other, otherField), (relation.Husb, "husb"), (relation.Wife, "wife"),
+            (relation.Person, personField), (relation.Other, otherField), (relation.Husb, "husb"), (relation.Wife, "wife"),
             (relation.Family, "family"), (relation.From, "from"),
         };
         foreach (var (xref, field) in fields)

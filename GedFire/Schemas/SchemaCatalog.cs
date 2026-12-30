@@ -45,11 +45,11 @@ public static class SchemaCatalog
     public const string DraftReportName = "draft-report";
     public const string CorrelationName = "correlation";
 
-    public static readonly PublishedSchema Finding = new(FindingName, "5.6", "GedFire finding", () => Parse(FindingSchemas.FindingJson));
+    public static readonly PublishedSchema Finding = new(FindingName, "5.7", "GedFire finding", () => Parse(FindingSchemas.FindingJson));
     public static readonly PublishedSchema Record = new(RecordName, "1.4", "GedFire record", () => Parse(FindingSchemas.RecordJson));
     public static readonly PublishedSchema Argument = new(ArgumentName, "1.2", "GedFire identity argument", () => Parse(FindingSchemas.ArgumentJson));
-    public static readonly PublishedSchema FindingFile = new(FindingFileName, "5.8", "GedFire finding file", FindingFileBody);
-    public static readonly PublishedSchema Correlation = new(CorrelationName, "1.5", "GedFire correlation edit", CorrelationSchemas.Correlation);
+    public static readonly PublishedSchema FindingFile = new(FindingFileName, "5.9", "GedFire finding file", FindingFileBody);
+    public static readonly PublishedSchema Correlation = new(CorrelationName, "1.6", "GedFire correlation edit", CorrelationSchemas.Correlation);
 
     // The changeset schema's version is the contract version.
     public static readonly PublishedSchema Changeset = new(ChangesetName, ChangesetDialect.SchemaVersion, "GedFire changeset", ChangesetSchemas.Changeset);
