@@ -55,7 +55,8 @@ public sealed class ModelDraftLookup(GedModel model) : IDraftLookup
         [.. sources
             .Where(s => s.GlobalSource is not null)
             .Select(s => new ExistingCitation(
-                s.GlobalSource!.Xref, NullIfEmpty(s.Page), NullIfEmpty(s.DataText), s.Quay, NullIfEmpty(s.GlobalSource.Title)))];
+                s.GlobalSource!.Xref, NullIfEmpty(s.Page), NullIfEmpty(s.DataText), s.Quay, NullIfEmpty(s.GlobalSource.Title))
+                { HeldText = NullIfEmpty(s.HeldText) })];
 
     public IReadOnlyList<ExistingCitation>? CitationsOn(DraftCorrection correction) =>
         SourceRefsAt(correction) is { } held ? Cited(held) : null;

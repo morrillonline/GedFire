@@ -187,6 +187,21 @@ public class GetRecordsToolTests : IDisposable
     }
 
     [Fact]
+    public async Task GetRecords_WithHandles_ListsThemEvenWhenFieldsNarrowTheRecord()
+    {
+        var tool = new GetRecordsTool(_sessions.Open(Ged), new ToolGate(), Path.GetTempPath());
+        using var xrefs = JsonDocument.Parse("""["@I1@"]""");
+        using var fields = JsonDocument.Parse("""["name"]""");
+
+        var result = await tool.HandleAsync(xrefs.RootElement, CancellationToken.None, fields: fields.RootElement, handles: true);
+
+        var schema = global::Json.Schema.JsonSchema.FromText(GetRecordsTool.OutputSchemaJson,
+            new global::Json.Schema.BuildOptions { SchemaRegistry = new global::Json.Schema.SchemaRegistry() });
+        Assert.True(schema.Evaluate(result.StructuredContent!.Value).IsValid);
+        Assert.NotEmpty(Records(result)[0].GetProperty("handles").EnumerateArray());
+    }
+
+    [Fact]
     public async Task GetRecords_WithFieldsAndIncludeSources_StillReturnsTheTopLevelSources()
     {
         const string cited = Ged + "\n0 @I3@ INDI\n1 NAME Cited /Person/\n2 SOUR @S1@";

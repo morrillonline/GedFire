@@ -85,6 +85,24 @@ public class ChangesetMcpToolTests : IDisposable
     }
 
     [Fact]
+    public async Task AHandleFromGetRecord_IsTakenByValidateChangeset()
+    {
+        string gedPath = WriteGed();
+        var session = DocumentSession.FromStream(gedPath, File.OpenRead(gedPath), File.GetLastWriteTimeUtc(gedPath));
+        using var arguments = JsonDocument.Parse("true");
+        var record = await new GetRecordTool(session, new ToolGate(), _dir).HandleAsync(
+            new GetRecordArguments("@I00001@") { Handles = arguments.RootElement }, CancellationToken.None);
+        string handle = StructuredContent(record).GetProperty("handles").EnumerateArray()
+            .Single(h => h.GetProperty("item").GetString() == "SEX M").GetProperty("handle").GetString()!;
+        string changesetPath = WriteChangeset(
+            $$"""{ "items": [ { "item": 1, "ops": [ { "op": "createOrUpdateVital", "at": "{{handle}}", "value": "X" } ] } ] }""");
+
+        var result = await new ValidateChangesetTool(gedPath, new ToolGate()).HandleAsync(changesetPath, "all", CancellationToken.None);
+
+        Assert.True(StructuredContent(result).GetProperty("success").GetBoolean(), StructuredContent(result).GetRawText());
+    }
+
+    [Fact]
     public async Task ValidateChangeset_InvalidTarget_ReturnsErrorsWithoutWritingTheFile()
     {
         string gedPath = WriteGed();

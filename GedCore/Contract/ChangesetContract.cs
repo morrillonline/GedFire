@@ -102,6 +102,8 @@ public static class ChangesetContract
             foreach (var field in shape.Fields.Where(f => f.Required && !node.TryGetProperty(f.Name, out _)))
                 Errors.Add($"{Label(path)}: required field \"{field.Name}\" is missing");
 
+            if (node.TryGetProperty("at", out _))
+                Errors.Add($"{Join(path, "at")}: a handle is resolved against the tree before the changeset is checked, and this one was not");
             Semantics(node, shape, path);
             if (shape.Name == "item") People(node, path);
         }

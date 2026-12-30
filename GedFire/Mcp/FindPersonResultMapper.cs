@@ -81,7 +81,7 @@ public static class FindPersonResultMapper
     }
 
     static List<string> MapSpouseNames(GedIndividual indi) =>
-        [.. indi.FamSpouse
+        [.. indi.FamiliesByMarriage()
             .Select(f => f.SpouseOf(indi))
             .Where(spouse => spouse != null)
             .Select(spouse => PersonDisplay.FullName(spouse!))];
@@ -90,7 +90,7 @@ public static class FindPersonResultMapper
         indi.FamChild != null ? [indi.FamChild.Xref] : [];
 
     static List<SpouseFamilyIdentity> MapAsParent(GedIndividual indi) =>
-        [.. indi.FamSpouse.Select(f => new SpouseFamilyIdentity(
+        [.. indi.FamiliesByMarriage().Select(f => new SpouseFamilyIdentity(
             f.Xref,
             f.Marriage != null && f.Marriage.Date.Length > 0 ? f.Marriage.Date : null,
             f.SpouseOf(indi) is { } spouse ? PersonDisplay.FullName(spouse) : null))];

@@ -201,7 +201,7 @@ public class CompletenessTests : ApplyTestBase
             At("@F1@/CHIL", """{ "op": "deleteChild", "family": "@F1@", "child": "@I4@" }""")),
         new("family",
             At("@F00003@", """{ "op": "createOrUpdateChild", "family": "@NewF@", "child": "@I2@", "husb": "@I3@" }"""),
-            At("@I1@/FAMS", """{ "op": "orderFamilies", "person": "@I1@", "families": [ "@F2@", "@F1@" ] }"""),
+            At("@F1@/NOTE", Structure("@F1@", Path("NOTE"), "Corrected family note.")),
             At("@F1@", """{ "op": "deleteFamily", "family": "@F1@" }""")),
         new("person",
             At("@I00005@", """{ "op": "createOrUpdateChild", "family": "@F1@", "child": "@NewI@" }""") with { People = """{ "xref": "@NewI@", "name": "Lydia /Cole/" }""" },

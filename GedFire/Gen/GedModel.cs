@@ -208,18 +208,12 @@ public sealed class GedIndividual
     public GedFamily?       FamChild  { get; set; }
     public List<GedFamily>  FamSpouse { get; } = [];
 
-    /// <summary>
-    /// The marriages with a spouse, in the order they are numbered: dated ones by date among the places dated ones hold,
-    /// each undated one in the place the file gives it.
-    /// </summary>
-    public IReadOnlyList<GedFamily> Marriages()
-    {
-        var listed = FamSpouse.Where(f => f.SpouseOf(this) != null).ToList();
-        var dated = new Queue<GedFamily>(listed.Where(IsDated).OrderBy(f => GedDate.SortKey(f.Marriage?.Date)));
-        return [.. listed.Select(f => IsDated(f) ? dated.Dequeue() : f)];
+    /// <summary>Every family as a partner, by marriage date with undated ones last; the file's FAMS order plays no part.</summary>
+    public IReadOnlyList<GedFamily> FamiliesByMarriage() =>
+        [.. FamSpouse.OrderBy(f => GedDate.SortKey(f.Marriage?.Date)).ThenBy(f => f.Xref, StringComparer.Ordinal)];
 
-        static bool IsDated(GedFamily f) => GedDate.SortKey(f.Marriage?.Date) != DateTime.MaxValue;
-    }
+    /// <summary>The marriages with a spouse, in the order they are numbered.</summary>
+    public IReadOnlyList<GedFamily> Marriages() => [.. FamiliesByMarriage().Where(f => f.SpouseOf(this) != null)];
 
     // OBJE links in document order. The first whose object holds an image
     // marked MEDI _PORTRAIT is this person's portrait; the rest print with
@@ -270,7 +264,7 @@ public sealed class GedIndividual
         string fm = FirstMiddle();
         string ln = LastName;
 
-        foreach (var fam in FamSpouse)
+        foreach (var fam in FamiliesByMarriage())
         {
             var other = fam.SpouseOf(this);
             if (other == husband) break;
@@ -334,6 +328,8 @@ public sealed class GedModel
     public Dictionary<string, GedFamily>      Families    { get; } = new();
     public Dictionary<string, GedSourceRecord> Sources    { get; } = new();
     public Dictionary<string, GedMediaObject>  Media      { get; } = new();
+    /// <summary>The level-0 records the model was built from, by xref.</summary>
+    public IReadOnlyDictionary<string, GedRecord> Records { get; internal set; } = new Dictionary<string, GedRecord>();
     // Keyed by source xref.
     public ILookup<string, GedCitingStructure> CitingStructures { get; internal set; } =
         Array.Empty<GedCitingStructure>().ToLookup(c => c.Xref);

@@ -128,7 +128,7 @@ public sealed class CheckPlausibilityTool
     {
         if (!_paths.TryRead(changesetPath, "changesetPath", out string fullChangeset, out string? pathError))
             return CallToolResults.Error(pathError!);
-        if (!ChangesetRequest.TryLoad(fullChangeset, items, out var request, out var error))
+        if (!ChangesetRequest.TryLoad(fullChangeset, _paths.GedcomPath!, items, out var request, out var error))
             return error!;
         if (!PriorChangesets.TryRead(after, _paths, out var prior, out string? afterError))
             return CallToolResults.Error(afterError!);

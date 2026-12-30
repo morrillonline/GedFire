@@ -41,7 +41,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "4.18";
+    public const string SchemaVersion = "4.20";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -74,6 +74,10 @@ public static class ChangesetDialect
 
     static DialectField Citations(string description) =>
         Objs("citations", "citation", "Source citations, always an array; omit or leave empty for none. " + description);
+
+    static readonly DialectField At = new("at", DialectType.String,
+        "A handle from get_record with handles: true, such as \"@I1@:1a2b3c4d\". It stands for record and for whatever selects the fact, citation or note, so omit those fields.")
+    { Pattern = GedCore.Apply.Handles.Pattern };
 
     static readonly DialectField Findings =
         Strs("findings", "The ids of the findings-table entries this op rests on, written by draft_changeset.");
@@ -117,6 +121,7 @@ public static class ChangesetDialect
     public static readonly IReadOnlyList<DialectShape> Ops =
     [
         OpShape("createOrUpdateVital",
+            At,
             Xref("record", "Target person or family xref.", required: true),
             Str("fact", "The GEDCOM tag to assert. NAME and SEX take value; BIRT, DEAT, MARR, CENS and the other events take date and place; OCCU, RESI, EVEN and the other attributes take value, date and place.", required: true),
             Value, Date, Place, Match,
@@ -126,6 +131,7 @@ public static class ChangesetDialect
             Citations("They cite the fact this op writes."),
             Enum("replacedCitations", "What happens to the citations already on a fact whose value this op replaces: \"keep\" (default) or \"drop\".", "keep", "drop")),
         OpShape("deleteVital",
+            At,
             Xref("record", "Target person or family xref.", required: true),
             Str("fact", "The fact or attribute tag to remove, with its citations; not a link, citation, note or media tag.", required: true),
             Match),
@@ -162,11 +168,13 @@ public static class ChangesetDialect
         OpShape("deleteSource",
             Xref("xref", "The source's xref. Absent is a no-op. Refused while any structure still cites it: delete those citations first, so provenance is never silently lost.", required: true)),
         OpShape("createOrUpdateCitation",
+            At,
             Xref("record", "The person or family xref: the fact's record, or the record whose own citations are addressed.", required: true),
             CitedFact, CitedNote, RecordLevel,
             Match,
             Citations("At least one is required.") with { Required = true, MinItems = 1 }),
         OpShape("deleteCitation",
+            At,
             Xref("record", "The person or family xref: the fact's record, or the record whose own citations are addressed.", required: true),
             CitedFact, CitedNote, RecordLevel,
             Match,
@@ -176,6 +184,7 @@ public static class ChangesetDialect
             Blankable(Str("commentary", "With source @VOID@: the exact text of the commentary to remove.")),
             Blankable(Str("text", "The citation's DATA.TEXT exactly as held, to remove the one citation of the source that holds it; it is sought across every fact the selector matches. A text two selected citations hold is refused."))),
         OpShape("deleteCitationText",
+            At,
             Xref("record", "The person or family xref holding the citation.", required: true),
             CitedFact, CitedNote, RecordLevel,
             Match,
@@ -184,6 +193,7 @@ public static class ChangesetDialect
             new DialectField("quay", DialectType.Integer, "The citation's QUAY; omit it to select a citation with none.") { Minimum = 0, Maximum = 3 },
             Blankable(Str("text", "The citation's current DATA.TEXT, exactly as held. Refused when it differs from the held text.", required: true))),
         OpShape("deleteCitationPagePart",
+            At,
             Xref("record", "The person or family xref holding the citation.", required: true),
             CitedFact, CitedNote, RecordLevel,
             Match,
@@ -192,6 +202,7 @@ public static class ChangesetDialect
             new DialectField("quay", DialectType.Integer, "The citation's QUAY; omit it to select a citation with none.") { Minimum = 0, Maximum = 3 },
             Blankable(Str("part", "The text to remove from the page, its separator included. It must occur in the page exactly once, and the page must not be left blank.", required: true))),
         OpShape("createOrUpdateNote",
+            At,
             Xref("record", "Target person or family xref; a person for purpose biography.", required: true),
             Str("fact", "The tag of the fact the note is under, such as NAME for a note on a person's name; omit it for a note of the record itself."),
             Match,
@@ -205,6 +216,7 @@ public static class ChangesetDialect
             Enum("replacedCitations", "What happens to the citations already on a note this op rewrites: \"keep\" (default) or \"drop\".", "keep", "drop"),
             new DialectField("deleteUncitedSources", DialectType.Boolean, "Delete each source a dropped citation named that nothing in the file cites once every op has applied. A source uncited before the changeset is not touched.")),
         OpShape("deleteNote",
+            At,
             Xref("record", "Target person or family xref.", required: true),
             Blankable(Str("note", "The note's exact current text, to remove. Its citations go with it. A note the record holds as a pointer to a shared note loses the pointer, and the shared note is deleted once nothing in the file points to it.", required: true)),
             Str("fact", "The tag of the fact that holds the note, such as NAME for a note on a person's name; omit it for a note of the record itself. Refused when two notes under the record's facts of the tag have the text."),
@@ -232,9 +244,6 @@ public static class ChangesetDialect
             Enum("role", "\"father\" or \"mother\".", "father", "mother") with { Required = true },
             Xref("parent", "The parent's xref to unlink; when given, nothing is removed unless that person holds the role."),
             Xref("family", "Which parent family, when the person has more than one.")),
-        OpShape("orderFamilies",
-            Xref("person", "The person whose marriages are reordered.", required: true),
-            Strs("families", "Every family the person is a partner in, each once, in the new order. A family page numbers undated marriages in this order and dated ones by date.") with { Required = true, MinItems = 1 }),
         OpShape("createOrUpdateStructure",
             Str("record", "The record written in: its xref, \"HEAD\", or with recordType a new @New<token>@ placeholder.", required: true),
             Str("recordType", "To create a record: REPO, SUBM, SNOTE or an extension tag. A record already holding the value and substructures is reused."),

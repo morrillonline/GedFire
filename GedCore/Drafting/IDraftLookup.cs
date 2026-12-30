@@ -117,4 +117,8 @@ public sealed record ExistingMedia(string? Title, IReadOnlyList<DraftMediaFile> 
 public sealed record ExistingFact(string? Date, string? Place, IReadOnlyList<ExistingCitation> Citations, string? Value = null);
 
 /// <summary>A citation the document already holds on a fact; <paramref name="Title"/> names the source in prose.</summary>
-public sealed record ExistingCitation(string Source, string? Page, string? DataText, int? Quay, string? Title = null);
+public sealed record ExistingCitation(string Source, string? Page, string? DataText, int? Quay, string? Title = null)
+{
+    /// <summary>The citation's DATA.TEXT exactly as held, markers included.</summary>
+    public string? HeldText { get; init; }
+}

@@ -116,9 +116,9 @@ public sealed class CreateOrUpdateVitalOp : ChangeOp
         if (Mode == "add")
             return;   // add always creates (or no-ops on an identical re-run); no selector to satisfy
         if (res.Ambiguous)
-            errors.Add($"{Context}: ambiguous — {res.MatchCount} {Fact} facts match; refine \"match\"");
+            errors.Add($"{Context}: ambiguous — {res.MatchCount} {Fact} facts match; refine \"match\"{Handles.Choices(target, Fact)}");
         else if (res.Fact is null && Match is not null && FactSatisfyingRequest(target) is null)
-            errors.Add($"{Context}: no {Fact} matches \"match\"");
+            errors.Add($"{Context}: no {Fact} matches \"match\"{Handles.Choices(target, Fact)}");
         else if (Remove.Count > 0 && res.Fact is null && FactSatisfyingRequest(target) is null)
             errors.Add($"{Context}: no {Fact} to remove {string.Join(" or ", Remove)} from");
         else if (Match is null && res.Fact is not null && !SingleValuedFacts.Contains(Fact)
@@ -356,7 +356,7 @@ public sealed class DeleteVitalOp : ChangeOp
         if (OpChecks.RejectNonFact(ctx, $"{Kind} {Fact} on {Record}", Record, Fact, errors)) return;
         var target = ctx.Existing(Record);
         if (target is not null && Resolve.Fact(target, Fact, Match).Ambiguous)
-            errors.Add($"{Kind} {Fact} on {Record}: ambiguous — multiple {Fact} facts match; refine \"match\"");
+            errors.Add($"{Kind} {Fact} on {Record}: ambiguous — multiple {Fact} facts match; refine \"match\"{Handles.Choices(target, Fact)}");
     }
 
     internal override void Apply(ApplyState state, List<string> log)

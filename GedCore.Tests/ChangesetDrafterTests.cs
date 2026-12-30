@@ -745,7 +745,7 @@ public class ChangesetDrafterTests
         var result = new ChangesetDrafter(new FakeLookup()).Draft(
             [Finding("F-1", Source("Register", "p. 2"), "x", [Fact("BIRT", "1800", null)])], notes: [note]);
 
-        Assert.Equal("notes[0].cites[0].finding \"F-9\" is not a finding of this draft, nor a finding file beside it (F-9.json).", Assert.Single(result.Errors));
+        Assert.Equal("notes[0].cites[0].finding \"F-9\" is not a finding of this draft, nor a finding file in or beside its folder (F-9.json).", Assert.Single(result.Errors));
     }
 
     [Fact]
@@ -755,7 +755,7 @@ public class ChangesetDrafterTests
         var missing = Finding("F-1", Source("Register", "p. 2"), "x", [Fact("BIRT", "1800", null) with { Cites = [new DraftCite("F-9", 2, null)] }]);
 
         Assert.StartsWith("findings[0].facts[0].cites[0].finding \"F-1\" is the fact's own finding", Assert.Single(Draft(own).Errors));
-        Assert.Equal("findings[0].facts[0].cites[0].finding \"F-9\" is not a finding of this draft, nor a finding file beside it (F-9.json).",
+        Assert.Equal("findings[0].facts[0].cites[0].finding \"F-9\" is not a finding of this draft, nor a finding file in or beside its folder (F-9.json).",
             Assert.Single(Draft(missing).Errors));
     }
 

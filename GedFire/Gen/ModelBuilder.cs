@@ -17,7 +17,7 @@ public static class ModelBuilder
         var individuals = new IndividualParser(pending, events, sourceRefs, notes, mediaLinks);
         var families = new FamilyParser(pending, events, sourceRefs, notes, mediaLinks);
 
-        var model = new GedModel();
+        var model = new GedModel { Records = doc.ByXref };
 
         // Pass 1: create objects from level-0 records.
         foreach (var rec in doc.Records)

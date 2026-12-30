@@ -268,7 +268,7 @@ public class FindingValidatorTests : IDisposable
     {
         var result = new FindingValidator(null, null, requireDraft: false).Validate(Fixture("F-106.json"), [Fixture("F-100.json").Draft!]);
 
-        Assert.Equal("F-106.json (findings[0]).facts[0].cites[0].finding \"F-105\" is not a finding of this draft, nor a finding file beside it (F-105.json).", Assert.Single(result.Errors));
+        Assert.Equal("F-106.json (findings[0]).facts[0].cites[0].finding \"F-105\" is not a finding of this draft, nor a finding file in or beside its folder (F-105.json).", Assert.Single(result.Errors));
     }
 
     [Fact]

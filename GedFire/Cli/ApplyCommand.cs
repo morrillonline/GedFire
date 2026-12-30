@@ -1,4 +1,5 @@
 using GedCore.Apply;
+using GedFire.Mcp;
 
 namespace GedFire.Cli;
 
@@ -22,7 +23,7 @@ public sealed class ApplyCommand : SynchronousOptionCommand
 
         if (context.FileMissing(input, "File") || context.FileMissing(changesPath, "File")) return 1;
 
-        var reading = Changeset.Read(File.ReadAllText(changesPath));
+        var reading = ChangesetFile.Read(File.ReadAllText(changesPath), input).Reading;
         if (reading.Changeset is not { } changeset)
         {
             context.Error.WriteLine($"APPLY FAILED — {changesPath} does not satisfy the changeset contract; file not modified:");

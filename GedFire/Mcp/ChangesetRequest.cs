@@ -1,4 +1,6 @@
+using GedCore;
 using GedCore.Apply;
+using GedCore.Ged70;
 using ModelContextProtocol.Protocol;
 
 namespace GedFire.Mcp;
@@ -12,18 +14,19 @@ namespace GedFire.Mcp;
 sealed record ChangesetRequest(string Json, Changeset Changeset, int[] ItemNumbers)
 {
     /// <param name="fullPath">The changeset file, already resolved by <see cref="ToolPaths"/>.</param>
-    public static bool TryLoad(string fullPath, string items, out ChangesetRequest? request, out CallToolResult? error)
+    /// <param name="gedcomPath">The tree any handle in the changeset was read from.</param>
+    public static bool TryLoad(string fullPath, string gedcomPath, string items, out ChangesetRequest? request, out CallToolResult? error)
     {
-        bool loaded = TryRead(fullPath, items, out request, out string? message);
+        bool loaded = TryRead(fullPath, gedcomPath, items, out request, out string? message);
         error = loaded ? null : CallToolResults.Error(message!);
         return loaded;
     }
 
     /// <summary>The selected items of a changeset that satisfies the contract; a contract error is the refusal's message.</summary>
-    public static bool TryRead(string fullPath, string items, out ChangesetRequest? request, out string? error)
+    public static bool TryRead(string fullPath, string gedcomPath, string items, out ChangesetRequest? request, out string? error)
     {
         request = null;
-        if (!ChangesetFile.TryRead(fullPath, out var file, out error)) return false;
+        if (!ChangesetFile.TryRead(fullPath, gedcomPath, out var file, out error)) return false;
         if (file!.Reading.Changeset is null)
         {
             error = $"{fullPath} does not satisfy the changeset contract: {string.Join("; ", file.Reading.Errors)}";
@@ -46,7 +49,7 @@ sealed record ChangesetRequest(string Json, Changeset Changeset, int[] ItemNumbe
 sealed record ChangesetFile(string Json, ChangesetReading Reading)
 {
     /// <summary>False only when <paramref name="fullPath"/>, resolved by <see cref="ToolPaths"/>, names no file; a file that does not satisfy the contract is still read.</summary>
-    public static bool TryRead(string fullPath, out ChangesetFile? file, out string? error)
+    public static bool TryRead(string fullPath, string gedcomPath, out ChangesetFile? file, out string? error)
     {
         file = null;
         if (!File.Exists(fullPath))
@@ -55,9 +58,22 @@ sealed record ChangesetFile(string Json, ChangesetReading Reading)
             return false;
         }
 
-        string json = File.ReadAllText(fullPath);
-        file = new ChangesetFile(json, Changeset.Read(json));
+        file = Read(File.ReadAllText(fullPath), gedcomPath);
         error = null;
         return true;
+    }
+
+    /// <summary>A changeset's text with its handles written out, as read against the contract.</summary>
+    public static ChangesetFile Read(string text, string gedcomPath)
+    {
+        var expanded = Handles.Expand(text, () => Tree(gedcomPath));
+        return new ChangesetFile(expanded.Json,
+            expanded.Errors.Count > 0 ? new ChangesetReading(null, expanded.Errors) : Changeset.Read(expanded.Json));
+    }
+
+    static GedDocument Tree(string gedcomPath)
+    {
+        using var stream = File.OpenRead(gedcomPath);
+        return Ged70Parser.Read(stream);
     }
 }

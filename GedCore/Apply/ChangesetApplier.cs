@@ -117,19 +117,21 @@ public static class ChangesetApplier
         result.QuotationStrip = QuotationStrip.Of(selectedOps);
         result.PageStrip = PageStrip.Of(selectedOps);
 
+        // Every stage runs even after a refusal, so one call reports all that is wrong.
         var ctx = new ResolutionContext(doc);
+        var refused = new HashSet<ChangeOp>(ReferenceEqualityComparer.Instance);
         foreach (var op in selectedOps)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            int errorsBefore = result.Errors.Count;
             op.Validate(ctx, result.Errors);
-            if (result.Errors.Count == 0
-                && op is CreateOrUpdateVitalOp { Fact: "SEX", Mode: "upsert", Value.Text: { } sex } vital)
+            if (result.Errors.Count > errorsBefore) refused.Add(op);
+            else if (op is CreateOrUpdateVitalOp { Fact: "SEX", Mode: "upsert", Value.Text: { } sex } vital)
                 ctx.PlannedSex[vital.Record] = sex;
         }
         foreach (var item in selectedItems)
             SharedSourceCopier.ValidateItem(doc, item, result.Errors);
         result.Errors.AddRange(usedSources.SelectMany(g => g.TextErrors).Concat(selectedItems.SelectMany(i => i.TextErrors)));
-        if (result.Errors.Count > 0) return result;
 
         // New-person duplicate detection runs after every op's own Validate,
         // once ResolutionContext.Placeholders is fully populated and every
@@ -137,57 +139,38 @@ public static class ChangesetApplier
         // couldn't see operations after the creating PersonRef.
         PersonDuplicateDetector.Check(doc, ctx, selectedOps, result.Errors, result.Log);
         result.Errors.AddRange(RelativeDuplicateCheck.Check(selectedOps, new DocumentRelatives(doc)));
-        if (result.Errors.Count > 0) return result;
 
-        result.Log.Add($"validation OK ({selectedOps.Count} ops, items {string.Join(",", itemNumbers.OrderBy(n => n))})");
+        if (result.Errors.Count == 0)
+            result.Log.Add($"validation OK ({selectedOps.Count} ops, items {string.Join(",", itemNumbers.OrderBy(n => n))})");
 
         // Dry-run runs the same in-memory Apply sequence as the real path but skips
         // StampChangeDates, serialization, and OutputBytes, so validate_changeset sees the
         // same "after" state apply_changeset does. The mutation is on doc and is discarded.
         var state = utcNow is { } fixedClock ? new ApplyState(doc) { UtcNow = fixedClock } : new ApplyState(doc);
         state.CitationLinkCandidates.UnionWith(CitationLinks.Cited(doc));
-        try
+        var run = new OpRun(state, result, refused, cancellationToken);
+        foreach (var op in usedSources.SelectMany(g => g.Ops)) run.Apply(op);
+        foreach (var item in selectedItems)
         {
-            foreach (var op in usedSources.SelectMany(g => g.Ops))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                op.Apply(state, result.Log);
-            }
-            foreach (var item in selectedItems)
-            {
-                state.BeginItem(item.Number);
-                int mutationsBefore = state.Mutations;
-                SharedSourceCopier.PrepareItem(state, item, result.Log);
-                foreach (var op in item.Ops)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    state.CurrentOp = op;
-                    op.Apply(state, result.Log);
-                }
-                state.CurrentOp = null;
-                if (state.Mutations == mutationsBefore) state.Journal.UnchangedItems.Add(item.Number);
-                result.Log.Add($"item {item.Number}: applied ({item.Target})");
-            }
+            state.BeginItem(item.Number);
+            int mutationsBefore = state.Mutations;
+            run.Attempt(() => SharedSourceCopier.PrepareItem(state, item, result.Log));
+            foreach (var op in item.Ops) run.Apply(op);
+            state.CurrentOp = null;
+            if (state.Mutations == mutationsBefore) state.Journal.UnchangedItems.Add(item.Number);
+            result.Log.Add($"item {item.Number}: applied ({item.Target})");
+        }
+        if (result.Errors.Count > 0) return result;
+
+        run.Attempt(() =>
+        {
             ApplyFamsBackLinks(state, result.Log);
             ApplyFamcBackLinks(state, result.Log);
             SharedNotes.DeleteUnused(state, result.Log);
             UncitedSources.Delete(state, result.Log);
             CitationLinks.DeleteUnused(state, result.Log);
-        }
-        catch (OpRefusedException ex)
-        {
-            result.Errors.Add(ex.Message);
-            return result;
-        }
-        catch (InvalidOperationException ex)
-        {
-            // An op's own assumptions about the document state were violated at
-            // apply time (e.g. Validate and Apply resolved a target differently) —
-            // report it through the normal failure path rather than an unhandled
-            // exception. Nothing has been written yet, so the file is untouched.
-            result.Errors.Add($"apply-time invariant violated: {ex.Message}");
-            return result;
-        }
+        });
+        if (result.Errors.Count > 0) return result;
 
         result.Journal = state.Journal;
         state.Journal.Minted = state.MintedXrefs;
@@ -228,6 +211,33 @@ public static class ChangesetApplier
         result.OutputBytes = newBytes;
         result.Success = true;
         return result;
+    }
+
+    /// <summary>Applies ops one at a time, recording each refusal and going on to the next.</summary>
+    private sealed class OpRun(ApplyState state, ApplyResult result, HashSet<ChangeOp> refused, CancellationToken cancellationToken)
+    {
+        public void Apply(ChangeOp op)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (refused.Contains(op)) return;
+            state.CurrentOp = op;
+            Attempt(() => op.Apply(state, result.Log));
+        }
+
+        public void Attempt(Action step)
+        {
+            try { step(); }
+            catch (OpRefusedException ex) { Refuse(ex.Message); }
+            // An op's assumptions about the document were violated at apply time; nothing has been written.
+            catch (InvalidOperationException ex) { Refuse($"apply-time invariant violated: {ex.Message}"); }
+            // After a refusal the tree lacks what that op would have written, so a later op may fail only for that.
+            catch (Exception ex) when (ex is not OperationCanceledException && result.Errors.Count > 0) { }
+        }
+
+        private void Refuse(string error)
+        {
+            if (!result.Errors.Contains(error)) result.Errors.Add(error);
+        }
     }
 
     /// <summary>Record tags whose changes are worth a CHAN change-date stamp.</summary>

@@ -107,7 +107,7 @@ internal sealed class MarriageWriter(
         if (toldOnlyHere)
         {
             notes.WritePersonNotes(spouse, page);
-            foreach (var other in spouse.FamSpouse.Where(o => o != f && o.Children.Count == 0))
+            foreach (var other in spouse.FamiliesByMarriage().Where(o => o != f && o.Children.Count == 0))
                 notes.WriteNarrativeNotes(other.NarrativeNotes, page);
         }
     }

@@ -34,29 +34,29 @@ public sealed class FamilyUrlResolver
 
         if (hasParents && hasSpouses)
         {
-            foreach (var f in indi.FamSpouse)
+            foreach (var f in indi.FamiliesByMarriage())
                 if (f.Children.Count > 0) return FamilyUrl(f);
             return FamilyUrl(indi.FamChild!);
         }
 
         if (!hasParents && hasSpouses)
         {
-            foreach (var f in indi.FamSpouse)
+            foreach (var f in indi.FamiliesByMarriage())
                 if (f.Children.Count > 0) return FamilyUrl(f);
 
             if (!indi.IsMale && indi.FamSpouse.Count > 0)
-                return FamilyUrl(indi.FamSpouse[0]);
+                return FamilyUrl(indi.FamiliesByMarriage()[0]);
 
-            foreach (var f in indi.FamSpouse)
+            foreach (var f in indi.FamiliesByMarriage())
             {
                 var spouse = f.SpouseOf(indi);
                 if (spouse?.FamChild != null) return FamilyUrl(spouse.FamChild);
             }
-            foreach (var f in indi.FamSpouse)
+            foreach (var f in indi.FamiliesByMarriage())
             {
                 var spouse = f.SpouseOf(indi);
                 if (spouse == null) continue;
-                foreach (var f2 in spouse.FamSpouse)
+                foreach (var f2 in spouse.FamiliesByMarriage())
                     if (f2.Children.Count > 0) return FamilyUrl(f2);
             }
         }
@@ -76,7 +76,7 @@ public sealed class FamilyUrlResolver
         if (primary == secondary) secondary = null;
 
         bool stepChildren = primary.FamSpouse.Any(f => f != fam && f.Children.Count > 0);
-        var  otherFam     = primary.FamSpouse.FirstOrDefault(f => f != fam && f.Children.Count > 0);
+        var  otherFam     = primary.FamiliesByMarriage().FirstOrDefault(f => f != fam && f.Children.Count > 0);
 
         if (fam.Children.Count == 0 && !stepChildren && primary.FamChild != null)
             return StoreUrl(fam, FamilyUrl(primary.FamChild));

@@ -217,7 +217,10 @@ public sealed class DraftPackageTool
 
         string sha = Sha256Hex(bytes);
         using var reader = new StreamReader(new MemoryStream(bytes));
-        string json = reader.ReadToEnd();
+        var file = _validator.Read(reader.ReadToEnd());
+        if (file.Reading.Changeset is null && file.Reading.Errors.Count > 0)
+            return new PackageChangesetResult(number, path, sha, false, [.. file.Reading.Errors.Select(e => $"{path} is not a readable changeset: {e}")]);
+        string json = file.Json;
         var (errors, run) = _validator.Check(path, json, after, cancellationToken);
         if (errors.Count == 0)
         {
@@ -243,11 +246,11 @@ public sealed class DraftPackageTool
         return (path, Sha256Hex(bytes));
     }
 
-    static ProposalChangeset Presented(string path)
+    static ProposalChangeset Presented(string path, string gedcomPath)
     {
         byte[] bytes = File.ReadAllBytes(path);
         using var reader = new StreamReader(new MemoryStream(bytes));
-        return new ProposalChangeset(path, Sha256Hex(bytes), reader.ReadToEnd());
+        return new ProposalChangeset(path, Sha256Hex(bytes), ChangesetFile.Read(reader.ReadToEnd(), gedcomPath).Json);
     }
 
     static string Sha256Hex(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
@@ -355,7 +358,7 @@ public sealed class DraftPackageTool
         if (!paths.TryReadAll(names, "replaces.changesetPaths", out var fullPaths, out error)) return false;
         try
         {
-            var changesets = fullPaths.Select(Presented).ToList();
+            var changesets = fullPaths.Select(f => Presented(f, paths.GedcomPath!)).ToList();
             denied = new DeniedProposal(Path.GetFileName(full), File.ReadAllText(full), changesets);
             return true;
         }

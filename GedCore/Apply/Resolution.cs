@@ -132,11 +132,14 @@ internal static class Resolve
     {
         if (match is null) return true;
         if (match.Text is not null && fact.Value != match.Text) return false;
+        // A blank date or place selects the instance that has none.
         if (match.Date is not null &&
-            !fact.ChildrenByTag("DATE").Any(d => NodeBuilder.PadDay(d.Value) == NodeBuilder.PadDay(match.Date)))
+            !(match.Date.Length == 0 ? !fact.ChildrenByTag("DATE").Any(d => d.Value.Length > 0)
+                : fact.ChildrenByTag("DATE").Any(d => NodeBuilder.PadDay(d.Value) == NodeBuilder.PadDay(match.Date))))
             return false;
         if (match.Place is not null &&
-            !fact.ChildrenByTag("PLAC").Any(p => p.Value == match.Place))
+            !(match.Place.Length == 0 ? !fact.ChildrenByTag("PLAC").Any(p => p.Value.Length > 0)
+                : fact.ChildrenByTag("PLAC").Any(p => p.Value == match.Place)))
             return false;
         return true;
     }

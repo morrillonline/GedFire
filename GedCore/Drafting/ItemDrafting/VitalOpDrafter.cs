@@ -185,7 +185,7 @@ internal sealed class VitalOpDrafter(IRecordHistory history)
         var op = CitationOp(record, tag, held?.Date, held?.Place);
 
         var cites = citations.ForFacts(attached);
-        if (held is not null)
+        if (held is not null && !Drops(attached))
             cites.AddRange(RestatedCitations(
                 new FactKey(record, tag, null, null, null, "", null), held, cites, [.. attached.Select(a => a.Finding.Id).Distinct()], decisions));
         AttachCitations(op, cites);
@@ -232,7 +232,7 @@ internal sealed class VitalOpDrafter(IRecordHistory history)
     JsonObject VitalOp(FactKey key, List<Asserted> facts, Placement placement, CitationSet citations, List<DraftDecision> decisions)
     {
         var cites = citations.ForFacts(facts);
-        if (placement.Instance is { } instance)
+        if (placement.Instance is { } instance && !Drops(facts))
             cites.AddRange(RestatedCitations(key, instance, cites, [.. facts.Select(a => a.Finding.Id).Distinct()], decisions));
 
         var op = new JsonObject { ["op"] = "createOrUpdateVital", ["record"] = key.Record, ["fact"] = key.Tag };
@@ -245,6 +245,9 @@ internal sealed class VitalOpDrafter(IRecordHistory history)
         AttachCitations(op, cites);
         return Backed(op, facts.Select(a => a.Finding.Id));
     }
+
+    // A citation the finding drops is not stated again by the op that drops it.
+    static bool Drops(List<Asserted> facts) => facts.Any(a => a.Fact.ReplacedCitations == "drop");
 
     static void AddPayload(JsonObject op, FactKey key)
     {

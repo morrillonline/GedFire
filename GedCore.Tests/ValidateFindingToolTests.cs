@@ -162,7 +162,7 @@ public class ValidateFindingToolTests : IDisposable
         var drafted = Structured(await new DraftChangesetTool(session, new ToolGate()).HandleAsync(
             new DraftChangesetArguments(default, default, Arg(JsonSerializer.Serialize(paths)), default, default), CancellationToken.None));
 
-        const string error = "facts[0].cites[0].finding \"F-105\" is not a finding of this draft, nor a finding file beside it (F-105.json).";
+        const string error = "facts[0].cites[0].finding \"F-105\" is not a finding of this draft, nor a finding file in or beside its folder (F-105.json).";
         Assert.EndsWith(error, Assert.Single(validated.GetProperty("findings")[0].GetProperty("errors").EnumerateArray()).GetString());
         Assert.EndsWith(error, Assert.Single(drafted.GetProperty("errors").EnumerateArray()).GetString());
     }

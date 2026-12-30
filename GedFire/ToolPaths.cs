@@ -31,6 +31,9 @@ public sealed class ToolPaths
         return new ToolPaths(CanonicalPath.Of(folder), null);
     }
 
+    /// <summary>The GEDCOM, canonical; null for a tool that has none.</summary>
+    public string? GedcomPath => _gedcom;
+
     /// <summary>The GEDCOM's folder, canonical: every path a tool reads or writes is inside it.</summary>
     public string Root { get; }
 

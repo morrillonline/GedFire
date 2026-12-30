@@ -214,7 +214,7 @@ public class RegisterWriterTests
     }
 
     [Fact]
-    public void Marriages_AreNumberedByDate_AndAnUndatedOneKeepsItsPlace()
+    public void Marriages_AreNumberedByDate_WithUndatedOnesLast_WhateverTheFileOrder()
     {
         string ged = Ged.ReplaceLineEndings("\n").Replace("1 FAMS @F3@\n0 @I5@", "1 FAMS @F3@\n1 FAMS @F5@\n1 FAMS @F6@\n0 @I5@") + """
 
@@ -239,8 +239,8 @@ public class RegisterWriterTests
         string sketch = Sketch(Generate55(ged), "Nathaniel Ash");
 
         int first = sketch.IndexOf(" He married, first, 4 April 1810, <span class=\"rg-name\">Delia Frost", StringComparison.Ordinal);
-        int second = sketch.IndexOf(" He married, second, <span class=\"rg-name\">Ruth Gage", StringComparison.Ordinal);
-        int third = sketch.IndexOf(" He married, third, in Andover, New Hampshire, 28 November 1815,", StringComparison.Ordinal);
+        int second = sketch.IndexOf(" He married, second, in Andover, New Hampshire, 28 November 1815,", StringComparison.Ordinal);
+        int third = sketch.IndexOf(" He married, third, <span class=\"rg-name\">Ruth Gage", StringComparison.Ordinal);
         Assert.True(first >= 0 && first < second && second < third);
     }
 }

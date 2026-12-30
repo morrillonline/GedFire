@@ -115,9 +115,9 @@ public sealed class CreateOrUpdateCitationOp : ChangeOp
         var target = ctx.Existing(Record);
         if (target is null || (Fact is null && Note is null)) return;
         if (Address.IsAmbiguous(target))
-            errors.Add($"{Context}: ambiguous — several {Fact} facts match; refine \"match\"");
+            errors.Add($"{Context}: ambiguous — several {Fact} facts match; refine \"match\"{Handles.Choices(target, Fact)}");
         else if (Address.Resolve(target) is null)
-            errors.Add($"{Context}: {Address.MissingStructure}");
+            errors.Add($"{Context}: {Address.MissingStructure}{Handles.Choices(target, Note is null ? Fact : null)}");
     }
 
     internal override void Apply(ApplyState state, List<string> log)
@@ -212,7 +212,7 @@ public sealed class DeleteCitationOp : ChangeOp
         }
         if (Address.IsAmbiguous(target))
         {
-            errors.Add($"{Context}: ambiguous — multiple {Fact} facts match; refine \"match\"");
+            errors.Add($"{Context}: ambiguous — multiple {Fact} facts match; refine \"match\"{Handles.Choices(target, Fact)}");
             return;
         }
         if (Fact is null && Note is null && !ctx.HoldsFacts(Record)) return;   // shape error already reported
@@ -222,7 +222,7 @@ public sealed class DeleteCitationOp : ChangeOp
 
     // The citations of the source the page and grade select; a selector not given selects them all.
     private List<GedRecord> Selected(IReadOnlyList<GedRecord> cited) =>
-        [.. cited.Where(c => (Page is null || c.FirstChild("PAGE")?.Value == Page)
+        [.. cited.Where(c => (Page is null || (c.FirstChild("PAGE")?.Value ?? "") == Page)
                              && (Quay is null || c.FirstChild("QUAY")?.Value == Quay.Value.ToString()))];
 
     // The selected citations, across every structure the address names, that hold the text.

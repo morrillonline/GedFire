@@ -23,7 +23,7 @@ public class ChangesetOpsCatalogTests
         "createOrUpdateSource", "createOrUpdateCitation", "createOrUpdateNote", "createOrUpdateMedia",
         "deleteVital", "deleteSpouse", "deleteChild", "deleteParent", "deletePerson", "deleteFamily",
         "deleteSource", "deleteCitation", "deleteCitationText", "deleteCitationPagePart", "deleteNote", "deleteMedia", "deleteMediaLink",
-        "mergePerson", "mergeFamily", "orderFamilies", "createOrUpdateStructure", "deleteStructure",
+        "mergePerson", "mergeFamily", "createOrUpdateStructure", "deleteStructure",
     ];
 
     [Fact]
@@ -93,7 +93,7 @@ public class ChangesetOpsCatalogTests
     {
         var tool = new DescribeChangesetOpsTool(new ToolGate());
 
-        var result = await tool.HandleAsync(CancellationToken.None);
+        var result = await tool.HandleAsync(default, CancellationToken.None);
 
         Assert.False(result.IsError);
         var structured = result.StructuredContent!.Value;
@@ -109,5 +109,49 @@ public class ChangesetOpsCatalogTests
             var changeset = Changeset.Parse($$"""{ "items": [ { "item": 1, "ops": [ {{exampleJson}} ] } ] }""");
             Assert.Equal(kind, changeset.Items.Single().Ops.Single().Kind);
         }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("""["createOrUpdateVital","deleteStructure"]""")]
+    public async Task DescribeChangesetOpsTool_ResultMeetsItsOwnOutputSchema(string? ops)
+    {
+        var tool = new DescribeChangesetOpsTool(new ToolGate());
+        using var argument = JsonDocument.Parse(ops ?? "null");
+
+        var result = await tool.HandleAsync(ops is null ? default : argument.RootElement, CancellationToken.None);
+
+        var schema = Json.Schema.JsonSchema.FromText(DescribeChangesetOpsTool.OutputSchemaJson,
+            new Json.Schema.BuildOptions { SchemaRegistry = new Json.Schema.SchemaRegistry() });
+        var structured = result.StructuredContent!.Value;
+        var evaluation = schema.Evaluate(structured, new Json.Schema.EvaluationOptions { OutputFormat = Json.Schema.OutputFormat.List });
+        Assert.True(evaluation.IsValid, string.Join("; ", (evaluation.Details ?? []).Where(d => d.Errors is not null)
+            .Select(d => $"{d.InstanceLocation}: {string.Join(", ", d.Errors!.Values)}")));
+    }
+
+    [Fact]
+    public async Task DescribeChangesetOpsTool_WithOps_ReturnsOnlyThoseAndWhatTheyHold()
+    {
+        var tool = new DescribeChangesetOpsTool(new ToolGate());
+        using var argument = JsonDocument.Parse("""["createOrUpdateVital"]""");
+
+        var structured = (await tool.HandleAsync(argument.RootElement, CancellationToken.None)).StructuredContent!.Value;
+
+        Assert.Equal("createOrUpdateVital", Assert.Single(structured.GetProperty("ops").EnumerateArray()).GetProperty("op").GetString());
+        var names = structured.GetProperty("structures").EnumerateArray().Select(s => s.GetProperty("name").GetString()).ToList();
+        Assert.Contains("citation", names);
+        Assert.DoesNotContain("mergeFact", names);
+    }
+
+    [Fact]
+    public async Task DescribeChangesetOpsTool_AnUnknownOp_IsRefusedByName()
+    {
+        var tool = new DescribeChangesetOpsTool(new ToolGate());
+        using var argument = JsonDocument.Parse("""["orderFamilies"]""");
+
+        var result = await tool.HandleAsync(argument.RootElement, CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.Contains("unknown op orderFamilies", ((ModelContextProtocol.Protocol.TextContentBlock)result.Content[0]).Text);
     }
 }

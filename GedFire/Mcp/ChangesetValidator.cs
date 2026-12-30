@@ -13,6 +13,9 @@ namespace GedFire.Mcp;
 
 sealed class ChangesetValidator(string documentPath, ChangesetPolicy? policy)
 {
+    /// <summary>The changeset's text with its handles written out, as read against the contract.</summary>
+    public ChangesetFile Read(string text) => ChangesetFile.Read(text, documentPath);
+
     public ValidationRun Check(string name, string json, PriorChangesets after, CancellationToken cancellationToken)
     {
         var reading = Changeset.Read(json);

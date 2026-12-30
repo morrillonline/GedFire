@@ -184,6 +184,28 @@ A person or source xref is refused, as is a `registerSubject` who is not a
 spouse in the family. The GEDCOM is never changed, so it works on a
 `--read-only` server.
 
+With `handles: true`, a person or family also lists `handles`: a code and a
+description for each fact, citation and note it holds. A changeset op gives
+the code as `at` in place of `record` and the fields that pick the item:
+
+```json
+{ "op": "createOrUpdateVital", "at": "@I2@:7c1e09ab", "value": "weaver" }
+```
+
+`createOrUpdateVital`, `deleteVital`, `createOrUpdateCitation`,
+`deleteCitation`, `deleteCitationText`, `deleteCitationPagePart`,
+`createOrUpdateNote` and `deleteNote` take `at`. A handle is computed from the
+item, so nothing is stored in the GEDCOM. A fact's handle covers its value,
+date and place, not its citations; a citation's covers its source, page and
+`quay`; a note's covers its text. Once those change, the old handle is refused
+and the refusal lists what the record holds now. Every handle is looked up in
+the file before any op runs, so an op that follows one which changed the same
+item must name it by its new values. A `createOrUpdateCitation` given a
+citation's handle takes one citation, which updates that one; a different
+source or page is refused. Identical items share a handle, and an op that
+would have to choose between them is refused. An ambiguous or unmatched
+selector is refused with the handles to choose from.
+
 `get_records` accepts up to 500 xrefs and preserves request order. With
 `includeSources`, it returns one top-level `sources` array. `fields` selects
 fields while retaining `recordType` and `xref`. An unknown field is an error;
@@ -1003,7 +1025,7 @@ that hold these shapes are built from the same definitions.
   the major version and with it the `$id`.
 - Release notes name every schema version change.
 
-Current versions: `finding` 5.7 (`unlink-spouse`, `delete-family`, `delete-person` and `merge` relations, and `corrections`; `finding-file` 5.9 and `correlation` 1.6 follow, the latter removing a relation with null in `relationEdits`; 5.6: a source takes `itemUrl` and `itemTitle`; `finding-file` 5.8, `correlation` 1.5 and `draft-report` 4.17 follow), `changeset` 4.18 (the `createOrUpdateStructure` and `deleteStructure` ops; 4.17: the `orderFamilies` op; `remove` on `createOrUpdateVital` and on a citation; `fact`, `match` and `allRecords` on `createOrUpdateNote`; a citation op takes `fact` with `note`; `note` on `createOrUpdateSource`; an empty `replacesPage` names the citation with no page; 4.16: a blank string is refused wherever it would be written to the file, the generic fact ops take only fact tags on people and families, and `recordLevel` addresses a person's own citations as well as a family's; 4.15: a citation takes `url` and `urlTitle`; `createOrUpdateSource` drops `accessed`, and `allCitations` allows `title`), `finding` 5.4 (an event fact may take `value` `"Y"` alone, with no date or place, for a record that says only that the event happened, request G85; 5.3: any finding may carry `search`, the search that found its record, with `hits` at least 1, request G87; 5.2: `purpose` takes `dead-end`, a search that found nothing, with its `search`, request G81; 5.1: an optional `purpose`, whose one value `biography` declares that a biography note entry cites
+Current versions: `finding` 5.8 (the `correct-text` correction; `finding-file` 5.10 follows; 5.7: `unlink-spouse`, `delete-family`, `delete-person` and `merge` relations, and `corrections`; `finding-file` 5.9 and `correlation` 1.6 follow, the latter removing a relation with null in `relationEdits`; 5.6: a source takes `itemUrl` and `itemTitle`; `finding-file` 5.8, `correlation` 1.5 and `draft-report` 4.17 follow), `changeset` 4.20 (`at` takes a handle on the fact, citation and note ops; 4.19: no `orderFamilies` op; 4.18: the `createOrUpdateStructure` and `deleteStructure` ops; 4.17: the `orderFamilies` op; `remove` on `createOrUpdateVital` and on a citation; `fact`, `match` and `allRecords` on `createOrUpdateNote`; a citation op takes `fact` with `note`; `note` on `createOrUpdateSource`; an empty `replacesPage` names the citation with no page; 4.16: a blank string is refused wherever it would be written to the file, the generic fact ops take only fact tags on people and families, and `recordLevel` addresses a person's own citations as well as a family's; 4.15: a citation takes `url` and `urlTitle`; `createOrUpdateSource` drops `accessed`, and `allCitations` allows `title`), `finding` 5.4 (an event fact may take `value` `"Y"` alone, with no date or place, for a record that says only that the event happened, request G85; 5.3: any finding may carry `search`, the search that found its record, with `hits` at least 1, request G87; 5.2: `purpose` takes `dead-end`, a search that found nothing, with its `search`, request G81; 5.1: an optional `purpose`, whose one value `biography` declares that a biography note entry cites
 the finding, request G61; 5.0, breaking: a finding holds no `notes`; a biography is given as `draft_changeset` note entries
 that cite the findings, request G55; 4.6: an exclusion's `contradiction.field` may also be `recordPerson`, `recordDeathYear`, `aliveAfter`, `minAge` or `estimatedBirth`, request G51; 4.5: an argument's anchor may be a classed object, an
 exclusion takes `contradiction`, and an argument must give an anchor, a survey, and for
@@ -1344,8 +1366,6 @@ The warning requests source review, is not an error, and does not block applicat
   reaches that note with both `fact` and `note`. A shared note held in several places is rewritten only with
   `allRecords: true`.
 - `createOrUpdateSource` takes `note`, the source's whole `NOTE`; `""` removes it.
-- `orderFamilies` sets the order of a person's marriages: `{ "op": "orderFamilies", "person": "@I1@",
-  "families": ["@F2@", "@F1@"] }`. It names every family the person is a partner in.
 
 ### Every other structure
 
@@ -1376,6 +1396,7 @@ and are reported as open decisions to confirm.
   citation (`source`, `page`, `quay`).
 - `correct-source` names a `source` and its corrected `author`, `title`, `publication`, `abbr` or `sourceNote`, for
   every citation of it.
+- `correct-text` names a citation the same way, with `oldText` and `newText`: those words of its text are replaced.
 
 In `correlate_finding`, a null in `relationEdits` removes that relation from the draft.
 
@@ -1891,7 +1912,7 @@ both are generated from the table the validator reads, so they cannot drift.
 `draft_changeset` writes only this form.
 
 - A changeset carries no version. The published schema is versioned instead
-  (`x-schemaVersion`, now 4.11). A `schemaVersion` key left by an earlier
+  (`x-schemaVersion`). A `schemaVersion` key left by an earlier
   release is refused as an unknown field; draft such a changeset again with
   `draft_changeset`.
 - Every object takes only the fields the contract defines: the envelope,
