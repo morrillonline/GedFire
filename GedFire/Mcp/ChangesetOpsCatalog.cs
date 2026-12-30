@@ -247,6 +247,18 @@ public static class ChangesetOpsCatalog
             "Reorder a person's marriages. \"families\" names every family the person is a partner in, once each; the " +
             "links themselves are unchanged.",
             """{ "op": "orderFamilies", "person": "@I1@", "families": [ "@F2@", "@F1@" ] }"""),
+        new("createOrUpdateStructure", "createOrUpdate", "Structure",
+            "Write any standard or extension structure the other ops do not: repositories, the submitter, the header, shared " +
+            "notes, associations, aliases, pedigree, identifiers and restrictions. Checked against GEDCOM 7: where the tag may " +
+            "stand, how many, and what value it takes. Family links, media files and CHAN are refused.",
+            """
+            { "op": "createOrUpdateStructure", "record": "@NewR@", "recordType": "REPO",
+              "substructures": [ { "tag": "NAME", "value": "County archive" } ] }
+            """),
+        new("deleteStructure", "delete", "Structure",
+            "Remove any structure, or a REPO, SUBM, SNOTE or extension record that nothing points to. A structure GEDCOM 7 " +
+            "requires cannot be removed alone. Absent → no-op.",
+            """{ "op": "deleteStructure", "record": "@I1@", "path": [ { "tag": "ASSO", "value": "@I2@" } ] }"""),
         new("deleteFamily", "delete", "Family",
             "Remove a FAM record, with its facts, notes and citations, and every link to it. The partners and children " +
             "stay in the file. Absent → no-op. To unlink one member, use deleteSpouse, deleteChild or deleteParent.",

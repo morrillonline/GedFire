@@ -174,6 +174,11 @@ public static class ChangesetApplier
             UncitedSources.Delete(state, result.Log);
             CitationLinks.DeleteUnused(state, result.Log);
         }
+        catch (OpRefusedException ex)
+        {
+            result.Errors.Add(ex.Message);
+            return result;
+        }
         catch (InvalidOperationException ex)
         {
             // An op's own assumptions about the document state were violated at
@@ -227,7 +232,7 @@ public static class ChangesetApplier
 
     /// <summary>Record tags whose changes are worth a CHAN change-date stamp.</summary>
     private static readonly HashSet<string> ChanEligibleTags =
-        new(StringComparer.Ordinal) { "INDI", "FAM", "SOUR", "SNOTE", "REPO", "OBJE" };
+        new(StringComparer.Ordinal) { "INDI", "FAM", "SOUR", "SNOTE", "REPO", "OBJE", "SUBM" };
 
     /// <summary>
     /// Subproject F: upsert <c>CHAN / DATE / TIME</c> on every level-0 record this

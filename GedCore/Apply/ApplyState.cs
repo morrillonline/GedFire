@@ -216,7 +216,7 @@ internal sealed class ApplyState(GedDocument doc)
     public Dictionary<string, string> MintedXrefs { get; } = new(StringComparer.Ordinal);
 
     static readonly Dictionary<string, string> TagByPrefix = new(StringComparer.Ordinal)
-    { ["I"] = "INDI", ["F"] = "FAM", ["S"] = "SOUR", ["M"] = "OBJE" };
+    { ["I"] = "INDI", ["F"] = "FAM", ["S"] = "SOUR", ["M"] = "OBJE", ["R"] = "REPO", ["U"] = "SUBM", ["N"] = "SNOTE" };
 
     /// <summary>
     /// Substitute a placeholder for the real xref minted for it earlier in
@@ -258,8 +258,9 @@ internal sealed class ApplyState(GedDocument doc)
                 "record with that literal xref — a document health problem to fix at the source before this " +
                 "changeset can mint a new identity for it");
 
-        string tag = TagByPrefix[prefix];
-        string real = XrefMinter.MintNext(Doc.Records.Where(r => r.Tag == tag).Select(r => r.Xref ?? ""), prefix);
+        // A prefix with no record type of its own numbers against every record.
+        string? tag = TagByPrefix.GetValueOrDefault(prefix);
+        string real = XrefMinter.MintNext(Doc.Records.Where(r => tag is null || r.Tag == tag).Select(r => r.Xref ?? ""), prefix);
         MintedXrefs[placeholder] = real;
         return real;
     }

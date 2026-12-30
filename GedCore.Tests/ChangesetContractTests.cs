@@ -40,7 +40,7 @@ public class ChangesetContractTests
         [
             "createOrUpdateCitation.note", "createOrUpdateNote.note", "createOrUpdateMedia.title",
             "createOrUpdateSource.abbr", "createOrUpdateSource.auth", "createOrUpdateSource.publ", "createOrUpdateSource.url",
-            "createOrUpdateSource.note",
+            "createOrUpdateSource.note", "createOrUpdateStructure.value",
             "deleteCitation.commentary", "deleteCitation.note", "deleteCitation.page", "deleteCitation.text",
             "deleteCitationPagePart.note", "deleteCitationPagePart.page", "deleteCitationPagePart.part",
             "deleteCitationText.note", "deleteCitationText.page", "deleteCitationText.text", "deleteNote.note",

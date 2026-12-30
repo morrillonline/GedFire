@@ -41,7 +41,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "4.17";
+    public const string SchemaVersion = "4.18";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -235,6 +235,16 @@ public static class ChangesetDialect
         OpShape("orderFamilies",
             Xref("person", "The person whose marriages are reordered.", required: true),
             Strs("families", "Every family the person is a partner in, each once, in the new order. A family page numbers undated marriages in this order and dated ones by date.") with { Required = true, MinItems = 1 }),
+        OpShape("createOrUpdateStructure",
+            Str("record", "The record written in: its xref, \"HEAD\", or with recordType a new @New<token>@ placeholder.", required: true),
+            Str("recordType", "To create a record: REPO, SUBM, SNOTE or an extension tag. A record already holding the value and substructures is reused."),
+            Objs("path", "pathStep", "The steps from the record down to the structure written; omit it for the record itself."),
+            Blankable(Str("value", "The payload to write; a pointer is an xref. A structure already there with one match is rewritten.")),
+            new DialectField("add", DialectType.Boolean, "true to add another beside those of the tag already there."),
+            Objs("substructures", "substructure", "Written under a structure or record this op creates, including any GEDCOM 7 requires.")),
+        OpShape("deleteStructure",
+            Str("record", "The record's xref, or \"HEAD\".", required: true),
+            Objs("path", "pathStep", "The steps from the record down to the structure removed with everything under it; omit it to delete the record, which nothing may point to.")),
         OpShape("deletePerson",
             Xref("person", "The person's xref. Absent is a no-op. The record and every link to it are removed, and a family left with no partners or children goes too.", required: true)),
         OpShape("deleteFamily",
@@ -309,7 +319,12 @@ public static class ChangesetDialect
             Str("date", "The instance's date, for an event or a dated attribute."),
             Str("place", "The instance's place, for an event or a placed attribute."),
         ]).NeverWritten(),
-        new("substructure", "A GEDCOM substructure under a fact.",
+        new DialectShape("pathStep", "One step of a structure's path.",
+        [
+            Str("tag", "The tag, such as ADDR.", required: true),
+            Str("value", "The payload of the one meant, where several have the tag."),
+        ]).NeverWritten(),
+        new("substructure", "A GEDCOM substructure under a fact or another structure.",
         [
             Str("tag", "The substructure's tag, e.g. TYPE.", required: true),
             Blankable(Str("value", "Its payload. On an existing fact, the values given for a tag replace the fact's others of that tag; an empty value removes the tag. DATE, PLAC and SOUR are written by their own fields and cannot be removed this way.", required: true)),

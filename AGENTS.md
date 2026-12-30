@@ -65,9 +65,10 @@ Before declaring that a change is ready to commit, run the full test suite to en
 - GEDCOM and GEDZIP files must conform to standards. Refer to the [FamilySearch GEDCOM 7 specification](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html) for the latest standard. 
 - Never take risks when modifying a GEDCOM file. Corrupting a file must be avoided. Use the validate routine when a corrupted file is suspected.
 - GEDCOM extensions are allowed by the standard and so should be supported by this system.
+- The standard structures are read from the tables in `GedCore/Resources/gedcom7/`; do not restate them in code.
 - GedFire itself never writes GEDCOM extensions (no `_TAG` structures or `HEAD.SCHMA` entries of its own). Express GedFire's data with standard GEDCOM 7 structures, such as a plain person-level `NOTE` with source citations for biographical prose; keep tool-only metadata in changesets.
 - Preserve GEDCOM record xrefs (such as `@I1@`) across all edits. Never renumber or reuse them; remove them only through an approved delete or merge.
-- Every GEDCOM element that a changeset operation can add must also have corresponding changeset operations to update and delete it.
+- Every structure a GEDCOM file can hold has create, update and delete operations, whether or not GedFire wrote it. `CompletenessTests` lists them.
 - A person's notes are part of their life story. The generated family web page follows the Register style, adapted to a web page. Never write anything into a `NOTE` that would not appear in a Register-style report: no change logs, no bookkeeping, no record of a replaced value.
 - A fact that was wrong and has been corrected has no place in the genealogical record. Remove the old value and the citations that supported it; do not keep them in a note.
 - With fixes and enhancements, make heavy use of unit tests to ensure correctness and no regressions.
