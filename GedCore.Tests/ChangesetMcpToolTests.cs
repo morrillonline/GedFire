@@ -103,6 +103,29 @@ public class ChangesetMcpToolTests : IDisposable
     }
 
     [Fact]
+    public async Task ValidateChangeset_ReportsAStaleHandle_BadFields_AndAnUnknownSource_InOneRefusal()
+    {
+        string gedPath = WriteGed();
+        string changesetPath = WriteChangeset("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "deleteVital", "at": "@I00001@:00000000" },
+              { "op": "createOrUpdateNote", "record": "@I00001@", "text": "A note.", "colour": "red" },
+              { "op": "createOrUpdateVital", "record": "@I00001@", "fact": "BIRT", "date": "1800",
+                "citations": [ { "source": "@S9@", "page": "p. 1", "quay": 1 } ] } ] } ] }
+            """);
+
+        var result = await new ValidateChangesetTool(gedPath, new ToolGate()).HandleAsync(changesetPath, "all", CancellationToken.None);
+
+        var errors = StructuredContent(result).GetProperty("errors").EnumerateArray().Select(e => e.GetString()!).ToList();
+        Assert.False(StructuredContent(result).GetProperty("success").GetBoolean());
+        Assert.Single(errors, e => e.Contains("matches nothing"));
+        Assert.Single(errors, e => e.Contains("colour"));
+        Assert.Single(errors, e => e.Contains("@S9@"));
+        Assert.Single(errors, e => e.StartsWith("not checked against the tree until fixed: items[0].ops[0], items[0].ops[1]"));
+        Assert.DoesNotContain(errors, e => e.Contains("required field"));
+    }
+
+    [Fact]
     public async Task ValidateChangeset_InvalidTarget_ReturnsErrorsWithoutWritingTheFile()
     {
         string gedPath = WriteGed();

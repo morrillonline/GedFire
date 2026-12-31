@@ -66,9 +66,24 @@ sealed record ChangesetFile(string Json, ChangesetReading Reading)
     /// <summary>A changeset's text with its handles written out, as read against the contract.</summary>
     public static ChangesetFile Read(string text, string gedcomPath)
     {
-        var expanded = Handles.Expand(text, () => Tree(gedcomPath));
-        return new ChangesetFile(expanded.Json,
-            expanded.Errors.Count > 0 ? new ChangesetReading(null, expanded.Errors) : Changeset.Read(expanded.Json));
+        var screened = ChangesetScreening.Read(text, () => Tree(gedcomPath));
+        return screened.Errors.Count == 0
+            ? new ChangesetFile(screened.Json, new ChangesetReading(screened.Changeset, []))
+            : new ChangesetFile(screened.Json, new ChangesetReading(null, screened.Errors)) { Sound = screened.Changeset };
+    }
+
+    /// <summary>The ops of a refused changeset that have no fault of their own; null for one that was not refused.</summary>
+    public Changeset? Sound { get; init; }
+
+    /// <summary>
+    /// Why a refused changeset is refused: its own faults, then whatever <paramref name="check"/> finds in the selected
+    /// items of its sound ops, so one refusal covers every stage.
+    /// </summary>
+    public IReadOnlyList<string> Refusal(string items, Func<ChangesetRequest, IEnumerable<string>> check)
+    {
+        if (Sound is null || !ItemSelector.TryParse(items, Sound, out int[] selected, out _)) return Reading.Errors;
+        int[] kept = [.. selected.Intersect(Sound.Items.Select(i => i.Number))];
+        return [.. Reading.Errors, .. check(new ChangesetRequest(Json, Sound, kept)).Except(Reading.Errors)];
     }
 
     static GedDocument Tree(string gedcomPath)

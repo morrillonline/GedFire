@@ -206,6 +206,14 @@ source or page is refused. Identical items share a handle, and an op that
 would have to choose between them is refused. An ambiguous or unmatched
 selector is refused with the handles to choose from.
 
+`validate_changeset`, `apply_changeset`, `draft_package` and `gedfire apply`
+report a changeset's faults in one refusal: stale handles, bad fields, and
+what running the other ops against the tree finds, such as an unknown source.
+An op with a bad handle or field is not run, and the refusal names it. A later
+op that depends on one left out can report a fault that goes away once it is
+fixed. A fault outside any op, such as an unknown envelope field, stops the
+check before the tree is read.
+
 `get_records` accepts up to 500 xrefs and preserves request order. With
 `includeSources`, it returns one top-level `sources` array. `fields` selects
 fields while retaining `recordType` and `xref`. An unknown field is an error;

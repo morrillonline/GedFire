@@ -219,7 +219,7 @@ public sealed class DraftPackageTool
         using var reader = new StreamReader(new MemoryStream(bytes));
         var file = _validator.Read(reader.ReadToEnd());
         if (file.Reading.Changeset is null && file.Reading.Errors.Count > 0)
-            return new PackageChangesetResult(number, path, sha, false, [.. file.Reading.Errors.Select(e => $"{path} is not a readable changeset: {e}")]);
+            return new PackageChangesetResult(number, path, sha, false, _validator.Refused(path, file, after, cancellationToken));
         string json = file.Json;
         var (errors, run) = _validator.Check(path, json, after, cancellationToken);
         if (errors.Count == 0)

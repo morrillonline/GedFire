@@ -42,20 +42,21 @@ public static class ChangesetContract
                 return;
             }
             Shape(root, ChangesetDialect.Shape(ChangesetDialect.Envelope), "");
-            if (Errors.Count == 0) CitedFindings(root);
+            CitedFindings(root);
         }
 
         // A citation names only findings the changeset's findings table holds, so a reader never guesses which was meant.
         void CitedFindings(JsonElement root)
         {
             var table = new HashSet<string>(StringComparer.Ordinal);
-            if (root.TryGetProperty("findings", out var findings))
+            if (root.TryGetProperty("findings", out var findings) && findings.ValueKind == JsonValueKind.Array)
                 foreach (var finding in findings.EnumerateArray())
                     if (Text(finding, "id") is { } id) table.Add(id);
 
             foreach (var (citation, path) in Citations(root, ""))
-                if (citation.TryGetProperty("findings", out var ids))
-                    foreach (var (id, i) in ids.EnumerateArray().Select((e, i) => (e.GetString()!, i)).Where(x => !table.Contains(x.Item1)))
+                if (citation.ValueKind == JsonValueKind.Object && citation.TryGetProperty("findings", out var ids) && ids.ValueKind == JsonValueKind.Array)
+                    foreach (var (id, i) in ids.EnumerateArray().Select((e, i) => (Id: e.ValueKind == JsonValueKind.String ? e.GetString() : null, i))
+                                 .Where(x => x.Id is not null && !table.Contains(x.Id)))
                         Errors.Add($"{path}.findings[{i}]: \"{id}\" names no entry of the changeset's findings table");
         }
 
