@@ -80,7 +80,7 @@ public class PersonDuplicateDetectionTests : ApplyTestBase
     {
         var result = RunAgainstRichFixture("""
             { "items": [ { "item": 1, "people": [ { "xref": "@New1@", "name": "Zzqxvw /Bbdfgh/", "sex": "M" } ], "ops": [
-              { "op": "createOrUpdateChild", "family": "@New2@", "husb": "@I00001@",
+              { "op": "createOrUpdateChild", "family": "@New2@", "husb": "@I00001@", "wife": "@I00002@",
                 "child": "@New1@" } ] } ] }
             """);
 
@@ -95,7 +95,7 @@ public class PersonDuplicateDetectionTests : ApplyTestBase
         var result = RunAgainstRichFixture("""
             { "items": [ { "item": 1, "people": [ { "xref": "@New1@", "name": "Frederick /Morrill/", "sex": "M",
                            "facts": [ { "fact": "BIRT", "date": "1901" } ] } ], "ops": [
-              { "op": "createOrUpdateChild", "family": "@New2@", "husb": "@I00001@",
+              { "op": "createOrUpdateChild", "family": "@New2@", "husb": "@I00001@", "wife": "@I00002@",
                 "child": "@New1@" } ] } ] }
             """);
 
@@ -122,7 +122,7 @@ public class PersonDuplicateDetectionTests : ApplyTestBase
 
         var changeset = Apply.Changeset.Parse("""
             { "items": [ { "item": 1, "people": [ { "xref": "@New1@", "name": "Frederick /Morrill/", "sex": "M" } ], "ops": [
-              { "op": "createOrUpdateChild", "family": "@New2@", "husb": "@I00001@",
+              { "op": "createOrUpdateChild", "family": "@New2@", "husb": "@I00001@", "wife": "@I00002@",
                 "child": "@New1@" } ] } ] }
             """);
         var result = Apply.ChangesetApplier.Run(output.ToArray(), changeset, [1], dryRun: true);
@@ -143,7 +143,7 @@ public class PersonDuplicateDetectionTests : ApplyTestBase
         // before any verdict, this must not create a false duplicate.
         var result = RunAgainstRichFixture("""
             { "items": [ { "item": 1, "people": [ { "xref": "@New1@", "name": "Frederick /Morrill/", "sex": "M" } ], "ops": [
-              { "op": "createOrUpdateChild", "family": "@New2@", "husb": "@I00001@",
+              { "op": "createOrUpdateChild", "family": "@New2@", "husb": "@I00001@", "wife": "@I00002@",
                 "child": "@New1@" },
               { "op": "createOrUpdateVital", "record": "@New1@", "fact": "BIRT",
                 "date": "1901" } ] } ] }
@@ -284,7 +284,7 @@ public class PersonDuplicateDetectionTests : ApplyTestBase
         var result = RunAgainstRichFixture("""
             { "items": [ { "item": 1, "people": [ { "xref": "@New1@", "name": "Someone /Else/", "sex": "M",
                            "facts": [ { "fact": "BIRT", "date": "1900" } ] } ], "ops": [
-              { "op": "createOrUpdateChild", "family": "@New2@", "husb": "@I00001@",
+              { "op": "createOrUpdateChild", "family": "@New2@", "husb": "@I00001@", "wife": "@I00002@",
                 "child": "@New1@" },
               { "op": "createOrUpdateVital", "record": "@New1@", "fact": "BIRT",
                 "date": "1905" } ] } ] }
@@ -340,13 +340,13 @@ public class PersonDuplicateDetectionTests : ApplyTestBase
         // second op's placeholder resolves to a "single" match against the
         // FIRST op's placeholder (a provisional candidate), not itself.
         const string op1 = """
-            { "op": "createOrUpdateChild", "family": "@New2@", "husb": "@I00001@",
+            { "op": "createOrUpdateChild", "family": "@New2@", "husb": "@I00001@", "wife": "@I00002@",
               "child": "@New1@",
               "familyCitations": [{ "source": "@S00001@", "page": "a", "dataText": "x", "quay": 1 }]
             }
             """;
         const string op2 = """
-            { "op": "createOrUpdateChild", "family": "@New4@", "husb": "@I00001@",
+            { "op": "createOrUpdateChild", "family": "@New4@", "husb": "@I00001@", "wife": "@I00002@",
               "child": "@New3@",
               "familyCitations": [{ "source": "@S00001@", "page": "b", "dataText": "y", "quay": 1 }]
             }

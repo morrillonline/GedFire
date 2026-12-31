@@ -8,10 +8,10 @@ namespace GedCore.Validate;
 /// facts that don't make chronological or biological sense. Each rule lives in its own
 /// <see cref="IPlausibilityRule"/> under <c>Validate/Plausibility</c>.
 ///
-/// Every rule is a <see cref="GedDiagnosticSeverity.Warning"/> except GEN302 (ancestor cycle) and GEN401 (invalid
-/// name characters, a house policy), which are errors, and GEN405/GEN406, which are info: a chronological or age
-/// outlier sometimes is correct and this checker cannot see the source behind the fact, but a person being their
-/// own ancestor is logically impossible.
+/// A rule is a <see cref="GedDiagnosticSeverity.Warning"/> where the outlier can be true. The errors are what cannot
+/// be (GEN101 event order, GEN106 close births, GEN302 ancestor cycle), GEN307 (an extra one-parent family) and GEN401
+/// (invalid name characters, a house policy). GEN405/GEN406 are info. Commentary on a citation makes GEN101, GEN106,
+/// GEN308 and GEN309 info.
 /// </summary>
 public static class PlausibilityChecker
 {
@@ -37,6 +37,10 @@ public static class PlausibilityChecker
         new MissingSexRule(),
         new SameSexMarriageRule(),
         new SpousesShareSurnameRule(),
+        new CloseSiblingsRule(),
+        new ExtraOneParentFamilyRule(),
+        new RepeatedMarriageRule(),
+        new RepeatedPersonRule(),
     ];
 
     /// <summary>

@@ -108,7 +108,7 @@ public class PlaceholderMintingTests : ApplyTestBase
         // later op tries to use the same token as a person reference.
         var result = Run("""
             { "items": [ { "item": 1, "people": [ { "xref": "@New2@", "name": "Kid /Test/", "sex": "M" } ], "ops": [
-              { "op": "createOrUpdateChild", "family": "@New1@", "husb": "@I00002@",
+              { "op": "createOrUpdateChild", "family": "@New1@", "husb": "@I00002@", "wife": "@I00003@",
                 "child": "@New2@" },
               { "op": "createOrUpdateSpouse", "person": "@New1@",
                 "spouse": "@I00004@" } ] } ] }
@@ -163,7 +163,7 @@ public class PlaceholderMintingTests : ApplyTestBase
             { "items": [ { "item": 1, "people": [
                 { "xref": "@New1@", "name": "First /Name/", "sex": "M" },
                 { "xref": "@New1@", "name": "Different /Name/", "sex": "F" } ], "ops": [
-              { "op": "createOrUpdateChild", "family": "@New2@", "husb": "@I00002@",
+              { "op": "createOrUpdateChild", "family": "@New2@", "husb": "@I00002@", "wife": "@I00003@",
                 "child": "@New1@" } ] } ] }
             """, dryRun: true));
 
@@ -179,7 +179,7 @@ public class PlaceholderMintingTests : ApplyTestBase
         var result = Run($$"""
             { "items": [
               { "item": 1, "people": [ { "xref": "@New1@", "name": "First /Name/", "sex": "M" } ], "ops": [
-                { "op": "createOrUpdateChild", "family": "@New2@", "husb": "@I00002@", "child": "@New1@" } ] },
+                { "op": "createOrUpdateChild", "family": "@New2@", "husb": "@I00002@", "wife": "@I00003@", "child": "@New1@" } ] },
               { "item": 2, "people": [ { "xref": "@New1@", "name": "{{name}}", "sex": "{{sex}}" } ], "ops": [
                 { "op": "createOrUpdateSpouse", "person": "@I00004@", "spouse": "@New1@", "family": "@New3@" } ] } ] }
             """, dryRun: true);
@@ -196,7 +196,7 @@ public class PlaceholderMintingTests : ApplyTestBase
         // reference) resolve to one real person, minted once.
         var result = RunExpectSuccess("""
             { "items": [ { "item": 1, "people": [ { "xref": "@New1@", "name": "Repeat /Name/", "sex": "M" } ], "ops": [
-              { "op": "createOrUpdateChild", "family": "@New2@", "husb": "@I00002@",
+              { "op": "createOrUpdateChild", "family": "@New2@", "husb": "@I00002@", "wife": "@I00003@",
                 "child": "@New1@" },
               { "op": "createOrUpdateSpouse", "person": "@I00004@",
                 "spouse": "@New1@",
@@ -260,7 +260,7 @@ public class PlaceholderMintingTests : ApplyTestBase
         RunExpectSuccess("""
             { "items": [ { "item": 1, "ops": [
               { "op": "createOrUpdateVital", "record": "@F00002@", "fact": "MARR",
-                "date": "12 JUN 1922",
+                "date": "12 JUN 1952",
                 "citations": [{ "source": "@S00001@", "page": "a", "dataText": "x", "quay": 1 }] } ] } ] }
             """);
 
@@ -268,7 +268,7 @@ public class PlaceholderMintingTests : ApplyTestBase
             { "items": [ { "item": 1, "ops": [
               { "op": "createOrUpdateSpouse", "person": "@I00001@", "spouse": "@I00004@",
                 "family": "@NewF1@",
-                "marriage": { "date": "12 JUN 1922",
+                "marriage": { "date": "12 JUN 1952",
                               "citations": [{ "source": "@S00001@", "page": "b", "dataText": "y", "quay": 1 }] } } ] } ] }
             """, dryRun: true);
 
@@ -283,7 +283,7 @@ public class PlaceholderMintingTests : ApplyTestBase
         RunExpectSuccess("""
             { "items": [ { "item": 1, "ops": [
               { "op": "createOrUpdateVital", "record": "@F00002@", "fact": "MARR",
-                "date": "12 JUN 1922",
+                "date": "12 JUN 1952",
                 "citations": [{ "source": "@S00001@", "page": "a", "dataText": "x", "quay": 1 }] } ] } ] }
             """);
 
@@ -291,12 +291,12 @@ public class PlaceholderMintingTests : ApplyTestBase
             { "items": [ { "item": 1, "ops": [
               { "op": "createOrUpdateSpouse", "person": "@I00001@", "spouse": "@I00004@",
                 "family": "@NewF1@",
-                "marriage": { "date": "13 JUN 1930",
+                "marriage": { "date": "13 JUN 1960",
                               "citations": [{ "source": "@S00001@", "page": "b", "dataText": "y", "quay": 1 }] } } ] } ] }
             """);
 
         Assert.True(result.Success, string.Join("; ", result.Errors));
-        Assert.Equal("13 JUN 1930", ReadDoc().ByXref[result.MintedXrefs["@NewF1@"]]
+        Assert.Equal("13 JUN 1960", ReadDoc().ByXref[result.MintedXrefs["@NewF1@"]]
             .FirstChild("MARR")!.FirstChild("DATE")!.Value);
     }
 
@@ -309,7 +309,7 @@ public class PlaceholderMintingTests : ApplyTestBase
         RunExpectSuccess("""
             { "items": [ { "item": 1, "ops": [
               { "op": "createOrUpdateVital", "record": "@F00002@", "fact": "MARR",
-                "date": "12 JUN 1922",
+                "date": "12 JUN 1952",
                 "citations": [{ "source": "@S00001@", "page": "a", "dataText": "x", "quay": 1 }] } ] } ] }
             """);
 
@@ -317,7 +317,7 @@ public class PlaceholderMintingTests : ApplyTestBase
             { "items": [ { "item": 1, "ops": [
               { "op": "createOrUpdateSpouse", "person": "@I00001@", "spouse": "@I00004@",
                 "family": "@F00002@",
-                "marriage": { "date": "12 JUN 1922",
+                "marriage": { "date": "12 JUN 1952",
                               "citations": [{ "source": "@S00001@", "page": "a", "dataText": "x", "quay": 1 }] } } ] } ] }
             """);
 
@@ -331,7 +331,7 @@ public class PlaceholderMintingTests : ApplyTestBase
         RunExpectSuccess("""
             { "items": [ { "item": 1, "ops": [
               { "op": "createOrUpdateVital", "record": "@F00002@", "fact": "MARR",
-                "date": "1922",
+                "date": "1952",
                 "citations": [{ "source": "@S00001@", "page": "a", "dataText": "x", "quay": 1 }] } ] } ] }
             """);
 
@@ -342,7 +342,7 @@ public class PlaceholderMintingTests : ApplyTestBase
             { "items": [ { "item": 1, "ops": [
               { "op": "createOrUpdateSpouse", "person": "@I00001@", "spouse": "@I00004@",
                 "family": "@NewF1@",
-                "marriage": { "date": "1922",
+                "marriage": { "date": "1952",
                               "citations": [{ "source": "@S00001@", "page": "b", "dataText": "y", "quay": 1 }] } } ] } ] }
             """);
 

@@ -37,21 +37,21 @@ static class ChangesetToolSchemas
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
           "additionalProperties": false,
-          "description": "The full result, or -- when reportPath was given without verbose -- a digest of its counts, with the full result in the report file.",
+          "description": "The full result, or a digest of counts when reportPath is given without verbose.",
           "properties": {
             "success": {
               "type": "boolean",
-              "description": "Whether validation (and, for apply_changeset, the write) succeeded. false means errors explains why, and the file -- if any -- is untouched."
+              "description": "false: see errors; nothing was written."
             },
             "log": {
               "type": "array",
               "items": { "type": "string" },
-              "description": "Human-readable trace of what was checked or applied, in order. Absent from the digest; the report file holds it."
+              "description": "What was checked or applied, in order. Not in the digest."
             },
             "errors": {
               "type": "array",
               "items": { "type": "string" },
-              "description": "Validation or verification failures. Non-empty only when success is false. Absent from the digest; the report file holds it."
+              "description": "Why it failed. Not in the digest."
             },
             "deltas": {
               "type": "object",
@@ -78,7 +78,7 @@ static class ChangesetToolSchemas
             "mintedXrefCount": { "type": "integer", "description": "Digest only: how many records the run minted; the report file names them." },
             "reportWrittenTo": {
               "type": ["string", "null"],
-              "description": "The full path the result was also written to when reportPath was given, else null. A report that could not be written is noted in log and does not change the outcome."
+              "description": "The report file's full path, or null; log says if it could not be written."
             },
             "stripOnly": {
               "type": "boolean",
@@ -142,7 +142,7 @@ static class ChangesetToolSchemas
         schema["properties"]!["verbose"] = JsonNode.Parse("""
             {
               "type": "boolean",
-              "description": "With reportPath, return the full result inline as well as writing the file, instead of the digest. Default false; ignored without reportPath."
+              "description": "With reportPath, also return the full result instead of the digest. Default false."
             }
             """);
     }
@@ -156,7 +156,7 @@ static class ChangesetToolSchemas
     const string EarnedJson = """
         {
           "type": "boolean",
-          "description": "Add earned and earnedTotal: every research card the changeset earns by what it writes, drawn or not, priced as select_targets prices it. A drawn card in cards lends a matching earned card its price. Default false."
+          "description": "Add earned and earnedTotal: every card the changeset earns, drawn or not, priced as select_targets prices it; a matching card in cards sets its price. Default false."
         }
         """;
 
@@ -190,7 +190,7 @@ static class ChangesetToolSchemas
     {
         AddReportProperties(schema);
         AddEarnedProperties(schema,
-            "With earned: a surname study's surnames; only cards in its scope are earned.");
+            "With earned: earn only cards in this surname study's scope.");
     });
 
     /// <summary>One research card, in validate_changeset's cards and in a cards file.</summary>

@@ -26,7 +26,7 @@ public sealed class ResearchBriefTool
 
     public const string Description =
         "The starting packet for research on one person: full record, close family, gaps as research cards, possible " +
-        "duplicates, plausibility problems and family notes. Writes nothing.";
+        "duplicates, family notes and plausibility problems in the person and their families. Writes nothing.";
 
     public const string InputSchemaJson = """
         {
@@ -94,7 +94,7 @@ public sealed class ResearchBriefTool
           "properties": {
             "xref": { "type": "string" },
             "cardType": { "type": ["string", "null"], "description": "The normalized cardType echoed back, or null." },
-            "person": { "type": "object", "description": "The full person record, in the exact shape get_record returns." },
+            "person": { "type": "object", "description": "As get_record returns it." },
             "kin": {
               "type": "object",
               "properties": {
@@ -120,7 +120,7 @@ public sealed class ResearchBriefTool
             "gaps": {
               "type": "array",
               "items": { "type": "object" },
-              "description": "Exactly the targets select_targets would report for this person, in the same record shape (duplicates are not annotated here; see possibleDuplicateOf)."
+              "description": "As select_targets reports them for this person."
             },
             "suppressedCards": {
               "type": "array",
@@ -158,7 +158,7 @@ public sealed class ResearchBriefTool
                 },
                 "required": ["code", "severity", "message", "xref"]
               },
-              "description": "Findings anchored on this person or their families, as the document stands."
+              "description": "Changeset plausibility rules on this person and their families; duplicates are in possibleDuplicateOf."
             },
             "notes": {
               "type": "object",
@@ -197,8 +197,8 @@ public sealed class ResearchBriefTool
                   "xref": { "type": "string" },
                   "name": { "type": "string" },
                   "relation": { "type": "string", "enum": ["parent", "sibling", "spouse", "child"] },
-                  "cards": { "type": "array", "items": { "type": "object" }, "description": "Exactly the targets select_targets returns for { xrefs: [xref], studySurnames }; empty for a relative with no gap or outside the study's scope." },
-                  "suppressedCards": { "type": "array", "items": { "type": "object" }, "description": "Exactly the suppressedCards select_targets returns for that call." }
+                  "cards": { "type": "array", "items": { "type": "object" }, "description": "As select_targets returns for this xref and studySurnames." },
+                  "suppressedCards": { "type": "array", "items": { "type": "object" }, "description": "As select_targets returns them." }
                 },
                 "required": ["xref", "name", "relation", "cards", "suppressedCards"]
               }

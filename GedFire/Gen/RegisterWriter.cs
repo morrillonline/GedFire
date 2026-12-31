@@ -274,8 +274,15 @@ internal sealed class RegisterWriter(FactWriter facts, SourceWriter sources, Not
         if (fam.Wife is not { } wife) return RegisterLineage.NameHtml(husband, generation);
         string Given(GedIndividual person) =>
             Escape(person.FirstMiddle()) + (person == subject && generation is { } number ? RegisterLineage.Superscript(number.ToString()) : "");
-        string maiden = wife.SurnameUnknown || wife.LastName.Length == 0 ? "" : " (" + Escape(wife.LastName) + ")";
-        return Given(husband) + " and " + Given(wife) + maiden + " " + Escape(husband.LastName);
+        return Given(husband) + " and " + Given(wife) + MaidenName(wife) + " " + Escape(husband.LastName);
+    }
+
+    // Blank, not omitted, when unknown: without it the husband's surname reads as her birth name.
+    static string MaidenName(GedIndividual wife)
+    {
+        bool unknown = wife.SurnameUnknown || wife.LastName.Length == 0;
+        if (!unknown) return " (" + Escape(wife.LastName) + ")";
+        return RegisterLineage.IsUnnamed(wife) ? "" : " (" + GedIndividual.UnknownString + ")";
     }
 
     // A wife is named as she was when she married: "Martha (Dandridge) Custis".

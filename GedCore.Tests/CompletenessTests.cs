@@ -194,13 +194,19 @@ public class CompletenessTests : ApplyTestBase
         new("partner link",
             At("@F2@/HUSB", """{ "op": "createOrUpdateSpouse", "person": "@I1@", "spouse": "@I2@", "family": "@F2@" }"""),
             At("@F1@/HUSB/PHRASE", Structure("@F1@", Path("HUSB", "PHRASE"), "the miller")),
-            At("@F1@/HUSB", """{ "op": "deleteSpouse", "person": "@I1@", "spouse": "@I3@" }""")),
+            At("@F1@/HUSB", """
+                { "op": "deleteChild", "family": "@F1@", "child": "@I4@" },
+                { "op": "deleteSpouse", "person": "@I1@", "spouse": "@I3@" }
+                """)),
         new("child link",
-            At("@F2@/CHIL", """{ "op": "createOrUpdateChild", "family": "@F2@", "child": "@I2@" }"""),
+            At("@F2@/CHIL", """
+                { "op": "createOrUpdateSpouse", "person": "@I1@", "spouse": "@I3@", "family": "@F2@" },
+                { "op": "createOrUpdateChild", "family": "@F2@", "child": "@I2@" }
+                """),
             At("@F1@/CHIL/PHRASE", Structure("@F1@", Path("CHIL", "PHRASE"), "a ward")),
             At("@F1@/CHIL", """{ "op": "deleteChild", "family": "@F1@", "child": "@I4@" }""")),
         new("family",
-            At("@F00003@", """{ "op": "createOrUpdateChild", "family": "@NewF@", "child": "@I2@", "husb": "@I3@" }"""),
+            At("@F00003@", """{ "op": "createOrUpdateChild", "family": "@NewF@", "child": "@I2@", "husb": "@I3@", "wife": "@I1@" }"""),
             At("@F1@/NOTE", Structure("@F1@", Path("NOTE"), "Corrected family note.")),
             At("@F1@", """{ "op": "deleteFamily", "family": "@F1@" }""")),
         new("person",

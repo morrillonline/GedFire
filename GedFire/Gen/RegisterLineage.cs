@@ -66,7 +66,7 @@ internal static class RegisterLineage
     static GedIndividual? ParentOf(GedIndividual person) => person.FamChild?.Husband ?? person.FamChild?.Wife;
 
     // A given name left blank or recorded as unknown, which prints as "____".
-    static bool IsUnnamed(GedIndividual person) => UnknownName.IsPlaceholder(PersonNameNormalizer.Normalize(person.FirstMiddle()));
+    public static bool IsUnnamed(GedIndividual person) => UnknownName.IsPlaceholder(PersonNameNormalizer.Normalize(person.FirstMiddle()));
 
     static string LineName(GedIndividual ancestor, string childSurname) =>
         ancestor.LastName == childSurname || ancestor.LastName.Length == 0

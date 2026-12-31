@@ -11,6 +11,19 @@ namespace GedFire.TargetSelection;
 /// </summary>
 public static class EarnedCards
 {
+    /// <summary>
+    /// The cards a sequence of changesets earns, the same as one changeset doing its work, each listed with the first step
+    /// after which it is earned.
+    /// </summary>
+    /// <param name="steps">The run so far after each changeset, in order; the last is the whole sequence.</param>
+    public static IReadOnlyList<IReadOnlyList<EarnedCard>> ByStep(IReadOnlyList<ApplyResult> steps, ICardScope? scope)
+    {
+        if (steps.Count == 0) return [];
+        var soFar = steps.Select(step => Find(step, scope).Select(c => c.Identity).ToHashSet(StringComparer.Ordinal)).ToList();
+        var whole = Find(steps[^1], scope).ToLookup(card => soFar.FindIndex(found => found.Contains(card.Identity)));
+        return [.. Enumerable.Range(0, steps.Count).Select(i => (IReadOnlyList<EarnedCard>)[.. whole[i]])];
+    }
+
     /// <param name="run">The run, with the documents before and after it; a run that changed nothing earns nothing.</param>
     /// <param name="scope">The study's scope, judged after the run; null earns every card.</param>
     /// <param name="drawn">The cards a draw dealt, given with the run.</param>
@@ -22,7 +35,7 @@ public static class EarnedCards
         var trees = new EarningTrees(run, scope);
         drawn ??= [];
 
-        var earnings = LinkEarnings.Find(trees).Concat(RecordEarnings.Find(trees)).ToList();
+        var earnings = LinkEarnings.Find(trees, ClosedNewParentSubjects(drawn, preview)).Concat(RecordEarnings.Find(trees)).ToList();
         var cards = earnings.Select(e => Priced(e, drawn.FirstOrDefault(e.IsDrawnAs))).ToList();
         cards.AddRange(ClosedDrawnCards(trees, earnings, drawn, preview));
         return [.. cards
@@ -32,11 +45,20 @@ public static class EarnedCards
             .ThenBy(c => c.Wrote, StringComparer.Ordinal)];
     }
 
+    static HashSet<string> ClosedNewParentSubjects(IReadOnlyList<PointsCard> drawn, PointsPreview? preview)
+    {
+        var closed = (preview?.Closed ?? []).Select(c => c.CardKey).ToHashSet(StringComparer.Ordinal);
+        return drawn.Where(c => closed.Contains(c.Key) && CardTypeExtensions.Parse(c.Class) == CardType.NewParent)
+            .Select(c => c.Xref).ToHashSet(StringComparer.Ordinal);
+    }
+
     // A card a draw dealt keeps the key and gap the draw gave it.
     static EarnedCard Priced(Earning earning, PointsCard? drawn) =>
         new(drawn?.Key ?? $"{earning.Xref}|{earning.Class}", earning.Class, earning.Xref, earning.Price(drawn), earning.Wrote)
         {
             Family = earning.Family, Gap = drawn?.Gap,
+            Identity = earning.Added
+                ?? (earning.Type == CardType.NewSpouse ? $"{earning.Xref}|{earning.Wrote}" : $"{earning.Xref}|{earning.Class}"),
         };
 
     // A drawn card closed in the preview that no earned card stands for, such as an enrich card naming one fact.

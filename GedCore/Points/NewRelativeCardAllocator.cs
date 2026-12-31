@@ -10,6 +10,7 @@ internal sealed record NewRelativeOutcome(string? Wrote, string? Reason, IReadOn
 /// new-spouse), one-to-one, keyed by card position: an exact subject-name match claims its
 /// minted person first, the remaining cards claim an unclaimed person in anchor-xref order,
 /// and a card left only with already-claimed people stays open, naming the collision.
+/// New child and New parent close only on a person new to the tree; one added as a child closes no New parent card.
 /// A New child card belongs to the one family the deal dealt it for: only a child joining a family that
 /// existed, childless, with the subject in it closes the card, and a family's card is paid once.
 /// A new-spouse card no spouse closes is closed by a newly recorded never-married answer.
@@ -103,11 +104,11 @@ internal static class NewRelativeCardAllocator
             {
                 case NewChild when family.Partners.Contains(card.Xref):
                     string? notDealt = NotDealtReason(card, xref, family, deal);
-                    found.AddRange(family.AddedChildren.Select(child =>
+                    found.AddRange(family.AddedChildren.Where(changes.Created.Contains).Select(child =>
                         new Candidate(xref, child, notDealt is null ? null : $"{child} joined {xref}, {notDealt}")));
                     break;
                 case NewParent when family.Children.Contains(card.Xref):
-                    found.AddRange(family.AddedPartners.Select(parent => new Candidate(xref, parent)));
+                    found.AddRange(family.AddedPartners.Where(p => IsNewAsParentOnly(p, changes)).Select(parent => new Candidate(xref, parent)));
                     break;
                 case NewSpouse when family.Partners.Contains(card.Xref) && family.Partners.Count >= 2:
                     found.AddRange(family.AddedPartners.Where(p => p != card.Xref).Select(spouse => new Candidate(xref, spouse)));
@@ -116,6 +117,9 @@ internal static class NewRelativeCardAllocator
         }
         return found;
     }
+
+    static bool IsNewAsParentOnly(string person, TreeChanges changes) =>
+        changes.Created.Contains(person) && !changes.Families.Values.Any(f => f.Children.Contains(person));
 
     // Why the deal holds no New child card of the subject's for this family that the priced card could be; null when it does.
     static string? NotDealtReason(PointsCard card, string xref, FamilyChange family, ICardDeal deal)
@@ -147,9 +151,9 @@ internal static class NewRelativeCardAllocator
 
     static string NoRelativeReason(Entry entry) => entry.Class switch
     {
-        NewChild when entry.Card.Family is { } family => $"no child added to {family}",
-        NewChild => "no child added to a family the subject is a partner in",
-        NewParent => "no parent added to a family the subject is a child in",
+        NewChild when entry.Card.Family is { } family => $"no child new to the tree added to {family}",
+        NewChild => "no child new to the tree added to a family the subject is a partner in",
+        NewParent => "no parent new to the tree, and not also added as a child, added to a family the subject is a child in",
         _ => "no spouse added to a family the subject is a partner in, and no cited never-married answer (NMR 0) recorded",
     };
 }

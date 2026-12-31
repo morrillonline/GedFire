@@ -22,6 +22,7 @@ internal static class FindingEvidence
         };
         SetGrades(evidence, finding, grades);
         SetSearch(evidence, finding);
+        SetCorrections(evidence, finding);
         if (finding.Argument is not null) evidence["argument"] = finding.Argument.DeepClone();
         return evidence;
     }
@@ -41,6 +42,17 @@ internal static class FindingEvidence
         SetGrades(evidence, finding, grades);
         SetSearch(evidence, finding);
         return evidence;
+    }
+
+    // Why each held thing the finding changes is wrong, in the author's words.
+    static void SetCorrections(JsonObject evidence, DraftFinding finding)
+    {
+        var reasons = finding.Corrections
+            .Select(c => $"{c.Kind} of {c.Source}{(c.Record.Length > 0 ? $" on {c.Record}" : "")}: {c.Reason}")
+            .Concat(finding.Facts.Where(f => f.ReplaceHeld is not null).Select(f => $"{f.Tag} of {f.Record} replaced: {f.ReplaceHeld}"))
+            .Select(reason => (JsonNode)reason)
+            .ToArray();
+        if (reasons.Length > 0) evidence["corrections"] = new JsonArray(reasons);
     }
 
     // The search that found the record, exactly as the finding wrote it: the reviewer's account of how it was found.

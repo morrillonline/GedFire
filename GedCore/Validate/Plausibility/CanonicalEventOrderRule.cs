@@ -1,18 +1,20 @@
 namespace GedCore.Validate.Plausibility;
 
 /// <summary>
-/// GEN101: events out of canonical order (BIRT, BAPT/CHR, MARR, DEAT, BURI/PROB), plus a MARR
-/// recorded after either spouse's own DEAT.
+/// GEN101: a date that cannot follow the person's other events (BIRT, BAPT/CHR, MARR, DEAT, BURI/PROB), including a
+/// MARR after either spouse's own DEAT. Dates that could overlap are not flagged.
 /// </summary>
 internal sealed class CanonicalEventOrderRule : IPlausibilityRule
 {
+    sealed record Event(string Label, GedRecord? Record)
+    {
+        public EventDays Days { get; } = EventDays.Of(Record);
+    }
+
     public void Check(PlausibilityContext context, ICollection<GedDiagnostic> diagnostics)
     {
         foreach (var indi in context.Individuals)
-        {
-            if (indi.Xref is null) continue;
-            CheckPersonalSequence(context, indi, indi.Xref, diagnostics);
-        }
+            if (indi.Xref is { } xref) CheckPersonalSequence(context, indi, xref, diagnostics);
 
         foreach (var fam in context.Families)
             CheckMarriageAfterSpouseDeath(context, fam, diagnostics);
@@ -21,56 +23,43 @@ internal sealed class CanonicalEventOrderRule : IPlausibilityRule
     static void CheckPersonalSequence(
         PlausibilityContext context, GedRecord indi, string xref, ICollection<GedDiagnostic> diagnostics)
     {
-        int? birth = EventYear.Of(indi.FirstChild("BIRT"));
-        int? bapt = EventYear.Of(indi.ChildrenByTag("BAPT").LastOrDefault())
-                    ?? EventYear.Of(indi.ChildrenByTag("CHR").LastOrDefault());
-        int? death = EventYear.Of(indi.FirstChild("DEAT"));
-        int? buri = EventYear.Of(indi.ChildrenByTag("BURI").LastOrDefault())
-                    ?? EventYear.Of(indi.ChildrenByTag("PROB").LastOrDefault());
+        var birth = new Event("BIRT", indi.FirstChild("BIRT"));
+        var bapt = new Event("BAPT/CHR", indi.ChildrenByTag("BAPT").LastOrDefault() ?? indi.ChildrenByTag("CHR").LastOrDefault());
+        var death = new Event("DEAT", indi.FirstChild("DEAT"));
+        var buri = new Event("BURI/PROB", indi.ChildrenByTag("BURI").LastOrDefault() ?? indi.ChildrenByTag("PROB").LastOrDefault());
+        var marriages = indi.ChildrenByTag("FAMS")
+            .Select(link => new Event("MARR", context.FindFamily(link.Value)?.ChildrenByTag("MARR").LastOrDefault()));
 
-        FlagIfOutOfOrder(diagnostics, xref, birth, "BIRT", bapt, "BAPT/CHR");
-        FlagIfOutOfOrder(diagnostics, xref, birth, "BIRT", death, "DEAT");
-        FlagIfOutOfOrder(diagnostics, xref, bapt, "BAPT/CHR", death, "DEAT");
-        FlagIfOutOfOrder(diagnostics, xref, death, "DEAT", buri, "BURI/PROB");
-        FlagIfOutOfOrder(diagnostics, xref, birth, "BIRT", buri, "BURI/PROB");
-
-        foreach (var famsLink in indi.ChildrenByTag("FAMS"))
-        {
-            var fam = context.FindFamily(famsLink.Value);
-            if (fam is null) continue;
-
-            int? marr = EventYear.Of(fam.ChildrenByTag("MARR").LastOrDefault());
-            FlagIfOutOfOrder(diagnostics, xref, birth, "BIRT", marr, "MARR");
-            FlagIfOutOfOrder(diagnostics, xref, marr, "MARR", death, "DEAT");
-        }
+        (Event Earlier, Event Later)[] pairs =
+        [
+            (birth, bapt), (birth, death), (bapt, death), (death, buri), (birth, buri),
+            .. marriages.SelectMany(marr => new[] { (birth, marr), (marr, death) }),
+        ];
+        foreach (var (earlier, later) in pairs)
+            if (later.Days.IsBefore(earlier.Days))
+                diagnostics.Add(Commentary.Regrade(
+                    Finding($"{later.Label} is dated before {earlier.Label} on {xref}", xref, later.Label),
+                    earlier.Record, later.Record));
     }
 
     // Not visible from either spouse's own sequence alone.
     static void CheckMarriageAfterSpouseDeath(
         PlausibilityContext context, GedRecord fam, ICollection<GedDiagnostic> diagnostics)
     {
-        int? marr = EventYear.Of(fam.ChildrenByTag("MARR").LastOrDefault());
-        if (marr is null) return;
+        var marriage = new Event("MARR", fam.ChildrenByTag("MARR").LastOrDefault());
 
         foreach (var roleTag in new[] { "HUSB", "WIFE" })
         {
             string? spouseXref = fam.FirstChild(roleTag)?.Value;
-            var spouse = context.FindIndividual(spouseXref);
-            if (spouse is null) continue;
-
-            if (EventYear.Of(spouse.FirstChild("DEAT")) is int spouseDeath && marr.Value > spouseDeath)
-                diagnostics.Add(new GedDiagnostic(GedDiagnosticSeverity.Warning, "GEN101",
-                    $"MARR ({marr}) on {fam.Xref} recorded after {spouseXref}'s own DEAT ({spouseDeath})",
-                    fam.Xref, "MARR"));
+            var death = new Event("DEAT", context.FindIndividual(spouseXref)?.FirstChild("DEAT"));
+            if (death.Days.IsBefore(marriage.Days))
+                diagnostics.Add(Commentary.Regrade(
+                    Finding($"MARR on {fam.Xref} is dated after {spouseXref}'s own DEAT", fam.Xref!, "MARR"),
+                    marriage.Record, death.Record));
         }
     }
 
-    static void FlagIfOutOfOrder(
-        ICollection<GedDiagnostic> diagnostics, string xref,
-        int? earlierYear, string earlierTag, int? laterYear, string laterTag)
-    {
-        if (earlierYear is int earlier && laterYear is int later && later < earlier)
-            diagnostics.Add(new GedDiagnostic(GedDiagnosticSeverity.Warning, "GEN101",
-                $"{laterTag} ({later}) recorded before {earlierTag} ({earlier}) on {xref}", xref, laterTag));
-    }
+    // The message holds no date, so a change to an already impossible date is not a new finding.
+    static GedDiagnostic Finding(string message, string xref, string tag) =>
+        new(GedDiagnosticSeverity.Error, "GEN101", message, xref, tag);
 }

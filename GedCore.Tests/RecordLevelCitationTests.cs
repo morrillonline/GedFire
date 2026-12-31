@@ -73,7 +73,7 @@ public class RecordLevelCitationTests : ApplyTestBase
 
         RunExpectSuccess("""
             { "items": [ { "item": 1, "people": [ { "xref": "@NewI1@", "name": "Junior /Test/", "sex": "M" } ], "ops": [
-              { "op": "createOrUpdateChild", "family": "@NewF1@", "husb": "@I00002@",
+              { "op": "createOrUpdateChild", "family": "@NewF1@", "husb": "@I00002@", "wife": "@I00003@",
                 "child": "@NewI1@",
                 "familyCitations": [{ "source": "@S00001@", "page": "a", "dataText": "child of Harvey", "quay": 2 }] },
               { "op": "createOrUpdateCitation", "record": "@NewF1@", "recordLevel": true,

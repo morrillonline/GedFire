@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using GedCore.Policy;
 using GedFire.Mcp;
@@ -13,7 +12,8 @@ public sealed class ToolsCommand : ICliCommand
         Usage: gedfire tools list
                gedfire tools describe <tool>
                gedfire tools call <tool> [--input <ged>] [--args <json|->] [--out <json|->]
-                   [--policy <json>] [--read-only]
+                   [--overwrite] [--policy <json>] [--read-only]
+               --out must name a new file unless --overwrite is given.
         """;
 
     public string Name => "tools";
@@ -48,7 +48,7 @@ public sealed class ToolsCommand : ICliCommand
 
     static async Task<int> CallAsync(string name, string[] args, CommandContext context)
     {
-        var options = CommandLine.Parse(args, ["--input", "--args", "--out", "--policy"], ["--read-only"]);
+        var options = CommandLine.Parse(args, ["--input", "--args", "--out", "--policy"], ["--read-only", "--overwrite"]);
         if (options.Error is not null) return context.Fail($"{options.Error}\n{Usage}");
         if (McpToolCollectionFactory.RequiresDocument(name) && options.Value("--input") is null)
             return context.Fail($"{name} requires --input <ged>.\n{Usage}");
@@ -57,9 +57,14 @@ public sealed class ToolsCommand : ICliCommand
         {
             var arguments = await ReadArgumentsAsync(options.Value("--args"), context.In).ConfigureAwait(false);
             var tool = CreateTool(name, options);
-            using var outputFile = OpenOutput(options.Value("--out"));
+            if (options.Value("--out") is { } named && named != "-" && options.Value("--input") is { } gedcom
+                && GedcomOverwriteGuard.Refusal(named, "--out", gedcom) is { } refusal)
+                return context.Fail(refusal);
+            using var output = ToolCallOutput.Open(options.Value("--out"), options.Has("--overwrite"), context.Out);
             var result = await new ToolDispatcher([tool]).InvokeAsync(name, arguments).ConfigureAwait(false);
-            return ToolCallResultWriter.Write(result, outputFile ?? context.Out, context.Error);
+            int exit = ToolCallResultWriter.Write(result, output.Writer, context.Error);
+            output.Commit();
+            return exit;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException
                                       or FormatException or ArgumentException or InvalidOperationException)
@@ -75,9 +80,6 @@ public sealed class ToolsCommand : ICliCommand
         using var stream = File.OpenRead(path);
         return await ToolCallArgumentsReader.ReadAsync(stream).ConfigureAwait(false);
     }
-
-    static StreamWriter? OpenOutput(string? path) => path is null or "-" ? null
-        : new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write), new UTF8Encoding(false));
 
     static McpServerTool CreateTool(string name, CommandLine options)
     {

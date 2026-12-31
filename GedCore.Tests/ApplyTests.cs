@@ -320,12 +320,12 @@ public class ApplyTests : ApplyTestBase
       var result = Run("""
         { "items": [ { "item": 1, "ops": [
           { "op": "createOrUpdateVital", "record": "@I00001@", "fact": "DEAT",
-          "date": "1900" } ] } ] }
+          "date": "1990" } ] } ] }
         """);
 
       Assert.True(result.Success, string.Join("; ", result.Errors));
       var death = ReadDoc().ByXref["@I00001@"].FirstChild("DEAT")!;
-      Assert.Equal("1900", death.FirstChild("DATE")!.Value);
+      Assert.Equal("1990", death.FirstChild("DATE")!.Value);
       Assert.Null(death.FirstChild("SOUR"));
     }
 
@@ -334,14 +334,14 @@ public class ApplyTests : ApplyTestBase
     [InlineData("""
         { "items": [ { "item": 1, "ops": [
           { "op": "createOrUpdateVital", "record": "@I09999@", "fact": "DEAT",
-            "date": "1900",
+            "date": "1990",
             "citations": [{ "source": "@S00001@", "page": "x", "dataText": "y", "quay": 1 }] } ] } ] }
         """, "not in file")]
     // unknown citation source
     [InlineData("""
         { "items": [ { "item": 1, "ops": [
           { "op": "createOrUpdateVital", "record": "@I00001@", "fact": "DEAT",
-            "date": "1900",
+            "date": "1990",
             "citations": [{ "source": "@S09999@", "page": "x", "dataText": "y", "quay": 1 }] } ] } ] }
         """, "unknown")]
     // two same-tag facts, no match selector

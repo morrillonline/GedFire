@@ -241,7 +241,7 @@ proof.
 | `get_record` | Fetch a person, family, or source with citations and optional source text; `handles` lists a code for each fact, citation and note for a changeset to name it by. |
 | `get_records` | Fetch several records at once, optionally selecting fields. |
 | `match_record` | Compare a multi-person record with tree families, survey same-name rivals, and report each candidate's contradictions and anchors. |
-| `research_brief` | Summarize a person's facts, kin, gaps, notes, duplicates, and plausibility issues; with `household`, price each relative's cards and the household's points. |
+| `research_brief` | Summarize a person's facts, kin, gaps, notes, duplicates, and what the plausibility rules find in the person and their families; with `household`, price each relative's cards and the household's points. |
 | `validate_document` | Check the whole document for GEDCOM 7 conformance. |
 | `date_calc` | Normalize dual dates, add or subtract ages, or calculate elapsed time. |
 | `describe_changeset_ops` | Return the changeset contract: envelope, structures, operations, and worked examples; `ops` picks some. |
@@ -532,7 +532,7 @@ The arguments file contains exactly the MCP tool's arguments object, for example
 
 Use `--args -` to read JSON from stdin, or omit `--args` for `{}`. Input JSON is
 read as UTF-8, whatever the console's code page. Results are
-JSON on stdout unless `--out` names a new file; existing output files are
+JSON on stdout unless `--out` names a new file (`--overwrite` replaces one); existing output files are
 refused. Diagnostics go to stderr. The exit code is 0 on success and 1 on
 errors or failed validation/plausibility checks.
 

@@ -49,6 +49,9 @@ public sealed class TreeChanges
     /// <summary>Every person or family record the changeset touched, whether or not it wrote a fact there (a citation or note touches).</summary>
     public IReadOnlySet<string> Touched { get; }
 
+    /// <summary>The people the changeset added to the tree.</summary>
+    public IReadOnlySet<string> Created { get; init; } = new HashSet<string>();
+
     /// <summary>The people whose biography gained new information; see <see cref="BiographyWrite"/>.</summary>
     public IReadOnlyList<BiographyWrite> Biographies { get; }
 
@@ -72,16 +75,21 @@ public sealed class TreeChanges
         var families = new Dictionary<string, FamilyChange>(StringComparer.Ordinal);
 
         var touched = new HashSet<string>(StringComparer.Ordinal);
+        var created = new HashSet<string>(StringComparer.Ordinal);
         foreach (var root in touchedRoots.Where(r => r.Xref is not null && r.Tag is "INDI" or "FAM"))
         {
             touched.Add(root.Xref!);
             string xref = root.Xref!;
             before.ByXref.TryGetValue(xref, out var prior);
             facts.AddRange(WrittenFacts(xref, prior, root));
-            if (root.Tag == "INDI") AddNameChange(names, xref, prior, root);
-            else families[xref] = FamilyDiff(prior, root);
+            if (root.Tag != "INDI") families[xref] = FamilyDiff(prior, root);
+            else
+            {
+                AddNameChange(names, xref, prior, root);
+                if (prior is null) created.Add(xref);
+            }
         }
-        return new TreeChanges(facts, names, families, touched, biographies);
+        return new TreeChanges(facts, names, families, touched, biographies) { Created = created };
     }
 
     sealed record FactSignature(string Tag, string? Date, string? Place, bool Cited);

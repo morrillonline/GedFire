@@ -47,7 +47,7 @@ public sealed class StripPagePathsTool
           "additionalProperties": false,
           "properties": {
             "changesetWrittenTo": { "type": "string", "description": "The full path of the changeset written." },
-            "reportWrittenTo": { "type": ["string", "null"], "description": "The full path the result was also written to when reportPath was given, else null." },
+            "reportWrittenTo": { "type": ["string", "null"], "description": "The report file's full path, or null." },
             "items": { "type": "integer", "description": "The changeset's items: one per record with a page rewritten." },
             "rewritten": { "type": "integer", "description": "How many citation pages the changeset rewrites." },
             "leftAlone": { "type": "object", "additionalProperties": { "type": "integer" }, "description": "The pages with banned text left in the tree, counted by reason." },

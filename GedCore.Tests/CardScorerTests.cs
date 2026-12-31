@@ -11,7 +11,10 @@ public class CardScorerTests
         new(facts, NoNames, new Dictionary<string, FamilyChange>());
 
     static TreeChanges WithFamily(string xref, FamilyChange family) =>
-        new([], NoNames, new Dictionary<string, FamilyChange> { [xref] = family });
+        new([], NoNames, new Dictionary<string, FamilyChange> { [xref] = family })
+        {
+            Created = new HashSet<string>([.. family.AddedPartners, .. family.AddedChildren]),
+        };
 
     static PointsCard Enrich(string gap, string xref = "@I1@", string? name = null) =>
         new(xref, "enrich-person", gap, name, 7);
@@ -410,7 +413,10 @@ public class CardScorerTests
 
     static TreeChanges MintedChild(string name) =>
         new([], new Dictionary<string, NameChange> { ["@I9@"] = new(null, name) },
-            new Dictionary<string, FamilyChange> { ["@F1@"] = new(["@I1@", "@I2@"], ["@I9@"], [], ["@I9@"]) });
+            new Dictionary<string, FamilyChange> { ["@F1@"] = new(["@I1@", "@I2@"], ["@I9@"], [], ["@I9@"]) })
+        {
+            Created = new HashSet<string> { "@I9@" },
+        };
 
     [Fact]
     public void NewChildCard_ClosesWhenTheMintedNameIsTheCardsName()
@@ -441,12 +447,24 @@ public class CardScorerTests
     }
 
     [Fact]
-    public void NewChildCard_LinkingAnExistingPerson_IsNotNameChecked()
+    public void NewChildCard_IsNotClosedByLinkingAPersonTheTreeHeld()
     {
         var changes = new TreeChanges([], NoNames,
             new Dictionary<string, FamilyChange> { ["@F1@"] = new(["@I1@"], ["@I8@"], [], ["@I8@"]) });
 
-        Assert.Single(CardScorer.Preview([new PointsCard("@I1@", "new-child", null, "Ruth Test", 10)], changes).Closed);
+        Assert.Empty(CardScorer.Preview([new PointsCard("@I1@", "new-child", null, "Ruth Test", 10)], changes).Closed);
+    }
+
+    [Fact]
+    public void NewParentCard_IsNotClosedByAParentAlsoAddedAsAChild()
+    {
+        var changes = new TreeChanges([], NoNames, new Dictionary<string, FamilyChange>
+        {
+            ["@F1@"] = new(["@I5@"], ["@I1@"], ["@I5@"], []),
+            ["@F2@"] = new(["@I7@"], ["@I5@"], [], ["@I5@"]),
+        }) { Created = new HashSet<string> { "@I5@" } };
+
+        Assert.Empty(CardScorer.Preview([new PointsCard("@I1@", "new-parent", null, null, 10)], changes).Closed);
     }
 
     [Fact]
@@ -506,7 +524,10 @@ public class CardScorerTests
     {
         var changes = new TreeChanges([],
             new Dictionary<string, NameChange> { ["@I8@"] = new(null, "Ann /Test/"), ["@I9@"] = new(null, "Ruth /Test/") },
-            new Dictionary<string, FamilyChange> { ["@F1@"] = new(["@I1@", "@I2@"], ["@I8@", "@I9@"], [], ["@I8@", "@I9@"]) });
+            new Dictionary<string, FamilyChange> { ["@F1@"] = new(["@I1@", "@I2@"], ["@I8@", "@I9@"], [], ["@I8@", "@I9@"]) })
+        {
+            Created = new HashSet<string> { "@I8@", "@I9@" },
+        };
         var cards = new[]
         {
             new PointsCard("@I2@", "new-child", "children", null, 10),
@@ -526,7 +547,7 @@ public class CardScorerTests
 
     static TreeChanges ChildIn(string family, FamilyChange change) =>
         new([], new Dictionary<string, NameChange> { ["@I9@"] = new(null, "Ruth /Test/") },
-            new Dictionary<string, FamilyChange> { [family] = change });
+            new Dictionary<string, FamilyChange> { [family] = change }) { Created = new HashSet<string> { "@I9@" } };
 
     [Fact]
     public void ANewChildCard_IsNotClosedByAChildOfAFamilyTheChangesetCreates()

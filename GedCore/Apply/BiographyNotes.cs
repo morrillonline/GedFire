@@ -66,26 +66,23 @@ public static class BiographyNotes
 /// </summary>
 internal static class BiographyCredit
 {
-    public static IReadOnlyList<BiographyWrite> Find(GedDocument before, GedDocument after, ApplyState state)
+    public static IReadOnlyList<BiographyWrite> Find(
+        GedDocument before, GedDocument after, IEnumerable<GedRecord> touchedRoots, BiographyEvidence evidence)
     {
-        var originals = state.CopiedSources
-            .GroupBy(kv => kv.Value, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.First().Key, StringComparer.Ordinal);
-        string CanonicalSource(string source) => originals.GetValueOrDefault(source, source);
-        BiographyCitation Canonical(BiographyCitation c) => c with { Source = CanonicalSource(c.Source) };
+        BiographyCitation Canonical(BiographyCitation c) => c with { Source = evidence.Original(c.Source) };
 
-        var facts = BiographicalFacts.Find(before, state.TouchedRoots, CanonicalSource)
+        var facts = BiographicalFacts.Find(before, touchedRoots, evidence.Original)
             .GroupBy(f => f.Person, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<BiographicalFact>)[.. g.Select(f => f.Fact).Distinct()], StringComparer.Ordinal);
 
         var writes = new List<BiographyWrite>();
-        foreach (string person in state.BiographyCitationsAdded.Keys.Union(state.BiographyTextsWritten.Keys).Union(facts.Keys))
+        foreach (string person in evidence.Citations.Keys.Union(evidence.Texts.Keys).Union(facts.Keys))
         {
-            var added = state.BiographyCitationsAdded.GetValueOrDefault(person, []);
+            var added = evidence.Citations.GetValueOrDefault(person, []);
             var held = Citations(before, person, Canonical);
             var kept = Citations(after, person, Canonical);
             var fresh = added.Select(Canonical).Distinct().Where(c => kept.Contains(c) && !held.Contains(c)).ToList();
-            bool newText = NewText(before, after, person, state.BiographyTextsWritten.GetValueOrDefault(person, []));
+            bool newText = NewText(before, after, person, evidence.Texts.GetValueOrDefault(person, []));
             var written = facts.GetValueOrDefault(person, []);
             if (fresh.Count > 0 || newText || written.Count > 0)
                 writes.Add(new BiographyWrite(person, fresh, newText) { Facts = written });

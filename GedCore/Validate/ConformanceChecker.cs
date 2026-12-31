@@ -11,7 +11,11 @@ public sealed record GedDiagnostic(
     string Code,          // stable, e.g. "GED001"
     string Message,       // human text incl. offending value
     string? Xref,         // owning level-0 record, if any
-    string Tag);          // offending tag
+    string Tag)           // offending tag
+{
+    /// <summary>What tells this finding from another of its code on the record, where the message may change while it stands.</summary>
+    public string? Identity { get; init; }
+}
 
 /// <summary>
 /// GEDCOM 7.0.18 conformance checks the codebase otherwise performs nowhere.
@@ -110,7 +114,7 @@ public static class ConformanceChecker
         var beforeCounts = new Dictionary<(string Code, string? Xref, string Tag, string Message), int>();
         foreach (var d in before)
         {
-            var key = (d.Code, d.Xref, d.Tag, d.Message);
+            var key = (d.Code, d.Xref, d.Tag, d.Identity ?? d.Message);
             beforeCounts[key] = beforeCounts.GetValueOrDefault(key) + 1;
         }
 
@@ -118,7 +122,7 @@ public static class ConformanceChecker
         var increased = new List<GedDiagnostic>();
         foreach (var d in after)
         {
-            var key = (d.Code, d.Xref, d.Tag, d.Message);
+            var key = (d.Code, d.Xref, d.Tag, d.Identity ?? d.Message);
             int seen = seenInAfter[key] = seenInAfter.GetValueOrDefault(key) + 1;
             if (seen > beforeCounts.GetValueOrDefault(key))
                 increased.Add(d);

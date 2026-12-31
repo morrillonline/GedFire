@@ -21,7 +21,7 @@ public static class FindingSchemas
             "anchors": {
               "type": "array",
               "minItems": 1,
-              "description": "Why him: the anchoring facts, one each. A string, as before 4.5, has no class; an object names its class, and match_record's candidates[].anchors can be copied unchanged.",
+              "description": "The anchoring facts, one each; match_record's candidates[].anchors can be copied unchanged.",
               "items": {
                 "anyOf": [
                   { "type": "string" },
@@ -38,10 +38,10 @@ public static class FindingSchemas
                 ]
               }
             },
-            "identity": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The sentence the author wrote saying how the identity was resolved, e.g. the find_person or match_record survey; presented as written." },
+            "identity": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "How the identity was resolved, e.g. the find_person or match_record survey; shown as written." },
             "exclusions": {
               "type": "array",
-              "description": "Why not others: one entry per excluded rival.",
+              "description": "One entry per excluded rival.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -84,7 +84,7 @@ public static class FindingSchemas
             "search": {
               "type": "object",
               "additionalProperties": false,
-              "description": "The search that found the record, or on a dead end found nothing (required there). Shown to the reviewer only.",
+              "description": "The search that found the record, or found nothing (required on a dead end). Reviewer only.",
               "properties": {
                 "query": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "The search as typed; for a record found by reading a film or a register page by page, the part examined, e.g. \"film 007712345, images 40-71, read page by page\"." },
                 "filters": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" }, "description": "Each filter as set, e.g. \"place:Larkspur, Fictional County\"; empty when none was." },
@@ -103,7 +103,7 @@ public static class FindingSchemas
               },
               "required": ["query", "filters", "hits", "coverage", "spellings"]
             },
-            "extract": { "type": "string", "description": "The record's words, verbatim: the reviewer's evidence. Not copied into citations." },
+            "extract": { "type": "string", "description": "The record's words, verbatim, for the reviewer; not copied into citations." },
             "source": {
               "type": "object",
               "additionalProperties": false,
@@ -111,7 +111,7 @@ public static class FindingSchemas
                 "ref": { "type": "string", "pattern": "^@[^@]+@$", "description": "Xref of the existing source to cite, when several share a title and author." },
                 "name": { "type": "string", "description": "The collection, e.g. \"Find a Grave\"; an existing source of that title and author is reused." },
                 "author": { "type": "string" },
-                "publication": { "type": "string", "minLength": 1, "description": "Place, publisher and year, written on a new source record only when every finding of the collection that gives them agrees. Keep them out of the locator." },
+                "publication": { "type": "string", "minLength": 1, "description": "Place, publisher and year, not in the locator; written on a new source when the collection's findings agree." },
                 "url": { "type": "string", "description": "Written on the source record only when every finding of the collection gives the same one." },
                 "itemUrl": { "type": "string", "description": "Web address of the item read, linked from the citation. Keep it out of the locator." },
                 "itemTitle": { "type": "string", "minLength": 1, "description": "The item's title or description, held with itemUrl and printed in the full note." },
@@ -174,7 +174,7 @@ public static class FindingSchemas
                       "properties": {
                         "finding": { "type": "string", "minLength": 1, "description": "The id of the finding cited; not this fact's own finding." },
                         "quay": { "type": "integer", "minimum": 0, "maximum": 3, "description": "The grade of the cited record for this fact, at most its source's ceiling. One quoted text carries one grade, so a differently graded cite needs its own excerpt." },
-                        "excerpt": { "type": "string", "description": "The words of the cited finding's extract that support this claim, quoted word for word from it. It is not copied into the tree." },
+                        "excerpt": { "type": "string", "description": "Verbatim words of the cited finding's extract supporting this claim; not copied into the tree." },
                         "commentary": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*$", "description": "A sentence or two on what this cited record shows for the fact, printed after its source in the fact's footnote. No record ids." }
                       },
                       "required": ["finding", "quay"]
@@ -270,7 +270,7 @@ public static class FindingSchemas
                       "properties": {
                         "finding": { "type": "string", "minLength": 1, "description": "The id of the finding cited; not this relation's own finding." },
                         "quay": { "type": "integer", "minimum": 0, "maximum": 3, "description": "The grade of the cited record for this link, at most its source's ceiling. One quoted text carries one grade, so a differently graded cite needs its own excerpt." },
-                        "excerpt": { "type": "string", "description": "The words of the cited finding's extract that support this claim, quoted word for word from it. It is not copied into the tree." },
+                        "excerpt": { "type": "string", "description": "Verbatim words of the cited finding's extract supporting this claim; not copied into the tree." },
                         "commentary": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*$", "description": "A sentence or two on what this cited record shows for the link, printed after its source in the family's footnote. No record ids." }
                       },
                       "required": ["finding", "quay"]
@@ -320,7 +320,7 @@ public static class FindingSchemas
                 "properties": {
                   "finding": { "type": "string", "minLength": 1, "description": "The id of the finding cited." },
                   "quay": { "type": "integer", "minimum": 0, "maximum": 3 },
-                  "excerpt": { "type": "string", "description": "The words of the cited finding's extract that support this note, quoted word for word from it. It is not copied into the tree." },
+                  "excerpt": { "type": "string", "description": "Verbatim words of the cited finding's extract supporting this note; not copied into the tree." },
                   "commentary": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*$", "description": "A sentence or two on what this cited record shows, printed after its source in the note's footnote. No record ids." },
                   "replacesPage": { "type": "string", "minLength": 1, "description": "The page of a held citation on this note that the finding's locator corrects; text must be the whole held note." }
                 },
@@ -394,7 +394,7 @@ public static class FindingSchemas
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "role": { "type": "string", "minLength": 1, "description": "The record's own label for the person, e.g. \"head\", \"wife\", \"son\", \"survivor\", \"deceased\". Free text, echoed back." },
+              "role": { "type": "string", "minLength": 1, "description": "The record's label, e.g. \"head\", \"son\"; echoed back." },
               "name": { "type": "string", "minLength": 1, "description": "The name as the record spells it." },
               "sex": { "type": "string", "enum": ["M", "F"] },
               "birthYear": { "type": "integer", "minimum": 1, "maximum": 9999 },
@@ -403,7 +403,7 @@ public static class FindingSchemas
               "birthPlace": { "type": "string", "minLength": 1 },
               "deathYear": { "type": "integer", "minimum": 1, "maximum": 9999, "description": "Death year the record states; marks the person deceased." },
               "deceased": { "type": "boolean", "description": "True when the record shows this person already dead at its date." },
-              "maidenName": { "type": "string", "minLength": 1, "description": "The maiden name the record states. Kept with the record; not yet scored." },
+              "maidenName": { "type": "string", "minLength": 1, "description": "Stated maiden name; not scored." },
               "xref": { "type": "string", "pattern": "^@[^@]+@$", "description": "The tree person this record person is already bound to. match_record reports them as single on this xref and uses the binding to score the record's other people." },
               "placeholder": { "type": "string", "pattern": "^@New[A-Za-z0-9_]+@$", "description": "The finding's placeholder for this person, for draft_correlation and correlate_finding to bind." }
             },
@@ -439,7 +439,7 @@ public static class FindingSchemas
           "properties": {
             "date": { "type": "string", "minLength": 1, "description": "The GEDCOM 7 date of the record's own event, e.g. \"1880\" or \"12 JUN 1880\". Must contain a year." },
             "place": { "type": "string", "minLength": 1 },
-            "type": { "type": "string", "minLength": 1, "description": "Free text, e.g. \"census\" or \"obituary\". Context only; never scored." }
+            "type": { "type": "string", "minLength": 1, "description": "e.g. \"census\"; never scored." }
           }
         }
         """;

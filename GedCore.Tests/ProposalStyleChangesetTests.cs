@@ -107,9 +107,9 @@ public class ProposalStyleChangesetTests : ApplyTestBase
                            "facts": [ { "fact": "BIRT", "date": "1849",
                                         "citations": [{ "source": "@S00001@", "page": "b",
                                                       "dataText": "born abt 1849", "quay": 1 }] } ] } ], "ops": [
-              { "op": "createOrUpdateChild", "family": "@New1@", "husb": "@I00002@",
+              { "op": "createOrUpdateChild", "family": "@New1@", "husb": "@I00002@", "wife": "@I00003@",
                 "child": "@New2@" },
-              { "op": "createOrUpdateChild", "family": "@New3@", "husb": "@I00002@",
+              { "op": "createOrUpdateChild", "family": "@New3@", "husb": "@I00002@", "wife": "@I00003@",
                 "child": "@New4@" } ] } ] }
             """);
 

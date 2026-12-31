@@ -367,6 +367,48 @@ public class DraftPackageToolTests : IDisposable
     }
 
     [Fact]
+    public async Task ARemoval_ShowsWhatTheTreeHoldsAndSaysWhenNoFindingBacksIt()
+    {
+        string removal = Write("removal.changes.json",
+            """{ "items": [ { "item": 1, "ops": [ { "op": "deletePerson", "person": "@I3@" } ] } ] }""");
+
+        var structured = Structured(await Call([removal]));
+
+        string proposal = File.ReadAllText(structured.GetProperty("proposalPath").GetString()!).ReplaceLineEndings("\n");
+        Assert.Contains("### Removed or changed", proposal);
+        Assert.Contains("- **Gladys Giedd (@I3@)**, NAME (C1)\n  - Now: NAME Gladys /Giedd/\n  - After: removed\n  - Rests on no finding.", proposal);
+    }
+
+    [Fact]
+    public async Task ADraftedCorrection_ShowsBothValuesTheRecordAndTheReason()
+    {
+        var session = _sessions.Open(Ged.Replace("1 NAME Hiram /Giedd/", "1 NAME Hiram /Giedd/\n1 BIRT\n2 DATE 1890"), out string path);
+        string changeset = Path.Combine(_dir, "fix.changes.json");
+        string finding = Finding("F-3", "@I2@", "BIRT", "1 JAN 1900")
+            .Replace("\"quay\": 2", "\"quay\": 2, \"replaceHeld\": \"the register gives the later year\"");
+        var drafted = await new DraftChangesetTool(session, new ToolGate()).HandleAsync(
+            JsonDocument.Parse(finding).RootElement.Clone(), Json(changeset), default, CancellationToken.None);
+        Assert.True(Structured(drafted).GetProperty("success").GetBoolean(), Structured(drafted).GetRawText());
+
+        var structured = Structured(await new DraftPackageTool(path, new ToolGate()).HandleAsync(
+            new DraftPackageArguments(Json(new[] { changeset }), Json(_out), Json("W67-test"), default), CancellationToken.None));
+
+        string proposal = File.ReadAllText(structured.GetProperty("proposalPath").GetString()!);
+        Assert.Contains("Now: BIRT (DATE 1890)", proposal);
+        Assert.Contains("Rests on: R1. Reason: BIRT of @I2@ replaced: the register gives the later year", proposal);
+    }
+
+    [Fact]
+    public async Task AChangesetThatOnlyAdds_HasNoRemovedOrChangedSection()
+    {
+        string birth = await Drafted("b.changes.json", Finding("F-2", "@I2@", "BIRT", "1 Jan 1900"));
+
+        var structured = Structured(await Call([birth]));
+
+        Assert.DoesNotContain("### Removed or changed", File.ReadAllText(structured.GetProperty("proposalPath").GetString()!));
+    }
+
+    [Fact]
     public async Task AChangesetThatIsNotJson_FailsNamingTheFile()
     {
         string broken = Write("broken.changes.json", "{ nope");

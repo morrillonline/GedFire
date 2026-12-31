@@ -21,10 +21,9 @@ public sealed class MatchRecordTool
     public const string Title = "Match Record";
 
     public const string Description =
-        "Score a whole historical record (household, heirs, survivors) against the tree in one call. Give its " +
-        "persons, stated relationships and event, or findingPath. Returns for each person ranked candidates, " +
-        "contradictions, excluded same-name people and a verdict: single, weak, candidates or none. You decide the " +
-        "match.";
+        "Score a whole record (household, heirs, survivors) against the tree. Give persons, relationships and event, or " +
+        "findingPath. Returns per person ranked candidates, contradictions, excluded same-name people and a verdict; you " +
+        "decide the match.";
 
     public static readonly string InputSchemaJson = SchemaComposer.Compose("""
         {
@@ -40,13 +39,13 @@ public sealed class MatchRecordTool
             "focus": {
               "type": "integer",
               "minimum": 0,
-              "description": "Index of the one person to identify. Omit to identify every person; the others still contribute their names as kin either way."
+              "description": "Index of the one person to identify (others still count as kin); omit for all."
             },
             "maxCandidates": {
               "type": "integer",
               "minimum": 1,
               "maximum": 20,
-              "description": "Most candidates returned per person, default 5. The verdict, confident match and runner-up are decided first."
+              "description": "Candidates per person, default 5; does not change the verdict."
             },
             "compact": {
               "type": "boolean",

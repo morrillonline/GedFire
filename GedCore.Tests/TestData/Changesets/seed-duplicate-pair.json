@@ -49,12 +49,14 @@
           "op": "createOrUpdateChild",
           "family": "@New1@",
           "husb": "@I00002@",
+          "wife": "@I00003@",
           "child": "@New2@"
         },
         {
           "op": "createOrUpdateChild",
           "family": "@New3@",
           "husb": "@I00002@",
+          "wife": "@I00003@",
           "child": "@New4@"
         }
       ]

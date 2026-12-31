@@ -1,3 +1,5 @@
+using GedCore.Validate;
+
 namespace GedCore.Apply;
 
 /// <summary>
@@ -17,6 +19,19 @@ internal static class MergedBaseline
             before.MutableRecords.Remove(duplicate);
             before.RebuildXrefIndex();
         }
+    }
+
+    /// <summary>A finding the tree already had, as it reads once its duplicates' xrefs are their survivors'.</summary>
+    public static GedDiagnostic OnSurvivors(GedDiagnostic finding, IReadOnlyList<(string Survivor, string Duplicate)> merges)
+    {
+        foreach (var (survivor, duplicate) in merges)
+            finding = finding with
+            {
+                Xref = finding.Xref == duplicate ? survivor : finding.Xref,
+                Message = finding.Message.Replace(duplicate, survivor),
+                Identity = finding.Identity?.Replace(duplicate, survivor),
+            };
+        return finding;
     }
 
     static void Redirect(GedRecord node, string from, string to)
