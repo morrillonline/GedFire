@@ -11,6 +11,9 @@ internal sealed record Earning(CardType Type, string Xref, string Wrote, int Poi
 {
     public string? Family { get; init; }
 
+    /// <summary>For New child and New parent, the person new to the tree who earns the card.</summary>
+    public string? Added { get; init; }
+
     public string Class => Type.ClassName();
 
     /// <summary>The card's points, or a drawn card's (<paramref name="drawn"/>) when one matches it, so the two always agree.</summary>

@@ -36,7 +36,7 @@ public sealed class GetRecordTool
               "type": "string",
               "pattern": "^@[^@]+@$",
               "minLength": 3,
-              "description": "A local xref returned by this server, e.g. \"@I00006@\", \"@F00012@\", or \"@S00042@\". Not a value the user would know to type themselves."
+              "description": "An xref this server returned, e.g. \"@I00006@\"."
             },
             "includeSources": {
               "type": "boolean",

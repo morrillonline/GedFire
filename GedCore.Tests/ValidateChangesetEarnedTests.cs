@@ -107,11 +107,11 @@ public class ValidateChangesetEarnedTests : IDisposable
         var applied = await Apply(ged, new ApplyChangesetArguments(changeset, "all") { Earned = Json("true"), StudySurnames = Json("""["Ash"]""") });
 
         string philip = applied.GetProperty("mintedXrefs").GetProperty("@NewI1@").GetString()!;
-        Assert.Equal([("new-child", "@I1@", 10), ("new-parent", "@NewI1@", 15), ("new-parent", "@NewI1@", 15)], Cards(validated).Order());
+        Assert.Equal([("new-child", "@I1@", 10)], Cards(validated));
         Assert.Equal(Cards(validated).Select(c => c with { Xref = c.Xref == "@NewI1@" ? philip : c.Xref }), Cards(applied));
-        Assert.Equal(40, validated.GetProperty("earnedTotal").GetInt32());
-        Assert.Equal(40, applied.GetProperty("earnedTotal").GetInt32());
-        Assert.Contains(validated.GetProperty("earned").EnumerateArray(), c => c.GetProperty("wrote").GetString() == "father @I1@ of @NewI1@ in @F1@");
+        Assert.Equal(10, validated.GetProperty("earnedTotal").GetInt32());
+        Assert.Equal(10, applied.GetProperty("earnedTotal").GetInt32());
+        Assert.Contains(validated.GetProperty("earned").EnumerateArray(), c => c.GetProperty("wrote").GetString() == "CHIL @NewI1@ in @F1@");
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public class ValidateChangesetEarnedTests : IDisposable
 
         var digest = await Validate(WriteGed(), arguments);
 
-        Assert.Equal(40, digest.GetProperty("earnedTotal").GetInt32());
+        Assert.Equal(10, digest.GetProperty("earnedTotal").GetInt32());
         Assert.False(digest.TryGetProperty("earned", out _));
     }
 
@@ -144,8 +144,34 @@ public class ValidateChangesetEarnedTests : IDisposable
         var result = await Apply(ged, new ApplyChangesetArguments(null, null) { Plan = plan, Earned = Json("true") });
 
         var entries = result.GetProperty("plan").EnumerateArray().Select(e => e.GetProperty("result")).ToList();
-        Assert.Equal(3, entries[0].GetProperty("earned").GetArrayLength());
+        Assert.Equal([("new-child", "@I1@", 10)], Cards(entries[0]));
         Assert.Equal([("biography", "@I3@", 3)], Cards(entries[1]));
+    }
+
+    static string Entry(string changesetPath) => $$"""{ "changesetPath": {{JsonSerializer.Serialize(changesetPath)}}, "items": "all" }""";
+
+    [Fact]
+    public async Task APlan_EarnsWhatItsOperationsWouldEarnAsOneChangeset()
+    {
+        string ged = WriteGed();
+        string note = WriteChangeset("""
+            { "items": [ { "item": 1, "ops": [
+              { "op": "createOrUpdateNote", "record": "@I3@", "purpose": "biography", "text": "Ruth taught school.",
+                "citations": [{ "source": "@S1@", "page": "p. 4", "quay": 2 }] },
+              { "op": "createOrUpdateChild", "family": "@F1@", "child": "@NewI2@" } ] , "people": [ { "xref": "@NewI2@", "name": "Hugh /Ash/", "sex": "M" } ] } ] }
+            """, "note.json");
+        string occupation = WriteChangeset("""
+            { "items": [ { "item": 1, "ops": [ { "op": "createOrUpdateVital", "record": "@I3@", "fact": "OCCU", "value": "Teacher",
+              "citations": [{ "source": "@S1@", "page": "p. 5", "quay": 2 }] } ] } ] }
+            """, "occupation.json");
+        var plan = Json($"[ {Entry(note)}, {Entry(WriteChangeset(AddPhilip))}, {Entry(occupation)} ]");
+
+        var result = await Apply(ged, new ApplyChangesetArguments(null, null) { Plan = plan, Earned = Json("true") });
+
+        var entries = result.GetProperty("plan").EnumerateArray().Select(e => Cards(e.GetProperty("result"))).ToList();
+        Assert.Equal([("new-child", "@I1@", 10), ("biography", "@I3@", 3)], entries[0]);
+        Assert.Equal([("new-child", "@I1@", 10)], entries[1]);
+        Assert.Empty(entries[2]);
     }
 
     [Theory]

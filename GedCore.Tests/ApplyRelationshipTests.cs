@@ -624,7 +624,7 @@ public class ApplyRelationshipTests : ApplyTestBase
                             "facts": [ { "fact": "BIRT", "date": "1930", "citations": [ { "source": "@S00001@", "page": "p. 3", "quay": 2 } ] } ] } ],
               "ops": [
                 { "op": "createOrUpdateSpouse", "person": "@I00001@", "spouse": "@NewI1@", "family": "@NewF1@" },
-                { "op": "createOrUpdateParent", "person": "@I00004@", "role": "mother", "parent": "@NewI1@", "family": "@NewF2@" } ] } ] }
+                { "op": "createOrUpdateSpouse", "person": "@I00002@", "spouse": "@NewI1@", "family": "@NewF2@" } ] } ] }
             """);
 
         var doc = ReadDoc();

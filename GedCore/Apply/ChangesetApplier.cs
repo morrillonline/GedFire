@@ -187,6 +187,7 @@ public static class ChangesetApplier
 
         if (!dryRun) StampChangeDates(state, result.Log);
 
+        result.Merges = state.Merges;
         if (!PostApplyGatePasses(originalBytes, state, result, cancellationToken)) return result;
 
         if (dryRun) { result.Success = true; return result; }
@@ -383,13 +384,15 @@ public static class ChangesetApplier
             heldDoc = Ged70Parser.Read(new MemoryStream(originalBytes));
             MergedBaseline.Fold(heldDoc, state.Merges);
         }
+        result.Evidence = BiographyEvidence.Of(state);
         result.Changes = TreeChanges.Between(
-            heldDoc, state.Doc, state.TouchedRoots, BiographyCredit.Find(heldDoc, state.Doc, state));
+            heldDoc, state.Doc, state.TouchedRoots, BiographyCredit.Find(heldDoc, state.Doc, state.TouchedRoots, result.Evidence));
         result.Before = heldDoc;
         result.After = state.Doc;
         result.Errors.AddRange(WrittenPages.Faults(heldDoc, state.Doc, state.Doc.Records.Where(state.TouchedRoots.Contains)));
         if (result.Errors.Count > 0) return false;
-        var beforeDiags = AllDiagnostics(beforeDoc, touchedIndiXrefs, cancellationToken);
+        var beforeDiags = AllDiagnostics(beforeDoc, touchedIndiXrefs, cancellationToken)
+            .Select(d => MergedBaseline.OnSurvivors(d, state.Merges)).ToList();
         var afterDiags = AllDiagnostics(state.Doc, touchedIndiXrefs, cancellationToken);
         var newDiags = ConformanceChecker.DiffDiagnostics(beforeDiags, afterDiags);
         // Apply-time advisories (GEN201 specificity loss) are new by
@@ -488,6 +491,12 @@ public sealed class ApplyResult
     public PageStrip? PageStrip { get; internal set; }
     /// <summary>What each item wrote; null when validation failed before the in-memory apply ran.</summary>
     internal ApplyJournal? Journal { get; set; }
+
+    /// <summary>Each duplicate the run folded into a survivor.</summary>
+    internal IReadOnlyList<(string Survivor, string Duplicate)> Merges { get; set; } = [];
+
+    /// <summary>What the run wrote that biography credit is judged from.</summary>
+    internal BiographyEvidence Evidence { get; set; } = new();
 
     /// <summary>The document the in-memory apply left, also when it changed nothing; null when it never ran.</summary>
     internal GedDocument? Applied { get; set; }

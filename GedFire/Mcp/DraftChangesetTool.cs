@@ -27,11 +27,10 @@ public sealed class DraftChangesetTool
     public const string Title = "Draft Changeset";
 
     public const string Description =
-        "Compile research findings, biography notes and media into a changeset for review. You supply the judgement " +
-        "(facts, dates, grades, note text); it places them in the tree, reuses sources and builds the ops, refusing " +
-        "unsupported grades, name mismatches and likely duplicate people. Returns the changeset, decisions (some left" +
-        " open) and errors. outPath or outFolder writes changeset files; the GEDCOM is not changed. Run " +
-        "validate_changeset next, or pass check.";
+        "Compile research findings, biography notes and media into a changeset for review: it places your facts, grades " +
+        "and notes in the tree and reuses sources, refusing unsupported grades, name mismatches and likely duplicate " +
+        "people. outPath or outFolder writes changeset files; the GEDCOM is not changed. Run validate_changeset next, " +
+        "or pass check.";
 
     public static readonly string InputSchemaJson = SchemaComposer.Compose("""
         {
@@ -113,7 +112,7 @@ public sealed class DraftChangesetTool
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
           "additionalProperties": false,
-          "description": "The full result, or -- when reportPath was given without verbose -- a digest, with the full result in the report file.",
+          "description": "The full result, or a digest when reportPath is given without verbose.",
           "properties": {
             "success": { "type": "boolean", "description": "False on any error, including a failed check." },
             "changeset": { "type": ["object", "null"], "description": "The changeset; null on failure or with outFolder. Not in the digest." },
@@ -148,7 +147,7 @@ public sealed class DraftChangesetTool
             "decisionsSummary": { "type": "string", "description": "Digest only: the decisions counted by kind; the report file holds each one." },
             "errors": { "type": "array", "items": { "type": "string" } },
             "writtenTo": { "type": ["string", "null"], "description": "The full path outPath wrote, or null; with outFolder each changeset names its own path." },
-            "reportWrittenTo": { "type": ["string", "null"], "description": "The full path the result was also written to when reportPath was given, else null." }
+            "reportWrittenTo": { "type": ["string", "null"], "description": "The report file's full path, or null." }
           },
           "required": ["success", "errors", "writtenTo", "reportWrittenTo"]
         }

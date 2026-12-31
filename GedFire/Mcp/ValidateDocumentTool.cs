@@ -35,7 +35,7 @@ public sealed class ValidateDocumentTool
             "warningsAsErrors": {
               "type": "boolean",
               "default": false,
-              "description": "If true, a Warning-severity finding also makes passed false, matching `gedfire validate --warnings-as-errors`. The diagnostics list itself is unaffected either way."
+              "description": "A warning also makes passed false. Default false."
             }
           },
           "required": []

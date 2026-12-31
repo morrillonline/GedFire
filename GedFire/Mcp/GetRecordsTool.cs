@@ -32,17 +32,17 @@ public sealed class GetRecordsTool
               "minItems": 1,
               "maxItems": 500,
               "items": { "type": "string", "pattern": "^@[^@]+@$", "minLength": 3 },
-              "description": "Local xrefs returned by this server, e.g. \"@I00006@\", \"@F00012@\", or \"@S00042@\". Order is preserved in the result; repeats are allowed."
+              "description": "Xrefs this server returned; results keep their order."
             },
             "includeSources": {
               "type": "boolean",
               "default": false,
-              "description": "When true, add a top-level sources array with the full SourceRecord of every source cited by the people and families returned, each once across the whole call."
+              "description": "Add a sources array with each cited source once."
             },
             "handles": {
               "type": "boolean",
               "default": false,
-              "description": "When true, each person and family lists a handle for each fact, citation and note, to give as a changeset op's \"at\"."
+              "description": "List a handle for each fact, citation and note, to give as a changeset op's \"at\"."
             },
             "fields": {
               "type": "array",

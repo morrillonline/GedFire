@@ -116,7 +116,8 @@ public static class HelpText
                         list/describe return the MCP tool metadata and schemas.
                         --args - reads stdin; omitted --args supplies {}.
                         Results go to stdout unless --out names a new file;
-                        existing output files are refused. Diagnostics go to stderr.
+                        an existing file is refused unless --overwrite is given.
+                        Diagnostics go to stderr.
                         Exit 1 on errors or failed checks; 0 on success.
                         Also accepts --policy <json> and --read-only with
                         the same meaning as mcp.

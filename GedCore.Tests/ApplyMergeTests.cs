@@ -28,9 +28,9 @@ public class ApplyMergeTests : ApplyTestBase
                            "facts": [ { "fact": "BIRT", "date": "1849",
                                         "citations": [{ "source": "@S00001@", "page": "b",
                                                       "dataText": "born abt 1849", "quay": 1 }] } ] } ], "ops": [
-              { "op": "createOrUpdateChild", "family": "@NewF1@", "husb": "@I00002@",
+              { "op": "createOrUpdateChild", "family": "@NewF1@", "husb": "@I00002@", "wife": "@I00003@",
                 "child": "@NewI1@" },
-              { "op": "createOrUpdateChild", "family": "@NewF2@", "husb": "@I00002@",
+              { "op": "createOrUpdateChild", "family": "@NewF2@", "husb": "@I00002@", "wife": "@I00003@",
                 "child": "@NewI2@" } ] } ] }
             """);
     }
@@ -223,5 +223,19 @@ public class ApplyMergeTests : ApplyTestBase
             """);
         Assert.False(result.Success);
         Assert.Contains(result.Errors, e => e.Contains("same xref"));
+    }
+
+    [Fact]
+    public void Merge_IsNotRefusedForAFaultTheDuplicateAlreadyHad()
+    {
+        WriteFile(
+        [
+            "0 HEAD", "1 GEDC", "2 VERS 7.0",
+            "0 @I1@ INDI", "1 NAME Ada /Vale/",
+            "0 @I2@ INDI", "1 NAME Ada /Vale/", "1 BIRT", "2 DATE 1850", "1 DEAT", "2 DATE 1800",
+            "0 TRLR",
+        ]);
+
+        RunExpectSuccess("""{ "items": [ { "item": 1, "ops": [ { "op": "mergePerson", "survivor": "@I1@", "duplicate": "@I2@" } ] } ] }""");
     }
 }

@@ -48,7 +48,7 @@ public sealed class StripFindingQuotationsTool
           "additionalProperties": false,
           "properties": {
             "changesetWrittenTo": { "type": "string", "description": "The full path of the changeset written." },
-            "reportWrittenTo": { "type": ["string", "null"], "description": "The full path the result was also written to when reportPath was given, else null." },
+            "reportWrittenTo": { "type": ["string", "null"], "description": "The report file's full path, or null." },
             "items": { "type": "integer", "description": "The changeset's items: one per record that loses a quotation." },
             "stripped": { "type": "integer", "description": "How many quoted texts the changeset removes." },
             "characters": { "type": "integer", "description": "How many characters of quoted text it removes in all." },

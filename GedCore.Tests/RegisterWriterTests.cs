@@ -178,6 +178,17 @@ public class RegisterWriterTests
         Assert.Contains("<li><span class=\"rg-ord\">ii.</span> <span class=\"rg-name\">Susan Ash</span>, b. 11 Sept. 1821.", sketch);
     }
 
+    [Theory]
+    [InlineData("1 NAME Mercy //", "Mercy (____) Ash")]
+    [InlineData("1 NAME Mercy /Unknown/", "Mercy (____) Ash")]
+    [InlineData("1 NAME Mercy /____/", "Mercy (____) Ash")]
+    public void AWifeWithNoKnownMaidenName_HasABlankForItInTheChildListHeading(string name, string wife)
+    {
+        string ged = Ged.ReplaceLineEndings("\n").Replace("1 NAME Mercy /Whitfield/", name);
+
+        Assert.Contains($"Children of Nathaniel<sup class=\"gen\">3</sup> and {wife}:</p>", Sketch(Generate55(ged), "Nathaniel Ash"));
+    }
+
     [Fact]
     public void AChildCarriedForwardOnAPageOfTheirOwn_IsMarkedPlus() =>
         Assert.Contains("<li><span class=\"rg-ord\">+ i.</span> <span class=\"rg-name\">Nathaniel<sup class=\"gen\">3</sup> Ash</span>,",

@@ -26,25 +26,25 @@ public static class FindPersonSchemas
                 "sex": {
                   "type": "string",
                   "enum": ["M", "F"],
-                  "description": "The sought person's sex. A candidate whose recorded sex differs ranks lower; one with no recorded sex is neither helped nor penalized. It never removes a candidate."
+                  "description": "A differing recorded sex ranks lower; it never removes a candidate."
                 },
                 "birth": {
                   "type": "object",
                   "additionalProperties": false,
                   "minProperties": 1,
-                  "description": "Birth evidence. Its year and place compare only with the candidate's birth event, never death, residence, or census events.",
+                  "description": "Compared only with the birth event.",
                   "properties": {
                     "year": {
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9999,
-                      "description": "An exact or approximate birth year. Exact matches score highest; one- and two-year differences receive partial credit."
+                      "description": "Exact or approximate; near years score partly."
                     },
                     "place": {
                       "type": "string",
                       "minLength": 1,
                       "pattern": "\\S",
-                      "description": "A birth place as free text. It compares only with the recorded birth place using normalized containment."
+                      "description": "Free text."
                     }
                   }
                 },
@@ -52,19 +52,19 @@ public static class FindPersonSchemas
                   "type": "object",
                   "additionalProperties": false,
                   "minProperties": 1,
-                  "description": "Death evidence. Its year and place compare only with the candidate's death event.",
+                  "description": "Compared only with the death event.",
                   "properties": {
                     "year": {
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9999,
-                      "description": "An exact or approximate death year. Exact matches score highest; one- and two-year differences receive partial credit."
+                      "description": "Exact or approximate; near years score partly."
                     },
                     "place": {
                       "type": "string",
                       "minLength": 1,
                       "pattern": "\\S",
-                      "description": "A death place as free text. It compares only with the recorded death place using normalized containment."
+                      "description": "Free text."
                     }
                   }
                 },
@@ -72,19 +72,19 @@ public static class FindPersonSchemas
                   "type": "object",
                   "additionalProperties": false,
                   "minProperties": 1,
-                  "description": "Role-specific parent names. Use only a role the user identified; there is no unkeyed parent fallback.",
+                  "description": "Give only a role the user identified.",
                   "properties": {
                     "father": {
                       "type": "string",
                       "minLength": 1,
                       "pattern": "\\S",
-                      "description": "The father's name. It compares only with the candidate's recorded father."
+                      "description": "The father's name."
                     },
                     "mother": {
                       "type": "string",
                       "minLength": 1,
                       "pattern": "\\S",
-                      "description": "The mother's name. It compares only with the candidate's recorded mother."
+                      "description": "The mother's name."
                     }
                   }
                 },
@@ -92,31 +92,31 @@ public static class FindPersonSchemas
                   "type": "object",
                   "additionalProperties": false,
                   "minProperties": 1,
-                  "description": "Evidence about one marriage. All supplied spouse and marriage leaves must be evaluated against the same candidate marriage; evidence is never combined across marriages.",
+                  "description": "One marriage: all of it is matched against the same marriage.",
                   "properties": {
                     "name": {
                       "type": "string",
                       "minLength": 1,
                       "pattern": "\\S",
-                      "description": "The spouse's name for the marriage being described."
+                      "description": "The spouse in that marriage."
                     },
                     "marriage": {
                       "type": "object",
                       "additionalProperties": false,
                       "minProperties": 1,
-                      "description": "Date/place evidence for the same marriage as spouse.name. It may be supplied without a spouse name when only the marriage event is known.",
+                      "description": "May be given without name.",
                       "properties": {
                         "year": {
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 9999,
-                          "description": "An exact or approximate marriage year. Exact matches score highest; one- and two-year differences receive partial credit."
+                          "description": "Exact or approximate; near years score partly."
                         },
                         "place": {
                           "type": "string",
                           "minLength": 1,
                           "pattern": "\\S",
-                          "description": "A marriage place as free text, compared only with the place recorded on that marriage."
+                          "description": "Free text."
                         }
                       }
                     }
@@ -129,7 +129,7 @@ public static class FindPersonSchemas
               "minimum": 1,
               "maximum": 20,
               "default": 8,
-              "description": "The most scored recall candidates to return, from 1 through 20. This never changes the matcher's confidence classification or totalMatches. Omit for the default of 8."
+              "description": "Candidates returned, default 8; does not change the verdict or totalMatches."
             }
           },
           "required": ["query"]
@@ -152,36 +152,36 @@ public static class FindPersonSchemas
             "confidentMatchXref": {
               "type": ["string", "null"],
               "pattern": "^@[^@]+@$",
-              "description": "The selected person's stable GEDCOM xref when matchType is single; otherwise null."
+              "description": "Set when matchType is single."
             },
             "confidentMatchScore": {
               "type": ["number", "null"],
-              "description": "The selected person's normalized evidence score when matchType is single; otherwise null. This is not a probability."
+              "description": "Set when matchType is single."
             },
             "person": {
               "$ref": "#/$defs/ResolvedPersonIdentity",
-              "description": "Expanded identity and family handoff xrefs for a single confident match; null for none or candidates."
+              "description": "The person's identity and families, when matchType is single."
             },
             "candidates": {
               "type": "array",
               "maxItems": 20,
-              "description": "The ordered scored name-recall set after maxResults is applied. It includes the winner first for a single match and is empty only for none.",
+              "description": "Best first, at most maxResults; empty only for none.",
               "items": { "$ref": "#/$defs/CandidateIdentity" }
             },
             "suggestions": {
               "type": "array",
               "maxItems": 3,
-              "description": "Up to three name-only near misses when matchType is none; empty for single or candidates. Suggestions did not clear the recall gate.",
+              "description": "With matchType none: up to three near misses by name.",
               "items": { "$ref": "#/$defs/Suggestion" }
             },
             "totalMatches": {
               "type": "integer",
               "minimum": 0,
-              "description": "The complete number of people admitted by the name-only recall gate before maxResults truncation."
+              "description": "Matches by name before maxResults."
             },
             "truncated": {
               "type": "boolean",
-              "description": "Whether candidates contains fewer entries than totalMatches because maxResults capped the response."
+              "description": "maxResults cut the list."
             }
           },
           "required": [
@@ -192,23 +192,23 @@ public static class FindPersonSchemas
             "EventIdentity": {
               "type": ["object", "null"],
               "additionalProperties": false,
-              "description": "A recorded GEDCOM event summarized for identification, or null when neither date nor place is recorded.",
+              "description": "An event, or null when it has no date or place.",
               "properties": {
                 "date": {
                   "type": ["string", "null"],
-                  "description": "The original GEDCOM date text, preserving qualifiers and ranges; null when absent."
+                  "description": "GEDCOM date text."
                 },
                 "year": {
                   "type": ["integer", "null"],
-                  "description": "The representative year parsed from date for comparison; null when no year can be parsed."
+                  "description": "Year parsed from date."
                 },
                 "qualifier": {
                   "type": ["string", "null"],
-                  "description": "The GEDCOM date qualifier such as ABT, BEF, or AFT; null for an unqualified or absent date."
+                  "description": "ABT, BEF, AFT and the like."
                 },
                 "place": {
                   "type": ["string", "null"],
-                  "description": "The recorded event place as display text; null when absent."
+                  "description": "Place text."
                 }
               },
               "required": ["date", "year", "qualifier", "place"]
@@ -216,15 +216,15 @@ public static class FindPersonSchemas
             "ParentsIdentity": {
               "type": ["object", "null"],
               "additionalProperties": false,
-              "description": "Names from the person's selected child-family roles, or null when neither parent is recorded.",
+              "description": "Parents' names, or null.",
               "properties": {
                 "father": {
                   "type": ["string", "null"],
-                  "description": "The name referenced by the child family's HUSB role; null when absent."
+                  "description": "Father's name."
                 },
                 "mother": {
                   "type": ["string", "null"],
-                  "description": "The name referenced by the child family's WIFE role; null when absent."
+                  "description": "Mother's name."
                 }
               },
               "required": ["father", "mother"]
@@ -232,17 +232,17 @@ public static class FindPersonSchemas
             "CandidateIdentity": {
               "type": "object",
               "additionalProperties": false,
-              "description": "One recalled person with identification evidence and the score used to order the candidate set.",
+              "description": "One candidate.",
               "properties": {
                 "xref": {
                   "type": "string",
                   "pattern": "^@[^@]+@$",
-                  "description": "The person's stable GEDCOM xref for follow-up tools."
+                  "description": "The person's xref."
                 },
-                "name": { "type": "string", "description": "The person's display name." },
+                "name": { "type": "string", "description": "Display name." },
                 "birth": { "$ref": "#/$defs/EventIdentity", "description": "Recorded birth evidence." },
                 "death": { "$ref": "#/$defs/EventIdentity", "description": "Recorded death evidence." },
-                "parents": { "$ref": "#/$defs/ParentsIdentity", "description": "Recorded role-specific parent names." },
+                "parents": { "$ref": "#/$defs/ParentsIdentity", "description": "Recorded parents." },
                 "spouses": {
                   "type": "array",
                   "description": "Recorded spouse display names in marriage-date order, undated last.",
@@ -250,11 +250,11 @@ public static class FindPersonSchemas
                 },
                 "matchScore": {
                   "type": "number",
-                  "description": "The normalized name-and-available-hint evidence score used for ranking. This is not a probability."
+                  "description": "Ranking score."
                 },
                 "surnameUnknown": {
                   "type": "boolean",
-                  "description": "True when the person's surname is recorded as Unknown. The surname adds no evidence; matchScore is capped at 89 unless a birth, death, or marriage year/place hint agrees."
+                  "description": "Surname is Unknown: score capped at 89 unless a year or place hint agrees."
                 }
               },
               "required": ["xref", "name", "birth", "death", "parents", "spouses", "matchScore", "surnameUnknown"]
@@ -262,20 +262,20 @@ public static class FindPersonSchemas
             "SpouseFamilyIdentity": {
               "type": "object",
               "additionalProperties": false,
-              "description": "One family in which the resolved person is a spouse/parent, retained even when it has no children.",
+              "description": "A family the person is a spouse in.",
               "properties": {
                 "xref": {
                   "type": "string",
                   "pattern": "^@[^@]+@$",
-                  "description": "The family's stable GEDCOM xref for family-detail or research tools."
+                  "description": "Family xref."
                 },
                 "marriageDate": {
                   "type": ["string", "null"],
-                  "description": "The original GEDCOM marriage date text; null when absent."
+                  "description": "Marriage date text."
                 },
                 "spouseName": {
                   "type": ["string", "null"],
-                  "description": "The other spouse's display name; null when no spouse record resolves."
+                  "description": "The other spouse."
                 }
               },
               "required": ["xref", "marriageDate", "spouseName"]
@@ -283,16 +283,16 @@ public static class FindPersonSchemas
             "FamiliesIdentity": {
               "type": "object",
               "additionalProperties": false,
-              "description": "Family xrefs that hand the resolved person off to family-oriented tools.",
+              "description": "The person's family xrefs.",
               "properties": {
                 "asChild": {
                   "type": "array",
-                  "description": "The family in which this person is a child, empty when none resolves.",
+                  "description": "As a child.",
                   "items": { "type": "string", "pattern": "^@[^@]+@$" }
                 },
                 "asParent": {
                   "type": "array",
-                  "description": "Every family in which this person is a spouse/parent, by marriage date with undated last, including childless marriages.",
+                  "description": "As a spouse, by marriage date, undated last.",
                   "items": { "$ref": "#/$defs/SpouseFamilyIdentity" }
                 }
               },
@@ -301,20 +301,20 @@ public static class FindPersonSchemas
             "ResolvedPersonIdentity": {
               "type": ["object", "null"],
               "additionalProperties": false,
-              "description": "The expanded identity returned only for a single confident match.",
+              "description": "A single confident match.",
               "properties": {
                 "xref": {
                   "type": "string",
                   "pattern": "^@[^@]+@$",
-                  "description": "The person's stable GEDCOM xref for follow-up tools."
+                  "description": "The person's xref."
                 },
-                "name": { "type": "string", "description": "The person's display name." },
+                "name": { "type": "string", "description": "Display name." },
                 "birth": { "$ref": "#/$defs/EventIdentity", "description": "Recorded birth evidence." },
                 "death": { "$ref": "#/$defs/EventIdentity", "description": "Recorded death evidence." },
-                "families": { "$ref": "#/$defs/FamiliesIdentity", "description": "Family handoff identifiers." },
+                "families": { "$ref": "#/$defs/FamiliesIdentity", "description": "Family xrefs." },
                 "surnameUnknown": {
                   "type": "boolean",
-                  "description": "True when the person's surname is recorded as Unknown. The surname then added no evidence to the match."
+                  "description": "Surname is Unknown."
                 }
               },
               "required": ["xref", "name", "birth", "death", "families", "surnameUnknown"]
@@ -322,22 +322,22 @@ public static class FindPersonSchemas
             "Suggestion": {
               "type": "object",
               "additionalProperties": false,
-              "description": "A name-only near miss that did not clear the recall gate.",
+              "description": "A near miss by name.",
               "properties": {
                 "xref": {
                   "type": "string",
                   "pattern": "^@[^@]+@$",
-                  "description": "The suggested person's stable GEDCOM xref."
+                  "description": "Person xref."
                 },
-                "name": { "type": "string", "description": "The suggested person's display name." },
+                "name": { "type": "string", "description": "Display name." },
                 "reason": {
                   "type": "string",
                   "enum": ["close spelling", "partial name"],
-                  "description": "Why this name was retained as a near miss."
+                  "description": "Why it is near."
                 },
                 "matchScore": {
                   "type": "number",
-                  "description": "The name-only evidence score below the recall threshold. This is not a probability."
+                  "description": "Name score."
                 }
               },
               "required": ["xref", "name", "reason", "matchScore"]

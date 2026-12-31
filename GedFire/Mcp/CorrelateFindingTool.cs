@@ -39,7 +39,7 @@ public sealed class CorrelateFindingTool
             "edits": { "description": "The correlation edit, {\"entries\": [...]}. Give edits or editsPath, not both." },
             "editsPath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "A file holding the correlation edit, such as the one draft_correlation wrote." },
             "force": { "type": "boolean", "description": "Correlate a finding that already has a verdict again, as a correction after review does. Default false." },
-            "locked": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" }, "description": "The ids of findings whose claims are already in the tree. GedFire never reads meta, so the caller names them; an entry for one refuses the call and nothing is written." },
+            "locked": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" }, "description": "Ids of findings already in the tree; an entry for one refuses the call." },
             "dryRun": { "type": "boolean", "description": "Run every check and report the result, writing nothing. Default false." },
             "reportPath": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "Write the full result to this file and omit the per-finding list unless verbose." },
             "overwrite": { "type": "boolean", "description": "Replace an existing file at reportPath. Default false." },
@@ -68,7 +68,7 @@ public sealed class CorrelateFindingTool
               },
               "required": ["findings", "matched", "unmatched", "openGaps", "notes", "checks"]
             },
-            "checks": { "type": "array", "items": { "type": "string" }, "description": "A match whose argument.cautions is non-empty while its draft carries no commentary: the family page would print a disputed value with no word about the other reading." },
+            "checks": { "type": "array", "items": { "type": "string" }, "description": "Matches with cautions but no commentary: the page would print a disputed value unexplained." },
             "findings": {
               "type": "array",
               "description": "Absent when reportPath was given without verbose.",

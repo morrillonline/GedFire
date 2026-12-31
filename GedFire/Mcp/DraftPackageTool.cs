@@ -228,6 +228,7 @@ public sealed class DraftPackageTool
             ready.Add(new ProposalChangeset(path, sha, json)
             {
                 Printed = run?.After is { } applied ? printed.Value(ModelBuilder.Build(applied)) : [],
+                Losses = run is null ? [] : TreeLosses.Of(run),
             });
             read.Add(new PackageChangeset(number, json));
         }

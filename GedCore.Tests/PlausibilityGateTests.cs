@@ -8,7 +8,7 @@ namespace GedCore.Tests;
 /// ChangesetApplier.Run's before/after diff gate, on both the dry-run path
 /// (the plausibility-checker design's prerequisite fix) and the real-apply
 /// path — including the combination case (a changeset's new fact plus the
-/// target's pre-existing, untouched fact). See docs/design/plausibility-checker.md.
+/// target's pre-existing, untouched fact).
 /// </summary>
 public class PlausibilityGateTests : ApplyTestBase
 {
@@ -26,38 +26,27 @@ public class PlausibilityGateTests : ApplyTestBase
         }
         """;
 
-    [Fact]
-    public void DryRun_CombinationOfNewFactAndPreExistingFact_SurfacesGen101()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CombinationOfNewFactAndPreExistingFact_IsRefusedByGen101(bool dryRun)
     {
         WriteBaseFile();
-        var result = Run(DeathBeforeBirthChangeset, dryRun: true);
+        var result = Run(DeathBeforeBirthChangeset, dryRun: dryRun);
 
-        Assert.True(result.Success, string.Join("; ", result.Errors));
+        Assert.False(result.Success);
         Assert.Contains(result.NewDiagnostics, d => d.Code == "GEN101" && d.Xref == "@I00001@");
-        Assert.Contains(result.Log, l => l.StartsWith("conformance note: GEN101"));
+        Assert.Contains(result.Errors, e => e.StartsWith("conformance regression: GEN101"));
         Assert.Null(result.OutputBytes);
     }
 
     [Fact]
-    public void RealApply_SameCombination_SurfacesTheIdenticalGen101Finding()
-    {
-        WriteBaseFile();
-        var dryRun = Run(DeathBeforeBirthChangeset, dryRun: true);
-        var real = Run(DeathBeforeBirthChangeset);
-
-        Assert.True(real.Success, string.Join("; ", real.Errors));
-        var dryFinding = Assert.Single(dryRun.NewDiagnostics, d => d.Code == "GEN101");
-        var realFinding = Assert.Single(real.NewDiagnostics, d => d.Code == "GEN101");
-        Assert.Equal(dryFinding.Message, realFinding.Message);
-    }
-
-    [Fact]
-    public void PreExistingPlausibilityWarning_TheFileAlreadyCarried_IsNotFlaggedAsNew()
+    public void PreExistingPlausibilityError_TheFileAlreadyCarried_IsNotFlaggedAsNew()
     {
         // Seed a file that already has Nellie married before her own recorded
         // birth (a pre-existing GEN101 the baseline already carries), then
         // apply an unrelated changeset. DiffDiagnostics only counts findings
-        // whose occurrence count increased — the baseline's own warning is
+        // whose occurrence count increased — the baseline's own error is
         // not this changeset's problem.
         var lines = BaseLines.ToList();
         int idx = lines.IndexOf("1 NAME Nellie /Test/");

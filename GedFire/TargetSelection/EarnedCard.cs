@@ -15,6 +15,13 @@ public sealed partial record EarnedCard(string CardKey, string Class, string Xre
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Gap { get; init; }
 
+    /// <summary>
+    /// What tells this card from another across the steps of a sequence: the person who earns a New child or New parent
+    /// card, the spouse of a New spouse card, else the key.
+    /// </summary>
+    [JsonIgnore]
+    public string Identity { get; init; } = CardKey;
+
     /// <summary>This card with each xref <paramref name="names"/> lists written as the name it gives, such as a minted xref as its placeholder token.</summary>
     public EarnedCard Renamed(IReadOnlyDictionary<string, string> names)
     {

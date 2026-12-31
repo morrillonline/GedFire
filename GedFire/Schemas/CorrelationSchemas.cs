@@ -15,7 +15,7 @@ public static class CorrelationSchemas
         {
           "type": "object",
           "additionalProperties": false,
-          "description": "The decision on one finding: a match with its argument and draft changes, or unmatched. The same entry, with reason, corrects a finding after review.",
+          "description": "One finding's decision: match, with argument and draft changes, or unmatched. With reason, corrects a finding after review.",
           "properties": {
             "id": { "type": "string", "minLength": 1, "description": "The finding's draft.id, which names its file (<id>.json)." },
             "draft": { "type": "boolean", "description": "true on an entry draft_correlation proposed and the agent has not finished; correlate_finding refuses it. Remove it, or set it false, once every to-do is settled." },
@@ -29,8 +29,8 @@ public static class CorrelationSchemas
                 "required": ["code", "message"]
               }
             },
-            "verdict": { "type": "string", "enum": ["match", "unmatched"], "description": "match: the record is about draft.target. unmatched: it is about nobody in the tree, and nothing is drafted from it." },
-            "reason": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$", "description": "Why the edit is made, one line. correlate_finding returns it with the finding for the caller's log and never writes it." },
+            "verdict": { "type": "string", "enum": ["match", "unmatched"], "description": "match: about draft.target. unmatched: about nobody in the tree; nothing is drafted." },
+            "reason": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$", "description": "Why, in one line; returned for your log, never written." },
             "argument": { "type": "object", "description": "A match's identity argument (describe_schemas argument), written to the finding. Required unless the finding already holds one, which is then kept." },
             "argumentEdits": {
               "type": "object",
@@ -42,7 +42,7 @@ public static class CorrelationSchemas
                 "addAnchors": { "type": "array", "minItems": 1, "description": "Anchors added after the others; one the argument holds is not added twice.", "items": {} },
                 "exclusions": { "type": "object", "description": "Exclusions by their index as read: an exclusion replaces that one, null removes it.", "propertyNames": { "pattern": "^(0|[1-9][0-9]*)$" }, "additionalProperties": {} },
                 "addExclusions": { "type": "array", "minItems": 1, "description": "Exclusions added after the others; one the argument holds is not added twice.", "items": {} },
-                "identity": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$", "description": "The survey, rewritten." },
+                "identity": { "type": "string", "minLength": 1, "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$", "description": "The new identity survey." },
                 "cautions": { "type": ["string", "null"], "minLength": 1, "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$", "description": "The conflicts weighed, rewritten; null removes them." },
                 "difficulty": { "enum": ["low", "medium", "high", null] }
               }

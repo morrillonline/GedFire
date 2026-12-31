@@ -15,7 +15,7 @@ public sealed class ConsumedFindings
         {
           "type": "array",
           "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
-          "description": "One finding file for each id in the changeset's findings table. After a successful apply each drafted finding is marked consumed; one only cited stays open."
+          "description": "One file per id in the changeset's findings table; a successful apply marks each drafted one consumed, not one only cited."
         }
         """;
 

@@ -205,6 +205,23 @@ public class ToolsCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Call_Overwrite_ReplacesAnExistingOutput_ButNeverTheGedcom()
+    {
+        string arguments = JsonFile("arguments.json", """{"operation":"normalize","date":"1 JAN 1800"}""");
+        string output = JsonFile("result.json", "stale");
+        string document = Document();
+        byte[] before = File.ReadAllBytes(document);
+
+        var replaced = await Run(["call", "date_calc", "--args", arguments, "--out", output, "--overwrite"]);
+        var refused = await Run(["call", "get_document_stats", "--input", document, "--out", document, "--overwrite"]);
+
+        Assert.Equal(0, replaced.Exit);
+        Assert.Contains("normalize", File.ReadAllText(output));
+        Assert.Equal(1, refused.Exit);
+        Assert.Equal(before, File.ReadAllBytes(document));
+    }
+
+    [Fact]
     public async Task Call_ReadOnlyRefusesApplyAndPreservesTheDocument()
     {
         string document = Document();
@@ -344,5 +361,31 @@ public class ToolsCommandTests : IDisposable
         {
             Directory.Delete(working, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task Call_Overwrite_LetsAToolReadTheFileItReplaces()
+    {
+        string file = JsonFile("arguments.json", """{"operation":"normalize","date":"1 JAN 1800"}""");
+
+        var result = await Run(["call", "date_calc", "--args", file, "--out", file, "--overwrite"]);
+        var failed = await Run(["call", "validate_changeset", "--input", Document(), "--args", "-", "--out", file, "--overwrite"], "not json");
+
+        Assert.Equal(0, result.Exit);
+        Assert.Equal(1, failed.Exit);
+        Assert.Contains("normalize", File.ReadAllText(file));
+    }
+
+    [Fact]
+    public async Task Call_Overwrite_DoesNotEmptyAnInputBeforeTheToolReadsIt()
+    {
+        string document = Document();
+        string changeset = Path.Combine(Path.GetDirectoryName(document)!, "changeset.json");
+        File.WriteAllText(changeset, """{"items":[{"item":1,"ops":[{"op":"createOrUpdateNote","record":"@I999@","text":"x"}]}]}""");
+        string arguments = JsonFile("arguments.json", JsonSerializer.Serialize(new { changesetPath = changeset, items = "all" }));
+
+        var result = await Run(["call", "validate_changeset", "--input", document, "--args", arguments, "--out", changeset, "--overwrite"]);
+
+        Assert.Contains("@I999@", File.ReadAllText(changeset));
     }
 }

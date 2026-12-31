@@ -10,7 +10,7 @@ namespace GedFire.Mcp;
 /// <summary>One plausibility finding this changeset would newly introduce.</summary>
 public sealed record PlausibilityFinding(
     string Code,       // stable, e.g. "GEN102"
-    string Severity,   // "Warning" or "Error" (GEN302 only)
+    string Severity,   // "Info", "Warning" or "Error"
     string Message,
     string? Xref);
 

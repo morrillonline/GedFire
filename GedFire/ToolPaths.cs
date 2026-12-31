@@ -119,7 +119,8 @@ public sealed class ToolPaths
     // Opening any of these can reach another machine, a raw device or a hidden stream of a file.
     static string? RemoteOrDeviceReason(string path)
     {
-        if (path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal))
+        // Windows reads either slash as a separator, so a mixed pair names a machine too.
+        if (path is ['\\' or '/', '\\' or '/', ..])
             return "a network or device path";
         if (path.Contains("://", StringComparison.Ordinal) || path.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
             return "a URI, not a file path";

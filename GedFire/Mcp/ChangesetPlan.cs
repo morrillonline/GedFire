@@ -2,6 +2,7 @@ using System.Text.Json;
 using GedCore.Apply;
 using GedCore.Ged70;
 using GedCore.Policy;
+using GedFire.TargetSelection;
 using ModelContextProtocol.Protocol;
 
 namespace GedFire.Mcp;
@@ -20,7 +21,7 @@ sealed class ChangesetPlan
         {
           "type": "array",
           "minItems": 1,
-          "description": "Changesets to apply in order, each on top of the ones before. One write, only if all succeed. Give plan, or changesetPath and items.",
+          "description": "Changesets to apply in order, in one write, only if all succeed. Give plan, or changesetPath and items.",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -109,30 +110,26 @@ sealed class ChangesetPlan
     {
         var log = new List<string>();
         var applied = new List<(Entry Entry, ApplyResult Result)>();
+        var steps = new List<ApplyResult>();
         try
         {
             using var file = LockedGedcomFile.Open(gedcomPath, cancellationToken);
-            byte[] document = file.ReadAllBytes();
-            bool changed = false;
+            var sequence = new ApplySequence(file.ReadAllBytes());
             foreach (var entry in _entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var current = document;
+                var current = sequence.Document;
                 var violations = ChangesetToolSupport.Violations(policy, entry.Request, () => Ged70Parser.Read(new MemoryStream(current)));
                 if (violations.Count > 0) return Failed(log, entry, violations);
 
-                var result = ChangesetApplier.Run(document, entry.Request.Changeset, entry.Request.ItemNumbers, dryRun: false, cancellationToken: cancellationToken);
+                var result = sequence.Apply(entry.Request.Changeset, entry.Request.ItemNumbers, cancellationToken);
                 if (!result.Success) return Failed(log, entry, result.Errors);
-                if (result.OutputBytes is { } output)
-                {
-                    document = output;
-                    changed = true;
-                }
+                if (earned is not null) steps.Add(sequence.SoFar());
                 log.Add($"{entry.Label} (items {entry.Items}): applied");
                 applied.Add((entry, result));
             }
-            if (changed) file.Replace(document);
-            log.Add(changed ? "plan written" : "no changes; file untouched");
+            if (sequence.Changed) file.Replace(sequence.Document);
+            log.Add(sequence.Changed ? "plan written" : "no changes; file untouched");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -140,7 +137,8 @@ sealed class ChangesetPlan
         }
 
         var marked = Mark(applied.Select(a => a.Entry).ToList(), on, log);
-        var results = applied.Select(a => Report(a.Entry, a.Result, marked, earned)).ToList();
+        var cards = earned is null ? null : EarnedCards.ByStep(steps, earned.Scope);
+        var results = applied.Select((a, i) => Report(a.Entry, a.Result, marked, cards?[i])).ToList();
         var deltas = applied.SelectMany(a => a.Result.Deltas).GroupBy(d => d.Key)
             .ToDictionary(g => g.Key, g => g.Sum(d => d.Value));
         return CallToolResults.Success(new PlanResult(true, log, [], deltas, results), CallToolResults.JsonOptions);
@@ -156,9 +154,10 @@ sealed class ChangesetPlan
         return false;
     }
 
-    static PlanEntryResult Report(Entry entry, ApplyResult result, bool marked, EarnedRequest? earned)
+    static PlanEntryResult Report(Entry entry, ApplyResult result, bool marked, IReadOnlyList<EarnedCard>? earned)
     {
-        var described = ChangesetToolSupport.Describe(result, [], null, null, earned);
+        var described = ChangesetToolSupport.Describe(result, [], null, null);
+        if (earned is not null) described = described.WithEarned(earned);
         if (entry.Findings is { } findings) described = described with { FindingsMarked = marked ? findings.Paths : [] };
         return new PlanEntryResult(entry.Path, ChangesetToolSupport.Reported(described, entry.Request.ItemNumbers, entry.Report));
     }

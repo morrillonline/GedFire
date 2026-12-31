@@ -9,6 +9,9 @@ public sealed record ProposalChangeset(string Name, string Sha256, string Json)
 {
     /// <summary>The family page lines the changeset adds or rewords; null when the pages were not compared.</summary>
     public IReadOnlyList<PrintedBlock>? Printed { get; init; }
+
+    /// <summary>What the changeset removes or changes of what the tree holds; empty when the trees were not compared.</summary>
+    public IReadOnlyList<TreeLoss> Losses { get; init; } = [];
 }
 
 /// <summary>
@@ -98,6 +101,7 @@ public static class ProposalWriter
         if (origin is not null) ReReview.Write(context, origin, diff!, markdown);
         markdown.AppendLine(diff is null ? "### Entry" : "### Entry (changed parts only)").AppendLine();
         EntrySection.Write(context, markdown);
+        RemovalsSection.Write(context, changeset.Losses, markdown);
         markdown.AppendLine("### As the family page prints it").AppendLine();
         PrintedPageSection.Write(context, markdown);
         markdown.AppendLine("### Claims").AppendLine();

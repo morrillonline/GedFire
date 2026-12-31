@@ -3,28 +3,30 @@ using GedFire.Gen;
 namespace GedFire.TargetSelection;
 
 /// <summary>
-/// The cards a run's new links earn: a father or a mother a person had none of before, one New parent card each; a family
-/// a person became a spouse in, with a spouse, one New spouse card; and each child linked to a family it was not a child
-/// of before, one New child card, held by the husband when he is in scope, else the wife. A removed link earns nothing.
+/// The cards a run's new links earn. Only a person new to the tree earns New child or New parent, one of them, once: New
+/// child when added as a child, held by the husband when he is in scope, else the wife; else New parent when added as a
+/// parent, held by one of the children. A family a person became a spouse in, with a spouse, earns one New spouse card.
 /// </summary>
 internal static class LinkEarnings
 {
-    public static IEnumerable<Earning> Find(EarningTrees trees) =>
-        trees.People.SelectMany(person => NewParents(trees, person).Concat(NewSpouses(trees, person)))
-            .Concat(trees.Families.SelectMany(family => NewChildren(trees, family)));
+    /// <param name="preferred">The children whose New parent card the run closed, who hold the card before any sibling.</param>
+    public static IEnumerable<Earning> Find(EarningTrees trees, IReadOnlySet<string> preferred) =>
+        NewChildren(trees).Concat(trees.People.SelectMany(person => NewSpouses(trees, person).Concat(NewParent(trees, person, preferred))));
 
-    static IEnumerable<Earning> NewParents(EarningTrees trees, GedIndividual person)
+    static IEnumerable<Earning> NewParent(EarningTrees trees, GedIndividual parent, IReadOnlySet<string> preferred)
     {
-        if (!trees.InScope(person, CardType.NewParent)) yield break;
-        var before = trees.ChildFamiliesBefore(person.Xref);
-        var after = trees.ChildFamiliesAfter(person.Xref);
-        foreach (var (role, parentOf) in new (string, Func<GedFamily, GedIndividual?>)[] { ("father", f => f.Husband), ("mother", f => f.Wife) })
+        if (trees.Existed(parent.Xref) || trees.ChildFamiliesAfter(parent.Xref).Count > 0) yield break;
+        var link = parent.FamSpouse.OrderBy(f => f.Xref, StringComparer.Ordinal)
+            .SelectMany(f => f.Children.Select(child => (Family: f, Child: child)))
+            .OrderBy(l => !preferred.Contains(l.Child.Xref)).ThenBy(l => !trees.Existed(l.Child.Xref)).ThenBy(l => l.Child.Xref, StringComparer.Ordinal)
+            .FirstOrDefault(l => trees.InScope(l.Child, CardType.NewParent));
+        if (link.Child is not { } subject) yield break;
+        string role = link.Family.Husband?.Xref == parent.Xref ? "father" : "mother";
+        yield return new Earning(CardType.NewParent, subject.Xref, $"{role} {parent.Xref} of {subject.Xref} in {link.Family.Xref}",
+            CardPrices.NewParentPoints, CardPrices.NewRelative(trees.PricedAs(subject.Xref)))
         {
-            if (before.Any(f => parentOf(f) is not null)) continue;
-            if (after.FirstOrDefault(f => parentOf(f) is not null) is not { } family) continue;
-            yield return new Earning(CardType.NewParent, person.Xref, $"{role} {parentOf(family)!.Xref} of {person.Xref} in {family.Xref}",
-                CardPrices.NewParentPoints, CardPrices.NewRelative(trees.PricedAs(person.Xref)));
-        }
+            Added = parent.Xref,
+        };
     }
 
     static IEnumerable<Earning> NewSpouses(EarningTrees trees, GedIndividual person)
@@ -40,18 +42,19 @@ internal static class LinkEarnings
         }
     }
 
-    static IEnumerable<Earning> NewChildren(EarningTrees trees, GedFamily family)
+    static IEnumerable<Earning> NewChildren(EarningTrees trees)
     {
-        var held = trees.Before.Families.GetValueOrDefault(family.Xref)?.Children.Select(c => c.Xref).ToHashSet(StringComparer.Ordinal) ?? [];
-        var added = family.Children.Where(c => !held.Contains(c.Xref)).ToList();
-        if (added.Count == 0 || Holder(trees, family) is not { } holder) yield break;
-
-        var difficulty = CardPrices.NewChild(trees.PricedAs(holder.Xref), trees.PricedFamily(holder.Xref, family.Xref));
-        foreach (var child in added)
+        var added = trees.Families.SelectMany(f => f.Children.Select(child => (Family: f, Child: child)))
+            .Where(l => !trees.Existed(l.Child.Xref)).DistinctBy(l => l.Child.Xref);
+        foreach (var (family, child) in added)
+        {
+            if (Holder(trees, family) is not { } holder) continue;
+            var difficulty = CardPrices.NewChild(trees.PricedAs(holder.Xref), trees.PricedFamily(holder.Xref, family.Xref));
             yield return new Earning(CardType.NewChild, holder.Xref, $"CHIL {child.Xref} in {family.Xref}", CardPrices.NewChildPoints, difficulty)
             {
-                Family = family.Xref,
+                Family = family.Xref, Added = child.Xref,
             };
+        }
     }
 
     static GedIndividual? Holder(EarningTrees trees, GedFamily family) =>

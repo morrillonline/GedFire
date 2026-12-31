@@ -38,20 +38,20 @@ public sealed class GetDocumentStatsTool
             "personCount": {
               "type": "integer",
               "minimum": 0,
-              "description": "Total number of individual (INDI) records in the document."
+              "description": "People (INDI records)."
             },
             "familyCount": {
               "type": "integer",
               "minimum": 0,
-              "description": "Total number of family (FAM) records in the document."
+              "description": "Families (FAM records)."
             },
             "gedVersion": {
               "type": ["string", "null"],
-              "description": "The document's declared GEDCOM version (HEAD.GEDC.VERS, e.g. \"7.0\" or \"5.5.1\"), or null if the header does not declare one."
+              "description": "HEAD.GEDC.VERS, or null."
             },
             "gedFireVersion": {
               "type": "string",
-              "description": "The running gedfire tool/server's own version (e.g. \"4.0.7\"), not the document's GEDCOM version."
+              "description": "The gedfire version."
             }
           },
           "required": ["personCount", "familyCount", "gedVersion", "gedFireVersion"]

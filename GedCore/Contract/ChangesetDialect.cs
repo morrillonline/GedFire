@@ -41,7 +41,7 @@ public sealed record DialectShape(string Name, string Description, IReadOnlyList
 public static class ChangesetDialect
 {
     /// <summary>The published changeset schema's version (its x-schemaVersion); changeset files do not carry it.</summary>
-    public const string SchemaVersion = "4.20";
+    public const string SchemaVersion = "4.21";
 
     /// <summary>The shape name an op array names: each element is the op its "op" field names.</summary>
     public const string Op = "op";
@@ -369,6 +369,7 @@ public static class ChangesetDialect
             Objs("grades", "grade", "Each text of the extract the changeset cites, once, with the one QUAY it carries; draft_package compares grades through it."),
             Obj("search", "search", "The search that found the finding's record, carried unchanged; never applied."),
             Obj("argument", "argument", "The finding's identity argument, carried unchanged."),
+            Strs("corrections", "Why each held thing the finding changes is wrong; never applied."),
         ]).NeverWritten(),
         new DialectShape("search", "The search that found a finding's record, as it was run.",
         [

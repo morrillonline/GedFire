@@ -543,7 +543,8 @@ refused.
 - `suppressedCards`: the cards `select_targets` would withhold for the person,
   with the same reasons.
 - `possibleDuplicateOf`: up to three scored candidates, plus the full count.
-- `plausibility`: standing issues against the person or their families.
+- `plausibility`: what the changeset plausibility rules find, as the tree stands,
+  on the person, their parents' family and their own families.
 - `notes`: person and family note texts.
 
 Optional `cardType` adds tailored `emphasis`. `new-spouse` highlights children
@@ -1033,7 +1034,7 @@ that hold these shapes are built from the same definitions.
   the major version and with it the `$id`.
 - Release notes name every schema version change.
 
-Current versions: `finding` 5.8 (the `correct-text` correction; `finding-file` 5.10 follows; 5.7: `unlink-spouse`, `delete-family`, `delete-person` and `merge` relations, and `corrections`; `finding-file` 5.9 and `correlation` 1.6 follow, the latter removing a relation with null in `relationEdits`; 5.6: a source takes `itemUrl` and `itemTitle`; `finding-file` 5.8, `correlation` 1.5 and `draft-report` 4.17 follow), `changeset` 4.20 (`at` takes a handle on the fact, citation and note ops; 4.19: no `orderFamilies` op; 4.18: the `createOrUpdateStructure` and `deleteStructure` ops; 4.17: the `orderFamilies` op; `remove` on `createOrUpdateVital` and on a citation; `fact`, `match` and `allRecords` on `createOrUpdateNote`; a citation op takes `fact` with `note`; `note` on `createOrUpdateSource`; an empty `replacesPage` names the citation with no page; 4.16: a blank string is refused wherever it would be written to the file, the generic fact ops take only fact tags on people and families, and `recordLevel` addresses a person's own citations as well as a family's; 4.15: a citation takes `url` and `urlTitle`; `createOrUpdateSource` drops `accessed`, and `allCitations` allows `title`), `finding` 5.4 (an event fact may take `value` `"Y"` alone, with no date or place, for a record that says only that the event happened, request G85; 5.3: any finding may carry `search`, the search that found its record, with `hits` at least 1, request G87; 5.2: `purpose` takes `dead-end`, a search that found nothing, with its `search`, request G81; 5.1: an optional `purpose`, whose one value `biography` declares that a biography note entry cites
+Current versions: `finding` 5.8 (the `correct-text` correction; `finding-file` 5.10 follows; 5.7: `unlink-spouse`, `delete-family`, `delete-person` and `merge` relations, and `corrections`; `finding-file` 5.9 and `correlation` 1.6 follow, the latter removing a relation with null in `relationEdits`; 5.6: a source takes `itemUrl` and `itemTitle`; `finding-file` 5.8, `correlation` 1.5 and `draft-report` 4.17 follow), `changeset` 4.21 (the findings table carries `corrections`, the reason for each held thing a finding changes; 4.20: `at` takes a handle on the fact, citation and note ops; 4.19: no `orderFamilies` op; 4.18: the `createOrUpdateStructure` and `deleteStructure` ops; 4.17: the `orderFamilies` op; `remove` on `createOrUpdateVital` and on a citation; `fact`, `match` and `allRecords` on `createOrUpdateNote`; a citation op takes `fact` with `note`; `note` on `createOrUpdateSource`; an empty `replacesPage` names the citation with no page; 4.16: a blank string is refused wherever it would be written to the file, the generic fact ops take only fact tags on people and families, and `recordLevel` addresses a person's own citations as well as a family's; 4.15: a citation takes `url` and `urlTitle`; `createOrUpdateSource` drops `accessed`, and `allCitations` allows `title`), `finding` 5.4 (an event fact may take `value` `"Y"` alone, with no date or place, for a record that says only that the event happened, request G85; 5.3: any finding may carry `search`, the search that found its record, with `hits` at least 1, request G87; 5.2: `purpose` takes `dead-end`, a search that found nothing, with its `search`, request G81; 5.1: an optional `purpose`, whose one value `biography` declares that a biography note entry cites
 the finding, request G61; 5.0, breaking: a finding holds no `notes`; a biography is given as `draft_changeset` note entries
 that cite the findings, request G55; 4.6: an exclusion's `contradiction.field` may also be `recordPerson`, `recordDeathYear`, `aliveAfter`, `minAge` or `estimatedBirth`, request G51; 4.5: an argument's anchor may be a classed object, an
 exclusion takes `contradiction`, and an argument must give an anchor, a survey, and for
@@ -1663,6 +1664,11 @@ record are listed in `warnings` as GEN543, naming both items. The proposal is
 still written; keep one value, cite both records on it, and explain the choice
 in commentary.
 
+A changeset that removes or changes what the tree holds gets a **Removed or
+changed** list: each thing now and after, every citation on it and where it
+goes, and the findings and correction reasons it rests on, or that it rests on
+none.
+
 The proposal is written from the exact bytes `draft_package` hashes, so what
 is reviewed is what is applied. Each numbered changeset section holds:
 
@@ -1802,6 +1808,9 @@ new-relative card. An exact `name` match claims the minted person first, the
 rest claim by anchor xref, and a card left only with already-claimed people
 appears in `notClosed` with the collision named.
 
+New-child and new-parent cards close only on a person new to the tree, and a
+person added as a child closes no new-parent card.
+
 A new-child card belongs to one family, the one `select_targets` dealt it for
 (`spouseFamily.familyXref`). It closes only on a child who joins a family that
 existed before the changeset, had no child, and had the subject as a partner;
@@ -1881,17 +1890,17 @@ or spouse to a listed person.
 
 | Class | Earned when the changeset | Subject |
 |---|---|---|
-| `new-parent` | gives a person a father, or a mother, they had none of before (one card each) | the child |
+| `new-parent` | adds a person new to the tree as a parent, and not as anyone's child (one card each) | one of their children, a held one first |
 | `new-spouse` | makes a person a spouse, with a spouse, in a family they were not a spouse in before | that person |
-| `new-child` | links a child to a family it was not a child of before (one card per child) | the family's husband when in scope, else its wife |
+| `new-child` | adds a person new to the tree as a child (one card each) | the family's husband when in scope, else its wife |
 | `enrich-person` | closes a gap `select_targets` (xrefs mode, `belowQuay: 3`) would list on the person before, by the points-preview rule above; a family's marriage gap goes to its husband when in scope, else its wife | that person |
 | `biography` | writes a cited fact beyond NAME, SEX, birth, death and marriage that the person did not hold, or adds a cited note whose text matches none of their notes before (case, whitespace and punctuation folded) | that person |
 
-A person the changeset creates earns their own cards too, as a person who had
-nothing before, beside the card their link earns for their relative: a new
-son added to a family earns his father's New child card and his own two New
-parent cards, and an Enrich person card for a cited birth. A removed link
-earns nothing.
+Only a person new to the tree (before the call, or before the whole `plan`)
+earns New child or New parent, and earns one of them, once; a new link between
+two people already held earns neither. A person the changeset creates earns
+their own other cards too, such as an Enrich person card for a cited birth. A
+removed link earns nothing.
 
 Each card is priced as `select_targets` prices that class for its subject:
 New parent 10, New spouse 5, New child 5 and Biography 3 points, an Enrich
@@ -1907,8 +1916,8 @@ The result adds `earned`, each card's `cardKey`, `class`, `xref`, `points`,
 `wrote` and, where it has one, `family` and `gap`, in xref order, and
 `earnedTotal`, their sum, which the digest also carries. `validate_changeset`
 names a person the changeset creates by its placeholder token;
-`apply_changeset` by the minted xref. With `plan`, each entry's result carries
-its own `earned`, against the document as the entries before it leave it. A
+`apply_changeset` by the minted xref. A `plan` earns what its entries would
+earn as one changeset, each card listed by the first entry that earns it. A
 run that fails earns nothing. Without `earned` the result is unchanged, and
 `pointsPreview` is the same either way.
 
@@ -2017,7 +2026,7 @@ written at its `reportPath` in the shape a single apply writes (its
 `mintedXrefs` among them), and `plan` lists each entry's `{changesetPath,
 result}`, the result's digest when its report was written unless `verbose` is
 true; `overwrite` and `verbose` apply to every entry, and `earned` asks each
-entry's result for its own [earned cards](#earned-cards). `--read-only` refuses a
+entry's result for its [earned cards](#earned-cards). `--read-only` refuses a
 plan as it refuses one changeset.
 
 ```json
@@ -2217,6 +2226,23 @@ See the [synthetic changeset fixtures](../GedCore.Tests/TestData/Changesets)
 for examples of relationships, notes, media, deletion, and merges.
 Calling apply does not prove that anyone approved the selected items; see
 [review permissions](../README.md#what-you-and-your-client-control).
+
+### Plausibility rules
+
+`validate_changeset`, `apply_changeset`, `check_plausibility` and `gedfire apply`
+judge a changeset by these and by GedFire's other plausibility rules, and
+`research_brief` shows what they find on one person and their families. An
+Error that a changeset newly introduces refuses it; what the tree already holds
+refuses nothing. A finding marked *commentary* is Info when a citation of a
+flagged fact or family carries `commentary` (a `@VOID@` citation will do).
+
+| Code | Severity | Reported when | Commentary |
+|---|---|---|---|
+| GEN101 | Error | A date cannot follow the person's other events: birth, baptism, marriage, death, burial or probate, or a marriage after a spouse's death. Dates that could overlap are not flagged. | yes |
+| GEN106 | Error | Two children born to one mother are more than a day and less than eight months apart, however the dates are read. | yes |
+| GEN307 | Error | A family has one parent and a child by birth (not adopted or fostered), and that parent is a spouse in another family. Put the child in the right one, or add the second partner, who may be unnamed. | |
+| GEN308 | Warning | Two families hold one husband and wife, or near-same names married on one day. | yes |
+| GEN309 | Warning | Two people of near-same name, born within a year of each other, share a parent or a spouse. | yes |
 
 ### Evidence checks
 

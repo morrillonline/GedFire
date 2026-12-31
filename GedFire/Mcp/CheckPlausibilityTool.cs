@@ -36,7 +36,7 @@ public sealed class CheckPlausibilityTool
             {
               "type": "array",
               "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
-              "description": "The finding files the changeset was drafted from, so citations are compared with their extracts and records. Without them only pages and extracts are checked (GEN500)."
+              "description": "The changeset's finding files, to compare citations with their extracts and records; without them only pages and extracts are checked (GEN500)."
             }
             """));
 
@@ -48,17 +48,17 @@ public sealed class CheckPlausibilityTool
           "properties": {
             "success": {
               "type": "boolean",
-              "description": "False when errors explains why the dry run could not complete."
+              "description": "False: see errors."
             },
             "log": {
               "type": "array",
               "items": { "type": "string" },
-              "description": "Human-readable trace of what was checked, in order -- the same lines validate_changeset produces."
+              "description": "The lines validate_changeset logs."
             },
             "errors": {
               "type": "array",
               "items": { "type": "string" },
-              "description": "Validation failures. Non-empty only when success is false."
+              "description": "Why it failed."
             },
             "diagnostics": {
               "type": "array",
@@ -67,7 +67,7 @@ public sealed class CheckPlausibilityTool
                 "additionalProperties": false,
                 "properties": {
                   "code": { "type": "string", "description": "Stable rule code, e.g. \"GEN102\"." },
-                  "severity": { "type": "string", "enum": ["Info", "Warning", "Error"], "description": "Error for GEN302 and GEN401; Info for GEN406, GEN500, GEN405 on a held wife and checks commentary explains; else Warning." },
+                  "severity": { "type": "string", "enum": ["Info", "Warning", "Error"], "description": "Error refuses an apply; Info is explained or advisory." },
                   "message": { "type": "string" },
                   "xref": { "type": ["string", "null"], "description": "The INDI or FAM xref the finding is anchored to." }
                 },

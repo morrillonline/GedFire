@@ -159,8 +159,7 @@ public class EarnedCardsTests
         Assert.Equal(10, Assert.Single(earned, c => c.Class == "new-child").Points);
         var enrich = Assert.Single(earned, c => c.Class == "enrich-person");
         Assert.Equal((philip, 3 + 5, $"BIRT {philip} (date and place and citation)"), (enrich.Xref, enrich.Points, enrich.Wrote));
-        Assert.Equal([$"father @I1@ of {philip} in @F1@", $"mother @I2@ of {philip} in @F1@"],
-            earned.Where(c => c.Class == "new-parent").Select(c => c.Wrote));
+        Assert.DoesNotContain(earned, c => c.Class == "new-parent");
     }
 
     [Fact]
@@ -191,6 +190,46 @@ public class EarnedCardsTests
         var run = Run("""{ "op": "createOrUpdateChild", "family": "@F2@", "child": "@NewI1@" }""", Philip);
 
         Assert.Equal("@I40@", Assert.Single(Earned(run), c => c.Class == "new-child").Xref);
+    }
+
+    static IEnumerable<string> RelativeCards(ApplyResult run) =>
+        Earned(run).Where(c => c.Class is "new-child" or "new-parent").Select(c => c.Class);
+
+    [Fact]
+    public void ANewChildAndThatChildsTwoChildren_EarnThreeNewChildCards_AndNoNewParentCard()
+    {
+        var run = Run($$"""
+            { "op": "createOrUpdateChild", "family": "@F1@", "child": "@NewI1@" },
+            { "op": "createOrUpdateSpouse", "person": "@NewI1@", "spouse": "@NewI4@", "family": "@NewF1@", "familyCitations": {{Cite}} },
+            { "op": "createOrUpdateChild", "family": "@NewF1@", "child": "@NewI2@" },
+            { "op": "createOrUpdateChild", "family": "@NewF1@", "child": "@NewI3@" }
+            """, $$"""
+            {{Philip}},
+            { "xref": "@NewI2@", "name": "Ida /Ash/", "sex": "F" },
+            { "xref": "@NewI3@", "name": "Jay /Ash/", "sex": "M" },
+            { "xref": "@NewI4@", "name": "Ann /Ash/", "sex": "F" }
+            """);
+
+        // The children's mother is new too, and no one's child, so hers is the one New parent card.
+        Assert.Equal(["new-child", "new-child", "new-child", "new-parent"], RelativeCards(run).Order());
+    }
+
+    [Fact]
+    public void AParentNewToTheTree_EarnsOneNewParentCard_HeldByTheChild()
+    {
+        var run = Run($$"""{ "op": "createOrUpdateParent", "person": "@I20@", "role": "father", "parent": "@NewI1@", "family": "@NewF1@", "familyCitations": {{Cite}} }""", Philip);
+
+        var card = Assert.Single(Earned(run), c => c.Class is "new-child" or "new-parent");
+
+        Assert.Equal(("new-parent", "@I20@", $"father {Minted(run, "@NewI1@")} of @I20@ in {Minted(run, "@NewF1@")}"), (card.Class, card.Xref, card.Wrote));
+    }
+
+    [Fact]
+    public void LinkingAHeldChildToAHeldParent_EarnsNeitherCard()
+    {
+        var run = Run($$"""{ "op": "createOrUpdateChild", "family": "@F1@", "child": "@I20@", "familyCitations": {{Cite}} }""");
+
+        Assert.Empty(RelativeCards(run));
     }
 
     [Fact]
@@ -257,7 +296,6 @@ public class EarnedCardsTests
         var listed = Earned(run, new PeopleScope(["@I1@"]));
         var unlisted = Earned(run, new PeopleScope(["@I20@"]));
 
-        Assert.Contains(listed, c => c.Class == "new-parent" && c.Xref == Minted(run, "@NewI1@"));
         Assert.Contains(listed, c => c.Class == "new-child" && c.Xref == "@I1@");
         Assert.Empty(unlisted);
     }
@@ -270,5 +308,19 @@ public class EarnedCardsTests
         var card = Assert.Single(Earned(run));
 
         Assert.Equal(("enrich-person", "@I1@", "MARR @F1@ (date and place and citation)"), (card.Class, card.Xref, card.Wrote));
+    }
+
+    [Fact]
+    public void ADrawnNewParentCardForOneSibling_IsPaidOnce_AsThatSiblings()
+    {
+        var run = Run($$"""
+            { "op": "createOrUpdateParent", "person": "@I20@", "role": "father", "parent": "@NewI1@", "family": "@NewF1@", "familyCitations": {{Cite}} },
+            { "op": "createOrUpdateChild", "family": "@NewF1@", "child": "@I30@", "familyCitations": {{Cite}} }
+            """, Philip);
+        var drawn = new[] { new PointsCard("@I30@", "new-parent", null, null, 10) };
+
+        var card = Assert.Single(Earned(run, new StudyScope(["Ash", "Pike"]), drawn), c => c.Class == "new-parent");
+
+        Assert.Equal("@I30@", card.Xref);
     }
 }
