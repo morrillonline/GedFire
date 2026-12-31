@@ -53,7 +53,16 @@ static class ChangesetToolSupport
         if (!ChangesetFile.TryRead(changesetFullPath, absoluteGedcomPath, out var file, out string? fileError))
             return CallToolResults.Error(fileError!);
         if (file!.Reading.Changeset is null)
-            return Respond(new ChangesetResult(false, [], [.. file.Reading.Errors], [], [], []), [], report);
+        {
+            var errors = file.Refusal(items, sound =>
+            {
+                var prior = after ?? PriorChangesets.None;
+                var faults = Violations(policy, sound, () => prior.DocumentAfter(absoluteGedcomPath, cancellationToken));
+                try { return faults.Concat(Run(absoluteGedcomPath, sound, dryRun: true, prior, cancellationToken).Errors); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return faults; }
+            });
+            return Respond(new ChangesetResult(false, [], [.. errors], [], [], []), [], report);
+        }
         if (!ChangesetRequest.TrySelect(file, items, out var loaded, out string? itemsError))
             return CallToolResults.Error(itemsError!);
         var request = loaded!;

@@ -23,11 +23,13 @@ public sealed class ApplyCommand : SynchronousOptionCommand
 
         if (context.FileMissing(input, "File") || context.FileMissing(changesPath, "File")) return 1;
 
-        var reading = ChangesetFile.Read(File.ReadAllText(changesPath), input).Reading;
-        if (reading.Changeset is not { } changeset)
+        var file = ChangesetFile.Read(File.ReadAllText(changesPath), input);
+        if (file.Reading.Changeset is not { } changeset)
         {
             context.Error.WriteLine($"APPLY FAILED — {changesPath} does not satisfy the changeset contract; file not modified:");
-            foreach (var error in reading.Errors)
+            var errors = file.Refusal(commandLine.Require("--items"),
+                sound => ChangesetApplier.Run(input, sound.Changeset, sound.ItemNumbers, dryRun: true).Errors);
+            foreach (var error in errors)
                 context.Error.WriteLine($"  - {error}");
             return 1;
         }

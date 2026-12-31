@@ -11,7 +11,11 @@ namespace GedCore.Apply;
 public sealed record HeldItem(string Handle, string Item);
 
 /// <summary>A changeset with every "at" handle written out as the fields it stands for.</summary>
-public sealed record HandleExpansion(string Json, IReadOnlyList<string> Errors);
+public sealed record HandleExpansion(string Json, IReadOnlyList<string> Errors)
+{
+    /// <summary>The path of each op whose handle was refused, such as "items[0].ops[1]".</summary>
+    public IReadOnlySet<string> Failed { get; init; } = new HashSet<string>();
+}
 
 /// <summary>
 /// Short codes for the facts, citations and notes a tree holds, computed from what each is and where it sits, so none is
@@ -50,20 +54,35 @@ public static class Handles
         try { root = JsonNode.Parse(json); }
         catch (JsonException) { return new(json, []); }
 
-        var ops = Ops(root).Where(o => o.ContainsKey("at")).ToList();
+        var ops = Ops(root).Where(o => o.Op.ContainsKey("at")).ToList();
         if (ops.Count == 0) return new(json, []);
 
         var document = tree();
         var errors = new List<string>();
-        foreach (var op in ops) Write(op, document, errors);
-        return new(root!.ToJsonString(new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }), errors);
+        var failed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (op, path) in ops)
+        {
+            int before = errors.Count;
+            Write(op, document, errors);
+            if (errors.Count > before) failed.Add(path);
+        }
+        string expanded = root!.ToJsonString(new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        return new(expanded, errors) { Failed = failed };
     }
 
-    static IEnumerable<JsonObject> Ops(JsonNode? root) =>
-        new[] { "newSources", "items" }
-            .SelectMany(group => (root as JsonObject)?[group] as JsonArray ?? [])
-            .SelectMany(entry => (entry as JsonObject)?["ops"] as JsonArray ?? [])
-            .OfType<JsonObject>();
+    static IEnumerable<(JsonObject Op, string Path)> Ops(JsonNode? root)
+    {
+        foreach (string group in new[] { "newSources", "items" })
+        {
+            if ((root as JsonObject)?[group] is not JsonArray entries) continue;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if ((entries[i] as JsonObject)?["ops"] is not JsonArray ops) continue;
+                for (int j = 0; j < ops.Count; j++)
+                    if (ops[j] is JsonObject op) yield return (op, $"{group}[{i}].ops[{j}]");
+            }
+        }
+    }
 
     static void Write(JsonObject op, GedDocument document, List<string> errors)
     {
